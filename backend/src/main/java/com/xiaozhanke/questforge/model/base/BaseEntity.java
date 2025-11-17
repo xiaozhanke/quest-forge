@@ -8,7 +8,9 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.MappedSuperclass;
 import jakarta.persistence.Version;
-import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.Getter;
+import lombok.Setter;
 import org.hibernate.annotations.Comment;
 import org.springframework.data.annotation.CreatedBy;
 import org.springframework.data.annotation.CreatedDate;
@@ -25,10 +27,15 @@ import java.time.LocalDateTime;
  *
  * @author xiaozhanke
  */
-@Data
+@Getter
+@Setter
+// 开启显式包含策略
+@EqualsAndHashCode(onlyExplicitlyIncluded = true)
+// 声明为父类，不创建表
 @MappedSuperclass
+// 启用JPA审计监听器
 @EntityListeners(AuditingEntityListener.class)
-public class BaseEntity implements Serializable {
+public abstract class BaseEntity implements Serializable {
 
     @Serial
     private static final long serialVersionUID = 1L;
@@ -40,10 +47,13 @@ public class BaseEntity implements Serializable {
     @Id
     @GeneratedValue(strategy = GenerationType.AUTO)
     @Column(nullable = false, updatable = false)
+    // 将 id 字段作为实体同一性的判断依据
+    @EqualsAndHashCode.Include
     private Long id;
 
     /**
      * 创建用户
+     * 由 Spring Data JPA 审计功能在创建时自动填充
      */
     @Comment("创建用户")
     @CreatedBy
@@ -52,6 +62,7 @@ public class BaseEntity implements Serializable {
 
     /**
      * 创建时间
+     * 由 Spring Data JPA 审计功能在创建时自动填充
      */
     @Comment("创建时间")
     @CreatedDate
@@ -60,6 +71,7 @@ public class BaseEntity implements Serializable {
 
     /**
      * 更新用户
+     * 由 Spring Data JPA 审计功能在更新时自动填充
      */
     @Comment("更新用户")
     @LastModifiedBy
@@ -68,6 +80,7 @@ public class BaseEntity implements Serializable {
 
     /**
      * 更新时间
+     * 由 Spring Data JPA 审计功能在更新时自动填充
      */
     @Comment("更新时间")
     @LastModifiedDate
@@ -76,6 +89,7 @@ public class BaseEntity implements Serializable {
 
     /**
      * 乐观锁版本号
+     * 每次更新时，版本号会自动加一
      */
     @Comment("乐观锁版本号")
     @Version
