@@ -12,7 +12,7 @@ logging:
   include-application-name: false
 spring:
   application:
-    name: quest-forge
+    name: quest-forge-backend
     version: 1.0.0
   profiles:
     active: @spring.profiles.active@

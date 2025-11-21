@@ -1,6 +1,9 @@
 package com.xiaozhanke.questforge.model.base;
 
 import org.mapstruct.BeanMapping;
+import org.mapstruct.MapperConfig;
+import org.mapstruct.Mapping;
+import org.mapstruct.MappingConstants;
 import org.mapstruct.MappingTarget;
 import org.mapstruct.NullValuePropertyMappingStrategy;
 
@@ -14,37 +17,38 @@ import java.util.List;
  * @param <V> VO 类型, 继承自 BaseVO
  * @author xiaozhanke
  */
+@MapperConfig(componentModel = MappingConstants.ComponentModel.SPRING)
 public interface BaseMapper<E extends BaseEntity, D extends BaseDTO, V extends BaseVO> {
 
     /**
      * 将实体对象转换为 DTO 对象
      */
-    D toDto(E entity);
+    D entityToDto(E entity);
 
     /**
      * 将 DTO 对象转换为实体对象
      */
-    E toEntity(D dto);
+    E dtoToEntity(D dto);
 
     /**
      * 将实体对象列表转换为 DTO 对象列表
      */
-    List<D> toDtoList(List<E> entityList);
+    List<D> entityListToDtoList(List<E> entityList);
 
     /**
      * 将 DTO 对象列表转换为实体对象列表
      */
-    List<E> toEntityList(List<D> dtoList);
+    List<E> dtoListToEntityList(List<D> dtoList);
 
     /**
      * 将 DTO 对象转换为 VO 对象
      */
-    V toVo(D dto);
+    V dtoToVo(D dto);
 
     /**
      * 将 DTO 对象列表转换为 VO 对象列表
      */
-    List<V> toVoList(List<D> dtoList);
+    List<V> dtoListToVoList(List<D> dtoList);
 
     /**
      * 将实体对象直接转换为 VO 对象
@@ -54,7 +58,7 @@ public interface BaseMapper<E extends BaseEntity, D extends BaseDTO, V extends B
     /**
      * 将实体对象列表直接转换为 VO 对象列表
      */
-    List<V> entityToVoList(List<E> entityList);
+    List<V> entityListToVoList(List<E> entityList);
 
     /**
      * <b>[用于 PUT]</b>: 使用 DTO 的所有属性（包括 null）替换一个已存在的实体对象。
@@ -67,6 +71,11 @@ public interface BaseMapper<E extends BaseEntity, D extends BaseDTO, V extends B
      * @param dto    源对象，包含资源的完整新状态
      * @param entity 目标对象，从数据库中查出的、待更新的实体
      */
+    @Mapping(target = "id", ignore = true)
+    @Mapping(target = "createUser", ignore = true)
+    @Mapping(target = "createTime", ignore = true)
+    @Mapping(target = "updateUser", ignore = true)
+    @Mapping(target = "updateTime", ignore = true)
     void replaceEntityFromDto(D dto, @MappingTarget E entity);
 
     /**
@@ -80,6 +89,11 @@ public interface BaseMapper<E extends BaseEntity, D extends BaseDTO, V extends B
      * @param dto    源对象，包含部分更新信息
      * @param entity 目标对象，从数据库中查出的、待更新的实体
      */
+    @Mapping(target = "id", ignore = true)
+    @Mapping(target = "createUser", ignore = true)
+    @Mapping(target = "createTime", ignore = true)
+    @Mapping(target = "updateUser", ignore = true)
+    @Mapping(target = "updateTime", ignore = true)
     @BeanMapping(nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
     void updateEntityFromDto(D dto, @MappingTarget E entity);
 
