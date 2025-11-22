@@ -8,7 +8,7 @@ const formRef = ref<FormInstance>()
 const form = reactive<UserProfile>({} as UserProfile)
 const formRules = reactive<FormRules<UserProfile>>({
   username: [{ required: true, message: '用户名不能为空', trigger: 'blur' }],
-  nickname: [{ required: true, message: '用户用户昵称不能为空', trigger: 'blur' }],
+  nickname: [{ required: true, message: '用户昵称不能为空', trigger: 'blur' }],
   phone: [
     { required: false, message: '手机号码不能为空', trigger: 'blur' },
     { pattern: /^1[3-9]\d{9}$/, message: '请输入有效的手机号码', trigger: 'blur' },
@@ -109,8 +109,8 @@ const handleReset = () => {
     <el-form-item label="用户名" prop="username">
       <el-input v-model="form.username" placeholder="用户名" disabled />
     </el-form-item>
-    <el-form-item label="用户用户昵称" prop="nickname">
-      <el-input v-model="form.nickname" placeholder="用户用户昵称" clearable />
+    <el-form-item label="用户昵称" prop="nickname">
+      <el-input v-model="form.nickname" placeholder="用户昵称" clearable />
     </el-form-item>
     <el-form-item label="手机号码" prop="phone">
       <el-input v-model="form.phone" placeholder="手机号码" clearable />

@@ -1,73 +1,41 @@
 <script setup lang="ts">
 import { useAuthStore } from '@/stores/auth'
 import { useRoute, useRouter } from 'vue-router'
-import { Key, SwitchButton, User } from '@element-plus/icons-vue'
-import type { MenuItem } from '@/types/menu'
+import { LayoutDashboard, Library, FileText, Shield, LogOut } from 'lucide-vue-next'
+import logoImg from '@/assets/images/logo.jpeg'
 
 defineOptions({
   name: 'CommonLayout',
 })
 
-// 控制侧边栏折叠状态
-const isCollapse = ref(false)
-
-/**
- * 切换侧边栏折叠状态
- */
-const toggleCollapse = () => {
-  isCollapse.value = !isCollapse.value
-}
-
-/**
- * 菜单列表数据
- */
-const menuList = ref<MenuItem[]>([
-  {
-    index: '/dashboard',
-    title: '首页',
-    icon: 'house',
-  },
-  {
-    index: '/system',
-    title: '系统管理',
-    icon: 'Setting',
-    children: [
-      {
-        index: '/system/user',
-        title: '用户管理',
-        icon: 'UserFilled',
-      },
-      {
-        index: '/system/role',
-        title: '角色管理',
-        icon: 'Avatar',
-      },
-    ],
-  },
-  {
-    index: '/user',
-    title: '个人中心',
-    icon: 'user',
-  },
-])
-
 const route = useRoute()
 const router = useRouter()
+const authStore = useAuthStore()
 
-/**
- * 生成面包屑导航数据
- */
-const breadcrumbs = computed(() => {
-  return route.matched.map((item) => ({
-    path: item.path,
-    name: item.meta.title || item.name,
-  }))
-})
+const userName = computed(() => authStore.profile?.nickname || '用户')
 
-// 缓存视图管理
+// Navigation State
+const currentPath = computed(() => route.path)
+
+const isDashboard = computed(() => currentPath.value.startsWith('/dashboard'))
+const isBank = computed(() => currentPath.value.startsWith('/bank'))
+const isStudio = computed(() => currentPath.value.startsWith('/studio'))
+const isAdmin = computed(() => currentPath.value.startsWith('/system'))
+
+const handleLogout = async () => {
+  await authStore.logout()
+  await router.push('/login')
+}
+
+const navigateTo = async (path: string) => {
+  await router.push(path)
+}
+
+// Mock Paper Count
+const paperQuestionsCount = ref(0)
+
+// Cached views for keep-alive
 const cachedViews = ref<string[]>([])
-
-// 监听路由变化，自动缓存需要保存状态的页面
 watch(
   () => route.matched,
   (matched) => {
@@ -81,235 +49,294 @@ watch(
   },
   { immediate: true },
 )
-
-// 监听窗口大小变化
-const watchWindowSize = () => {
-  const handleResize = () => {
-    isCollapse.value = window.innerWidth < 1080
-  }
-
-  // 初始化时检查一次窗口大小
-  handleResize()
-
-  // 监听窗口大小变化
-  window.addEventListener('resize', handleResize)
-
-  // 在组件销毁时移除监听器
-  onUnmounted(() => {
-    window.removeEventListener('resize', handleResize)
-  })
-}
-
-const authStore = useAuthStore()
-
-/**
- * 处理退出登录
- */
-const handleLogout = async () => {
-  await authStore.logout()
-}
-
-// 获取用户用户昵称
-const userName = computed(() => authStore.profile?.nickname || '用户')
-
-/**
- * 处理下拉菜单指令
- * @param command 菜单指令 key
- */
-const handleUserCommand = async (command: string | number | object) => {
-  switch (command) {
-    case 'logout':
-      await handleLogout()
-      break
-    case 'profile':
-      await router.push('/user/profile')
-      break
-    case 'password':
-      await router.push('/user/password')
-      break
-  }
-}
-
-// 在组件挂载时调用
-onMounted(() => {
-  watchWindowSize()
-})
 </script>
 
 <template>
-  <el-container class="common-layout">
-    <el-header class="layout-header">
-      <div class="header-left">
-        <div class="title">试题熔炉</div>
-      </div>
-      <div class="header-right">
-        <el-dropdown trigger="click" @command="handleUserCommand">
-          <span class="user-dropdown-link">
-            <el-avatar
-              v-if="authStore.profile?.avatar"
-              :size="30"
-              :src="authStore.profile?.avatar"
-              style="margin-right: 8px"
-            />
-            <el-avatar v-else :size="30" :icon="User" style="margin-right: 8px" />
-            {{ userName }}
-            <el-icon class="el-icon--right"><arrow-down /></el-icon>
-          </span>
-          <template #dropdown>
-            <el-dropdown-menu>
-              <el-dropdown-item command="profile" :icon="User">个人中心</el-dropdown-item>
-              <el-dropdown-item command="password" :icon="Key">修改密码</el-dropdown-item>
-              <el-dropdown-item command="logout" :icon="SwitchButton" divided>退出登录</el-dropdown-item>
-            </el-dropdown-menu>
-          </template>
-        </el-dropdown>
-      </div>
-    </el-header>
-    <el-container>
-      <el-aside class="layout-aside" :width="isCollapse ? '64px' : '200px'">
-        <el-scrollbar>
-          <el-menu class="aside-menu" :collapse="isCollapse" router :default-active="route.path">
-            <template v-for="menu in menuList" :key="menu.index">
-              <el-sub-menu v-if="menu.children && menu.children.length > 0" :index="menu.index">
-                <template #title>
-                  <el-icon><component :is="menu.icon" /></el-icon>
-                  <span>{{ menu.title }}</span>
-                </template>
-                <el-menu-item v-for="child in menu.children" :key="child.index" :index="child.index">
-                  <el-icon><component :is="child.icon" /></el-icon>
-                  <span>{{ child.title }}</span>
-                </el-menu-item>
-              </el-sub-menu>
-              <el-menu-item v-else :index="menu.index">
-                <el-icon><component :is="menu.icon" /></el-icon>
-                <template #title>{{ menu.title }}</template>
-              </el-menu-item>
-            </template>
-          </el-menu>
-        </el-scrollbar>
-        <div class="toggle-collapse-button" :style="{ width: isCollapse ? '64px' : '200px' }" @click="toggleCollapse">
-          <el-icon>
-            <DArrowLeft v-show="!isCollapse" />
-            <DArrowRight v-show="isCollapse" />
-          </el-icon>
-          <el-collapse-transition>
-            <span v-show="!isCollapse" class="collapse-text">收起侧边栏</span>
-          </el-collapse-transition>
+  <div class="common-layout">
+    <!-- Floating Dock / Top Nav -->
+    <div class="nav-dock-container">
+      <nav class="nav-dock">
+        <!-- Logo Area -->
+        <div class="logo-section" @click="navigateTo('/dashboard')">
+          <img :src="logoImg" alt="Logo" />
+          <span class="app-title"> QuestForge <span class="subtitle">试题熔炉</span> </span>
         </div>
-      </el-aside>
-      <el-main class="layout-main" :style="{ paddingLeft: isCollapse ? '64px' : '200px' }">
-        <el-breadcrumb class="layout-breadcrumb" separator="/" :style="{ left: isCollapse ? '64px' : '200px' }">
-          <el-breadcrumb-item v-for="breadcrumb in breadcrumbs" :key="breadcrumb.path" :to="breadcrumb.path">
-            {{ breadcrumb.name }}
-          </el-breadcrumb-item>
-        </el-breadcrumb>
-        <div class="main-wrapper">
-          <router-view v-slot="{ Component }">
-            <keep-alive :include="cachedViews">
-              <component :is="Component" :key="route.fullPath" class="main-container" />
-            </keep-alive>
-          </router-view>
+
+        <!-- Navigation Links -->
+        <div class="nav-links">
+          <button class="nav-item" :class="{ 'is-active': isDashboard }" @click="navigateTo('/dashboard')">
+            <LayoutDashboard :size="16" />
+            <span class="link-text">工作台</span>
+          </button>
+          <button class="nav-item" :class="{ 'is-active': isBank }" @click="navigateTo('/bank')">
+            <Library :size="16" />
+            <span class="link-text">题库</span>
+          </button>
+          <button class="nav-item" :class="{ 'is-active': isStudio }" @click="navigateTo('/studio')">
+            <FileText :size="16" />
+            <span class="link-text">组卷</span>
+          </button>
+          <button class="nav-item" :class="{ 'is-active': isAdmin }" @click="navigateTo('/system/user')">
+            <Shield :size="16" />
+            <span class="link-text">管理</span>
+          </button>
         </div>
-      </el-main>
-    </el-container>
-  </el-container>
+
+        <!-- Right Actions -->
+        <div class="action-section">
+          <!-- Paper Count Badge -->
+          <div
+            class="action-btn paper-count"
+            :class="{ 'has-count': paperQuestionsCount > 0 }"
+            title="当前试卷题目数"
+            @click="navigateTo('/studio')"
+          >
+            <span>{{ paperQuestionsCount }}</span>
+          </div>
+
+          <!-- Profile Trigger -->
+          <div
+            class="action-btn user-profile"
+            :class="{ 'no-avatar': !authStore.profile?.avatar }"
+            title="个人中心"
+            @click="navigateTo('/user/profile')"
+          >
+            <img v-if="authStore.profile?.avatar" :src="authStore.profile.avatar" />
+            <span v-else>{{ userName?.[0]?.toUpperCase() }}</span>
+          </div>
+
+          <button class="logout-btn" title="退出登录" @click="handleLogout">
+            <LogOut :size="18" />
+          </button>
+        </div>
+      </nav>
+    </div>
+
+    <!-- Main Content Area -->
+    <main class="main-content">
+      <div class="content-wrapper">
+        <router-view v-slot="{ Component }">
+          <keep-alive :include="cachedViews">
+            <component :is="Component" :key="route.fullPath" />
+          </keep-alive>
+        </router-view>
+      </div>
+    </main>
+  </div>
 </template>
 
-<style lang="scss" scoped>
+<style scoped lang="scss">
 .common-layout {
-  width: 100%;
   min-height: 100vh;
-  .layout-header {
-    height: var(--system-header-height);
-    background-color: #324057;
-    color: #ffffff;
+  background-color: #f8fafc; // slate-50
+  color: #0f172a; // slate-900
+  display: flex;
+  flex-direction: column;
+
+  ::selection {
+    background-color: #dbeafe; // blue-100
+    color: #1e3a8a; // blue-900
+  }
+}
+
+.nav-dock-container {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  justify-content: center;
+  padding-top: 1rem;
+  padding-left: 1rem;
+  padding-right: 1rem;
+  pointer-events: none;
+}
+
+.nav-dock {
+  pointer-events: auto;
+  background-color: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(24px);
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  box-shadow:
+    0 4px 6px -1px rgba(226, 232, 240, 0.5),
+    0 2px 4px -1px rgba(226, 232, 240, 0.25); // shadow-slate-200/50
+  border-radius: 9999px;
+  height: 3.5rem; // 14
+  padding: 0 0.5rem;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  width: 100%;
+  max-width: 64rem; // max-w-5xl
+  justify-content: space-between;
+}
+
+.logo-section {
+  display: none;
+  align-items: center;
+  gap: 0.75rem;
+  padding-left: 1rem;
+  padding-right: 1rem;
+  border-right: 1px solid #f1f5f9; // slate-100
+  height: 2rem;
+  cursor: pointer;
+  user-select: none;
+
+  @media (min-width: 640px) {
     display: flex;
-    justify-content: space-between;
-    align-items: center;
-    position: fixed;
-    top: 0;
-    right: 0;
-    left: 0;
-    z-index: 1000;
-    .header-left {
-      display: flex;
-      align-items: center;
-      .title {
-        font-size: var(--el-font-size-extra-large);
-        font-weight: bolder;
-      }
-    }
-    .header-right {
-      display: flex;
-      align-items: center;
+  }
 
-      .user-dropdown-link {
-        cursor: pointer;
-        color: #ffffff;
-        display: flex;
-        align-items: center;
-        font-size: var(--el-font-size-base);
+  img {
+    width: 2rem;
+    height: 2rem;
+    border-radius: 0.5rem;
+    box-shadow:
+      0 4px 6px -1px rgba(0, 0, 0, 0.1),
+      0 2px 4px -1px rgba(0, 0, 0, 0.06);
+    object-fit: cover;
+  }
 
-        .el-icon--right {
-          margin-left: 5px;
-        }
-      }
+  .app-title {
+    font-weight: 700;
+    font-size: 1rem;
+    letter-spacing: -0.025em;
+    color: #1e293b; // slate-800
+    display: block;
+
+    .subtitle {
+      font-weight: 400;
+      color: #94a3b8; // slate-400
     }
   }
-  .layout-aside {
+}
+
+.nav-links {
+  display: flex;
+  align-items: center;
+  background-color: rgba(241, 245, 249, 0.5); // slate-100/50
+  padding: 0.25rem;
+  border-radius: 9999px;
+}
+
+.nav-item {
+  padding: 0.375rem 1.25rem;
+  border-radius: 9999px;
+  font-size: 0.875rem; // text-sm
+  font-weight: 500;
+  transition: all 0.2s;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+  border: none;
+  background: transparent;
+  color: #64748b; // slate-500
+
+  .link-text {
+    display: none;
+    font-weight: 500;
+    @media (min-width: 640px) {
+      display: inline;
+    }
+  }
+
+  &:hover {
+    color: #1e293b; // slate-800
+    background-color: rgba(255, 255, 255, 0.5);
+  }
+
+  &.is-active {
     background-color: #ffffff;
-    position: fixed;
-    top: 60px;
-    left: 0;
-    bottom: 0;
-    border-right: var(--el-border);
-    transition: width var(--el-transition-duration);
-    .aside-menu {
-      margin-bottom: 48px;
-      border-right: none;
+    color: #2563eb; // blue-600
+    box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  }
+}
+
+.action-section {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding-left: 1rem;
+  padding-right: 0.5rem;
+  height: 2rem;
+  border-left: 1px solid #f1f5f9; // slate-100
+}
+
+.action-btn {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 9999px;
+  transition: background-color 0.2s;
+  font-size: 0.75rem; // text-xs
+  font-weight: 700;
+
+  &.paper-count {
+    background-color: #f1f5f9; // slate-100
+    color: #94a3b8; // slate-400
+
+    &:hover {
+      background-color: #e2e8f0; // slate-200
     }
-    .toggle-collapse-button {
-      position: fixed;
-      bottom: 0;
-      display: flex;
-      align-items: center;
-      padding: 0 var(--el-menu-base-level-padding);
-      cursor: pointer;
-      transition: width 0.2s;
-      width: 200px;
-      height: 48px;
-      color: #333238;
-      transition: width var(--el-transition-duration);
-      &:hover {
-        background-color: #dcdcde;
-      }
-      .collapse-text {
-        margin-left: 0.5rem;
-      }
+
+    &.has-count {
+      background-color: #dbeafe; // blue-100
+      color: #2563eb; // blue-600
     }
   }
-  .layout-main {
-    padding: calc(var(--system-header-height) + 2 * var(--layout-common-padding) + var(--el-font-size-medium) + 1px) 0 0
-      0;
-    transition: padding-left var(--el-transition-duration);
-    .layout-breadcrumb {
-      padding: var(--layout-common-padding);
-      font-size: var(--el-font-size-medium);
-      background-color: var(--el-fill-color-light);
-      border-bottom: var(--el-border);
-      position: fixed;
-      top: var(--system-header-height);
-      right: 0;
-      z-index: 10;
-      transition: left 0.3s ease;
+
+  &.user-profile {
+    border: 1px solid #e2e8f0; // slate-200
+    overflow: hidden;
+    transition: all 0.2s;
+
+    &:hover {
+      box-shadow: 0 0 0 2px #bfdbfe; // ring-blue-200
     }
-    .main-wrapper {
-      position: relative;
-      background-color: white;
-      .main-container {
-        padding: var(--layout-common-padding);
-      }
+
+    &.no-avatar {
+      color: #64748b; // slate-500
+    }
+
+    img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
     }
   }
+}
+
+.logout-btn {
+  margin-left: 0.5rem;
+  color: #94a3b8; // slate-400
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  padding: 0;
+  transition: color 0.2s;
+
+  &:hover {
+    color: #475569; // slate-600
+  }
+}
+
+.main-content {
+  flex: 1;
+  position: relative;
+  z-index: 0;
+  padding: 1.5rem;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.content-wrapper {
+  width: 100%;
+  max-width: 72rem; // max-w-6xl
 }
 </style>
