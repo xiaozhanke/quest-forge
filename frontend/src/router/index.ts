@@ -1,5 +1,4 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import NProgress from '@/utils/nprogress'
 import { useAuthStore } from '@/stores/auth'
 
 const CommonLayout = () => import('@/layouts/common/index.vue')
@@ -23,6 +22,22 @@ const router = createRouter({
           component: () => import('@/views/dashboard/index.vue'),
           meta: {
             title: '仪表盘',
+          },
+        },
+        {
+          path: 'bank',
+          name: 'Bank',
+          component: () => import('@/views/bank/index.vue'),
+          meta: {
+            title: '资源题库',
+          },
+        },
+        {
+          path: 'studio',
+          name: 'Studio',
+          component: () => import('@/views/studio/index.vue'),
+          meta: {
+            title: '试卷工坊',
           },
         },
         {
@@ -100,10 +115,6 @@ const router = createRouter({
 })
 
 router.beforeEach(async (to, from, next) => {
-  if (to.path !== from.path) {
-    NProgress.start()
-  }
-
   const authStore = useAuthStore()
   // 目标路由是否需要认证？（通过 meta 字段判断）
   const requiresAuth = to.matched.some((record) => record.meta.requiresAuth)
@@ -127,14 +138,6 @@ router.beforeEach(async (to, from, next) => {
     // 无需认证，或者已认证，直接放行
     next()
   }
-})
-
-router.afterEach(() => {
-  NProgress.done()
-})
-
-router.onError(() => {
-  NProgress.done()
 })
 
 export default router
