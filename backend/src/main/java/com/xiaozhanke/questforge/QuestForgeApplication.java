@@ -1,7 +1,10 @@
 package com.xiaozhanke.questforge;
 
+import com.xiaozhanke.questforge.service.SystemService;
+import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.context.annotation.Bean;
 
 /**
  * 主应用类
@@ -15,5 +18,11 @@ public class QuestForgeApplication {
         SpringApplication.run(QuestForgeApplication.class, args);
     }
 
+    @Bean
+    public CommandLineRunner initData(SystemService systemService) {
+        return args -> {
+            systemService.initBasicPermissions();
+        };
+    }
 }
 

@@ -7,14 +7,19 @@ import lombok.Getter;
  *
  * @author xiaozhanke
  */
+@Getter
 public enum DeleteStatus {
 
+    /**
+     * 正常
+     */
     NORMAL(0, "正常"),
+    /**
+     * 已删除
+     */
     DELETED(1, "已删除");
 
-    @Getter
     private final Integer code;
-    @Getter
     private final String description;
 
     DeleteStatus(Integer code, String description) {

@@ -1,12 +1,15 @@
 package com.xiaozhanke.questforge.model.vo;
 
+import com.xiaozhanke.questforge.constant.UserRole;
+import com.xiaozhanke.questforge.constant.UserStatus;
 import com.xiaozhanke.questforge.model.base.BaseVO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.ToString;
 
-import java.util.List;
+import java.time.LocalDateTime;
+import java.util.Set;
 
 /**
  * 平台用户视图对象
@@ -50,21 +53,27 @@ public class PlatformUserVO extends BaseVO {
     private String email;
 
     /**
+     * 个人简介
+     */
+    @Schema(description = "个人简介")
+    private String description;
+
+    /**
+     * 用户状态
+     */
+    @Schema(description = "用户状态")
+    private UserStatus status;
+
+    /**
+     * 上次登录时间
+     */
+    @Schema(description = "上次登录时间")
+    private LocalDateTime lastLoginTime;
+
+    /**
      * 用户角色
      */
     @Schema(description = "用户角色")
-    private List<RoleInfo> roles;
+    private Set<UserRole> roles;
 
-    /**
-     * 角色简要信息
-     *
-     * @param name 角色名称
-     * @param code 角色编码
-     */
-    @Schema(description = "角色简要信息")
-    public record RoleInfo(
-            @Schema(description = "角色名称") String name,
-            @Schema(description = "角色编码") String code
-    ) {
-    }
 }

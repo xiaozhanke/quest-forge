@@ -12,6 +12,12 @@ import java.util.Optional;
  */
 public interface PlatformUserRepository extends BaseRepository<PlatformUser, Long> {
 
+    /**
+     * 根据用户名查询用户
+     *
+     * @param username 用户名
+     * @return 用户信息
+     */
     Optional<PlatformUser> findByUsername(String username);
 
 }

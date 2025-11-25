@@ -1,16 +1,16 @@
 package com.xiaozhanke.questforge.service;
 
+import com.xiaozhanke.questforge.constant.UserRole;
+import com.xiaozhanke.questforge.constant.UserStatus;
 import com.xiaozhanke.questforge.exception.DuplicateResourceException;
 import com.xiaozhanke.questforge.exception.InvalidOperationException;
 import com.xiaozhanke.questforge.exception.ResourceNotFoundException;
 import com.xiaozhanke.questforge.model.dto.PlatformUserDTO;
-import com.xiaozhanke.questforge.model.entity.PlatformRole;
 import com.xiaozhanke.questforge.model.entity.PlatformUser;
 import com.xiaozhanke.questforge.model.mapper.PlatformUserMapper;
 import com.xiaozhanke.questforge.model.request.UpdatePasswordRequest;
 import com.xiaozhanke.questforge.model.response.PageResult;
 import com.xiaozhanke.questforge.model.vo.PlatformUserVO;
-import com.xiaozhanke.questforge.repository.PlatformRoleRepository;
 import com.xiaozhanke.questforge.repository.PlatformUserRepository;
 import com.xiaozhanke.questforge.util.AuthenticationHelper;
 import jakarta.persistence.criteria.Predicate;
@@ -24,7 +24,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 用户服务类
@@ -39,16 +41,13 @@ public class PlatformUserService {
     private final PlatformUserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
     private final AuthenticationHelper authenticationHelper;
-    private final PlatformRoleRepository roleRepository;
 
     public PlatformUserService(PlatformUserRepository userRepository, PlatformUserMapper userMapper,
-                               PasswordEncoder passwordEncoder, AuthenticationHelper authenticationHelper,
-                               PlatformRoleRepository roleRepository) {
+                               PasswordEncoder passwordEncoder, AuthenticationHelper authenticationHelper) {
         this.userRepository = userRepository;
         this.userMapper = userMapper;
         this.passwordEncoder = passwordEncoder;
         this.authenticationHelper = authenticationHelper;
-        this.roleRepository = roleRepository;
     }
 
     /**
@@ -65,6 +64,9 @@ public class PlatformUserService {
         });
         PlatformUser user = userMapper.dtoToEntity(dto);
         user.setPassword(passwordEncoder.encode(dto.getPassword()));
+        if (dto.getRoles() != null) {
+            user.setRoles(dto.getRoles());
+        }
         PlatformUser saved = userRepository.save(user);
         return userMapper.entityToVo(saved);
     }
@@ -128,6 +130,9 @@ public class PlatformUserService {
         String password = user.getPassword();
         userMapper.replaceEntityFromDto(dto, user);
         user.setPassword(password);
+        if (dto.getRoles() != null) {
+            user.setRoles(dto.getRoles());
+        }
         PlatformUser updated = userRepository.save(user);
         return userMapper.entityToVo(updated);
     }
@@ -253,13 +258,71 @@ public class PlatformUserService {
     @Transactional
     public void assignRoles(Long userId, List<String> roleCodeList) {
         PlatformUser user = getUser(userId);
-        List<PlatformRole> roles = roleRepository.findByCodeIn(roleCodeList);
-        if (roles.size() != roleCodeList.size()) {
-            List<String> foundRoleCodeList = roles.stream().map(PlatformRole::getCode).toList();
-            List<String> notFound = roleCodeList.stream().filter(code -> !foundRoleCodeList.contains(code)).toList();
-            throw new ResourceNotFoundException("找不到以下角色: " + notFound);
+        Set<UserRole> roles = new HashSet<>();
+        for (String code : roleCodeList) {
+            try {
+                roles.add(UserRole.valueOf(code));
+            } catch (IllegalArgumentException e) {
+                throw new ResourceNotFoundException("角色不存在: " + code);
+            }
         }
         user.setRoles(roles);
+        userRepository.save(user);
+    }
+
+    /**
+     * 记录登录失败
+     *
+     * @param username 用户名
+     */
+    @Transactional
+    public void recordLoginFailure(String username) {
+        userRepository.findByUsername(username).ifPresent(user -> {
+            int attempts = user.getFailedLoginAttempts() == null ? 0 : user.getFailedLoginAttempts();
+            user.setFailedLoginAttempts(attempts + 1);
+            if (user.getFailedLoginAttempts() >= 5) {
+                user.setStatus(UserStatus.LOCKED);
+                user.setLockExpireTime(java.time.LocalDateTime.now().plusMinutes(30));
+            }
+            userRepository.save(user);
+        });
+    }
+
+    /**
+     * 记录登录成功
+     *
+     * @param username 用户名
+     */
+    @Transactional
+    public void recordLoginSuccess(String username) {
+        userRepository.findByUsername(username).ifPresent(user -> {
+            user.setFailedLoginAttempts(0);
+            user.setLockExpireTime(null);
+            user.setLastLoginTime(java.time.LocalDateTime.now());
+            // 如果是锁定状态但已过期（通过了校验），则重置为正常
+            if (user.getStatus() == UserStatus.LOCKED) {
+                user.setStatus(UserStatus.ENABLED);
+            }
+            userRepository.save(user);
+        });
+    }
+
+    /**
+     * 重置用户密码（管理员）
+     *
+     * @param userId      用户ID
+     * @param newPassword 新密码
+     */
+    @Transactional
+    public void resetPassword(Long userId, String newPassword) {
+        PlatformUser user = getUser(userId);
+        user.setPassword(passwordEncoder.encode(newPassword));
+        user.setFailedLoginAttempts(0);
+        user.setLockExpireTime(null);
+        // 解锁用户
+        if (user.getStatus() == UserStatus.LOCKED) {
+            user.setStatus(UserStatus.ENABLED);
+        }
         userRepository.save(user);
     }
 

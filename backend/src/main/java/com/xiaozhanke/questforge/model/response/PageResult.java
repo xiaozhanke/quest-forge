@@ -1,6 +1,7 @@
 package com.xiaozhanke.questforge.model.response;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 import org.springframework.data.domain.Pageable;
@@ -108,6 +109,50 @@ public class PageResult<T> {
      */
     public int getSize() {
         return pageable.isPaged() ? pageable.getPageSize() : content.size();
+    }
+
+    /**
+     * 是否有上一页
+     *
+     * @return 如果当前页码大于 0，则返回 true
+     */
+    @Schema(description = "是否有上一页", example = "false")
+    @JsonProperty
+    public boolean hasPrevious() {
+        return getNumber() > 0;
+    }
+
+    /**
+     * 是否有下一页
+     *
+     * @return 如果不是最后一页，则返回 true
+     */
+    @Schema(description = "是否有下一页", example = "true")
+    @JsonProperty
+    public boolean hasNext() {
+        return getNumber() + 1 < getTotalPages();
+    }
+
+    /**
+     * 是否是第一页
+     *
+     * @return 如果没有上一页，则返回 true
+     */
+    @Schema(description = "是否是第一页", example = "true")
+    @JsonProperty
+    public boolean isFirst() {
+        return !hasPrevious();
+    }
+
+    /**
+     * 是否是最后一页
+     *
+     * @return 如果当前页是最后一页，则返回 true
+     */
+    @Schema(description = "是否是最后一页", example = "false")
+    @JsonProperty
+    public boolean isLast() {
+        return getNumber() + 1 >= getTotalPages();
     }
 
 }

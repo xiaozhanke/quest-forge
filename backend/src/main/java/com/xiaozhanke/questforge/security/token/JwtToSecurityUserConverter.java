@@ -1,52 +1,81 @@
 package com.xiaozhanke.questforge.security.token;
 
+import com.xiaozhanke.questforge.constant.UserRole;
 import com.xiaozhanke.questforge.security.user.SecurityUser;
+import com.xiaozhanke.questforge.service.SystemService;
 import org.springframework.core.convert.converter.Converter;
+import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.stereotype.Component;
 
-import java.util.Collection;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
  * 将 JWT 解析为 Spring Security 的认证令牌
- * 该转换器从 JWT 中提取用户信息和角色，并构造 {@link UsernamePasswordAuthenticationToken}
  *
  * @author xiaozhanke
  */
-public class JwtToSecurityUserConverter implements Converter<Jwt, UsernamePasswordAuthenticationToken> {
+@Component
+public class JwtToSecurityUserConverter implements Converter<Jwt, AbstractAuthenticationToken> {
 
-    /**
-     * 将 JWT 转换为 Spring Security 的认证令牌
-     *
-     * @param jwt JWT
-     * @return 认证令牌
-     */
+    private final SystemService systemService;
+
+    public JwtToSecurityUserConverter(SystemService systemService) {
+        this.systemService = systemService;
+    }
+
     @Override
-    public UsernamePasswordAuthenticationToken convert(Jwt jwt) {
+    public AbstractAuthenticationToken convert(Jwt jwt) {
         // 从 JWT 解析用户名
         String username = jwt.getSubject();
+
         // 获取角色列表
-        List<String> authoritiesList = jwt.getClaimAsStringList("roles");
-        // 转换角色列表为 Spring Security 兼容的 GrantedAuthority 集合
-        Collection<? extends GrantedAuthority> authorities = authoritiesList == null ? Collections.emptyList() :
-                authoritiesList.stream()
-                        // 角色名添加 "ROLE_" 前缀
-                        .map(role -> "ROLE_" + role)
-                        // 转换为 SimpleGrantedAuthority
-                        .map(SimpleGrantedAuthority::new)
-                        .collect(Collectors.toList());
-        // 构造 SecurityUser
+        List<String> roleCodeList = jwt.getClaimAsStringList("roles");
+        if (roleCodeList == null) {
+            roleCodeList = Collections.emptyList();
+        }
+
+        // 解析用户角色（过滤掉非法角色）
+        List<UserRole> roles = roleCodeList.stream()
+                .map(roleCode -> {
+                    try {
+                        return UserRole.valueOf(roleCode);
+                    } catch (IllegalArgumentException e) {
+                        return null;
+                    }
+                })
+                .filter(Objects::nonNull)
+                .collect(Collectors.toList());
+
+        // 构建权限列表：角色权限 (ROLE_ADMIN) + 动态权限 (question:upload)
+
+        // 添加角色权限（ROLE_ 前缀）
+        List<GrantedAuthority> authorities = new ArrayList<>(roles.stream()
+                .map(role -> new SimpleGrantedAuthority("ROLE_" + role.name()))
+                .toList());
+
+        // 动态加载该角色的具体权限
+        if (!roles.isEmpty()) {
+            Set<String> permissions = systemService.getPermissionsForRoles(roles);
+            authorities.addAll(
+                    permissions.stream()
+                            .map(SimpleGrantedAuthority::new)
+                            .toList()
+            );
+        }
+
         SecurityUser securityUser = new SecurityUser(
                 username, null, null, null, null, authorities
         );
 
-        // 返回 Spring Security 认证令牌
         return new UsernamePasswordAuthenticationToken(securityUser, null, authorities);
     }
-
 }

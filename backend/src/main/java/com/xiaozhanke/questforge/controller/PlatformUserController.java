@@ -1,6 +1,8 @@
 package com.xiaozhanke.questforge.controller;
 
+import com.xiaozhanke.questforge.constant.PermissionCode;
 import com.xiaozhanke.questforge.model.dto.PlatformUserDTO;
+import com.xiaozhanke.questforge.model.request.ResetPasswordRequest;
 import com.xiaozhanke.questforge.model.request.UpdatePasswordRequest;
 import com.xiaozhanke.questforge.model.response.PageResult;
 import com.xiaozhanke.questforge.model.validation.ValidationGroups;
@@ -14,6 +16,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -52,6 +55,7 @@ public class PlatformUserController {
      * @return 保存后的用户信息
      */
     @Operation(summary = "创建用户", description = "创建用户")
+    @PreAuthorize("hasAuthority('" + PermissionCode.USER_MANAGE + "')")
     @PostMapping
     public ResponseEntity<PlatformUserVO> addUser(@Validated(ValidationGroups.Create.class)
                                                   @RequestBody PlatformUserDTO dto) {
@@ -69,6 +73,7 @@ public class PlatformUserController {
      * @return 分页结果
      */
     @Operation(summary = "分页查询用户列表", description = "分页查询用户列表")
+    @PreAuthorize("hasAuthority('" + PermissionCode.USER_MANAGE + "')")
     @GetMapping("/page")
     public PageResult<PlatformUserVO> queryPage(@Validated(ValidationGroups.Query.class) PlatformUserDTO dto,
                                                 @Parameter(
@@ -91,6 +96,7 @@ public class PlatformUserController {
      * @return 用户信息
      */
     @Operation(summary = "获取用户", description = "根据 Id 获取用户")
+    @PreAuthorize("hasAuthority('" + PermissionCode.USER_MANAGE + "')")
     @GetMapping("/{id}")
     public PlatformUserVO getUser(@Parameter(description = "用户 Id", required = true) @PathVariable Long id) {
         return platformUserService.queryUser(id);
@@ -104,6 +110,7 @@ public class PlatformUserController {
      * @return 更新后的用户信息
      */
     @Operation(summary = "更新用户", description = "更新用户")
+    @PreAuthorize("hasAuthority('" + PermissionCode.USER_MANAGE + "')")
     @PutMapping("/{id}")
     public PlatformUserVO updateUser(@Parameter(description = "用户 Id", required = true) @PathVariable Long id,
                                      @Validated(ValidationGroups.Update.class) @RequestBody PlatformUserDTO dto) {
@@ -116,6 +123,7 @@ public class PlatformUserController {
      * @param id 用户 Id
      */
     @Operation(summary = "删除用户", description = "删除用户")
+    @PreAuthorize("hasAuthority('" + PermissionCode.USER_MANAGE + "')")
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteUser(@Parameter(description = "用户 Id", required = true) @PathVariable Long id) {
@@ -154,11 +162,27 @@ public class PlatformUserController {
      * @param roleCodeList 角色编码列表
      */
     @Operation(summary = "分配角色", description = "给用户分配角色")
+    @PreAuthorize("hasAuthority('" + PermissionCode.USER_MANAGE + "')")
     @PutMapping("/{id}/roles")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void assignRoles(@Parameter(description = "用户 Id", required = true) @PathVariable Long id,
                             @RequestBody List<String> roleCodeList) {
         platformUserService.assignRoles(id, roleCodeList);
+    }
+
+    /**
+     * 重置用户密码（管理员）
+     *
+     * @param id     用户 Id
+     * @param params 重置密码参数
+     */
+    @Operation(summary = "重置用户密码", description = "管理员重置用户密码")
+    @PreAuthorize("hasAuthority('" + PermissionCode.USER_MANAGE + "')")
+    @PutMapping("/{id}/password/reset")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resetPassword(@Parameter(description = "用户 Id", required = true) @PathVariable Long id,
+                              @Validated @RequestBody ResetPasswordRequest params) {
+        platformUserService.resetPassword(id, params.getPassword());
     }
 
 }

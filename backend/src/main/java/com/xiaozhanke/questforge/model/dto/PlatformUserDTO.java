@@ -1,8 +1,9 @@
 package com.xiaozhanke.questforge.model.dto;
 
+import com.xiaozhanke.questforge.constant.UserRole;
+import com.xiaozhanke.questforge.constant.UserStatus;
 import com.xiaozhanke.questforge.model.base.BaseDTO;
 import com.xiaozhanke.questforge.model.validation.ValidationGroups;
-import com.xiaozhanke.questforge.model.vo.PlatformRoleVO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -12,7 +13,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.ToString;
 
-import java.util.List;
+import java.util.Set;
 
 /**
  * 平台用户数据传输对象
@@ -75,9 +76,21 @@ public class PlatformUserDTO extends BaseDTO {
     private String email;
 
     /**
+     * 个人简介
+     */
+    @Schema(description = "个人简介")
+    private String description;
+
+    /**
+     * 用户状态
+     */
+    @Schema(description = "用户状态")
+    private UserStatus status;
+
+    /**
      * 用户角色
      */
-    @Schema(description = "用户角色", accessMode = Schema.AccessMode.READ_ONLY)
-    private List<PlatformRoleVO> roles;
+    @Schema(description = "用户角色")
+    private Set<UserRole> roles;
 
 }
