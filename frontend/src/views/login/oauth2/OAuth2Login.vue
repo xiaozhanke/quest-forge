@@ -1,12 +1,25 @@
 <template>
-  <div class="login-content">
-    <div v-if="loginError" class="alert alert-danger">
+  <div class="w-full">
+    <div class="mb-10">
+      <h2 class="text-3xl font-bold text-slate-900 mb-2">统一认证</h2>
+      <p class="text-slate-500">通过统一身份认证账户安全登录</p>
+    </div>
+
+    <div
+      v-if="loginError"
+      class="p-3 bg-red-50 border border-red-100 text-red-600 text-sm rounded-lg flex items-center gap-2 animate-slide-up mb-6"
+    >
+      <alert-circle :size="16" />
       {{ loginError }}
     </div>
-    <p class="oauth-description">通过统一身份认证账户安全登录</p>
-    <button :disabled="isLoading" @click="handleLogin">
-      <span v-if="isLoading" class="spinner"></span>
-      <span v-else>安全登录</span>
+
+    <button
+      :disabled="isLoading"
+      class="w-full py-3 bg-brand-600 hover:bg-brand-700 text-white rounded-xl font-bold text-sm shadow-lg shadow-brand-200 transition-all transform active:scale-95 flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed border-none cursor-pointer"
+      @click="handleLogin"
+    >
+      <div v-if="isLoading" class="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
+      <template v-else> 安全登录 <arrow-right :size="18" /> </template>
     </button>
   </div>
 </template>
@@ -14,6 +27,7 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { AlertCircle, ArrowRight } from 'lucide-vue-next'
 
 const authStore = useAuthStore()
 const router = useRouter()
@@ -50,72 +64,3 @@ const handleLogin = async () => {
   }
 }
 </script>
-
-<style lang="scss" scoped>
-.login-content {
-  padding: 20px 10px 0 10px;
-}
-
-.oauth-description {
-  margin-bottom: 20px;
-  color: #606266;
-  font-size: 14px;
-}
-
-.alert {
-  padding: 0.75rem 1rem;
-  line-height: 1.5;
-  border-radius: 6px;
-  border-width: 1px;
-  border-style: solid;
-  margin: 0 auto 1rem auto;
-
-  &.alert-danger {
-    color: #6b1922;
-    background-color: #f7d5d7;
-    border-color: #eab6bb;
-  }
-}
-
-button {
-  width: 100%;
-  height: 40px;
-  padding: 12px 19px;
-  background: #1f75cb;
-  border: none;
-  border-radius: 20px;
-  color: white;
-  font-size: 16px;
-  cursor: pointer;
-  transition: background 0.3s ease;
-  font-weight: bold;
-  display: inline-flex;
-  justify-content: center;
-  align-items: center;
-
-  &:hover:not(:disabled) {
-    background-color: rgb(98.2, 158.4, 218.6);
-  }
-
-  &:disabled {
-    cursor: not-allowed;
-    opacity: 0.7;
-  }
-}
-
-.spinner {
-  border: 2px solid rgba(255, 255, 255, 0.3);
-  border-radius: 50%;
-  border-top-color: #fff;
-  width: 18px;
-  height: 18px;
-  animation: spin 1s linear infinite;
-  margin-right: 8px;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-</style>

@@ -3,7 +3,7 @@ import { defineStore } from 'pinia'
 import type { User } from 'oidc-client-ts'
 import { oidcService } from '@/services/oidcService'
 import type { LoginRequest, UserProfile } from '@/types/auth'
-import { authLogin, authLogout, authUserCurrent } from '@/api/auth'
+import * as AuthApi from '@/api/auth'
 
 interface AuthStore {
   oidcUser: User | null
@@ -80,7 +80,7 @@ export const useAuthStore = defineStore('auth', {
         return
       }
       try {
-        const user = await authUserCurrent()
+        const user = await AuthApi.getCurrentUser()
         this.userProfile = user
       } catch (error) {
         ElNotification.error('获取用户信息失败:' + String(error))
@@ -108,7 +108,7 @@ export const useAuthStore = defineStore('auth', {
       // 重置会话中止控制器
       this.sessionAbortController = null
       // 调用后端登录接口
-      await authLogin(params)
+      await AuthApi.login(params)
       // 成功后，后端会在浏览器中设置会话 Cookie
     },
 
@@ -127,7 +127,7 @@ export const useAuthStore = defineStore('auth', {
       this.sessionAbortController = null
       try {
         // 先调用后端的登出API，让会话失效
-        await authLogout()
+        await AuthApi.logout()
       } catch {
       } finally {
         // 清理本地状态

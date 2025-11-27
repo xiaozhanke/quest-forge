@@ -1,3 +1,5 @@
+import type { UserRole } from './user'
+
 export interface LoginRequest {
   username: string
   password: string
@@ -10,10 +12,5 @@ export interface UserProfile {
   phone?: string
   email?: string
   avatar?: string
-}
-
-export interface UpdatePasswordRequest {
-  oldPassword: string
-  newPassword: string
-  confirmPassword: string
+  roles: UserRole[]
 }

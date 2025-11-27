@@ -1,6 +1,7 @@
-import axios from 'axios'
+import axios, { type AxiosRequestConfig } from 'axios'
 import { useAuthStore } from '@/stores/auth'
 import { ApiError } from '@/types/error'
+import type { FieldViolation, RestErrorResponse } from '@/types/api'
 
 // 拓展 AxiosRequestConfig 类型
 declare module 'axios' {
@@ -28,7 +29,7 @@ instance.interceptors.request.use(
       activeRequests++
       if (activeRequests === 1) {
         loadingInstance = ElLoading.service({
-          lock: true,
+          lock: false,
           fullscreen: true,
           text: '加载中...',
           background: 'rgba(0, 0, 0, 0.7)',
@@ -107,14 +108,23 @@ instance.interceptors.response.use(
     if (error.response) {
       // 服务器返回了响应，但 HTTP 状态码非 2xx
       const { status: httpStatusCode, data: { error: restError = {} } = {} } = error.response
-      const { status: backendStatus, message: backendMessage } = restError
+      const { status: backendStatus, message: backendMessage, details: backendDetails } = restError
       errorInfo.code = httpStatusCode
       errorInfo.status = backendStatus ?? 'HTTP_ERROR'
       // 根据 HTTP 状态码进行异常处理
       switch (httpStatusCode) {
         case 400:
-          errorInfo.title = `参数错误 (${backendStatus || 'INVALID_ARGUMENT'})`
+          errorInfo.title = '参数错误'
           errorInfo.message = backendMessage || '请求参数错误'
+          if (Array.isArray(backendDetails) && backendDetails.length > 0) {
+            const detailMsg = backendDetails
+              .map((detail: FieldViolation) => detail.description)
+              .filter(Boolean)
+              .join('；')
+            if (detailMsg) {
+              errorInfo.message += `：${detailMsg}`
+            }
+          }
           break
         case 401:
           // 401 Unauthorized 是一个特殊情况，需要进行强制登出操作
@@ -122,19 +132,19 @@ instance.interceptors.response.use(
           // 中断 Promise 链，防止业务代码的 catch 继续执行
           return new Promise(() => {})
         case 403:
-          errorInfo.title = `禁止访问 (${backendStatus || 'PERMISSION_DENIED'})`
+          errorInfo.title = '禁止访问'
           errorInfo.message = backendMessage || '您没有权限执行此操作'
           break
         case 404:
-          errorInfo.title = `资源未找到 (${backendStatus || 'NOT_FOUND'})`
+          errorInfo.title = '资源未找到'
           errorInfo.message = backendMessage || '请求的资源未找到'
           break
         case 500:
-          errorInfo.title = `服务器错误 (${backendStatus || 'INTERNAL_ERROR'})`
+          errorInfo.title = '服务器错误'
           errorInfo.message = backendMessage || '服务器内部错误，请联系管理员'
           break
         default:
-          errorInfo.title = `请求错误 (${backendStatus})`
+          errorInfo.title = '请求错误'
           errorInfo.message = backendMessage || `HTTP 请求错误，状态码: ${httpStatusCode}`
       }
     } else if (error.request) {
@@ -173,8 +183,42 @@ instance.interceptors.response.use(
     })
 
     // 将处理过的异常信息封装成 ApiError 抛出，供业务代码 catch 使用
-    return Promise.reject(new ApiError(errorInfo.code, errorInfo.status, errorInfo.message))
+    return Promise.reject(
+      new ApiError(
+        errorInfo.code,
+        errorInfo.status,
+        errorInfo.message,
+        (error.response?.data as RestErrorResponse)?.error?.details,
+      ),
+    )
   },
 )
 
-export default instance
+const request = {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  get<T = any, D = any>(url: string, config?: AxiosRequestConfig<D>): Promise<T> {
+    return instance.get(url, config)
+  },
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  post<T = any, D = any>(url: string, data?: D, config?: AxiosRequestConfig<D>): Promise<T> {
+    return instance.post(url, data, config)
+  },
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  put<T = any, D = any>(url: string, data?: D, config?: AxiosRequestConfig<D>): Promise<T> {
+    return instance.put(url, data, config)
+  },
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  patch<T = any, D = any>(url: string, data?: D, config?: AxiosRequestConfig<D>): Promise<T> {
+    return instance.patch(url, data, config)
+  },
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  delete<T = any, D = any>(url: string, config?: AxiosRequestConfig<D>): Promise<T> {
+    return instance.delete(url, config)
+  },
+}
+
+export default request

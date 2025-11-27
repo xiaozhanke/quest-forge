@@ -3,6 +3,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useRoute, useRouter } from 'vue-router'
 import { LayoutDashboard, Library, FileText, Shield, LogOut } from 'lucide-vue-next'
 import logoImg from '@/assets/images/logo.jpeg'
+import UserCenter from '@/views/user/index.vue'
 
 defineOptions({
   name: 'CommonLayout',
@@ -13,14 +14,38 @@ const router = useRouter()
 const authStore = useAuthStore()
 
 const userName = computed(() => authStore.profile?.nickname || '用户')
+const userCenterVisible = ref(false)
 
-// Navigation State
+// 头像颜色
+const getAvatarColorClass = (str: string) => {
+  const colors = [
+    'bg-blue-500',
+    'bg-purple-500',
+    'bg-green-500',
+    'bg-orange-500',
+    'bg-indigo-500',
+    'bg-pink-500',
+    'bg-teal-500',
+    'bg-cyan-500',
+  ]
+  let hash = 0
+  for (let i = 0; i < str.length; i++) {
+    hash = str.charCodeAt(i) + ((hash << 5) - hash)
+  }
+  return colors[Math.abs(hash) % colors.length]
+}
+
+// 导航状态
 const currentPath = computed(() => route.path)
 
 const isDashboard = computed(() => currentPath.value.startsWith('/dashboard'))
 const isBank = computed(() => currentPath.value.startsWith('/bank'))
 const isStudio = computed(() => currentPath.value.startsWith('/studio'))
 const isAdmin = computed(() => currentPath.value.startsWith('/system'))
+
+const hasAdminPermission = computed(() => {
+  return authStore.profile?.roles?.some((role) => role.code === 'ADMIN')
+})
 
 const handleLogout = async () => {
   await authStore.logout()
@@ -31,10 +56,10 @@ const navigateTo = async (path: string) => {
   await router.push(path)
 }
 
-// Mock Paper Count
+// 模拟试卷计数
 const paperQuestionsCount = ref(0)
 
-// Cached views for keep-alive
+// 缓存视图 (keep-alive)
 const cachedViews = ref<string[]>([])
 watch(
   () => route.matched,
@@ -52,69 +77,107 @@ watch(
 </script>
 
 <template>
-  <div class="common-layout">
-    <!-- Floating Dock / Top Nav -->
-    <div class="nav-dock-container">
-      <nav class="nav-dock">
-        <!-- Logo Area -->
-        <div class="logo-section" @click="navigateTo('/dashboard')">
-          <img :src="logoImg" alt="Logo" />
-          <span class="app-title"> QuestForge <span class="subtitle">试题熔炉</span> </span>
+  <div class="min-h-screen bg-slate-50 text-slate-900 flex flex-col selection:bg-blue-100 selection:text-blue-900">
+    <!-- 顶部导航栏 -->
+    <div class="sticky top-0 z-40 flex justify-center pt-4 px-4 pointer-events-none">
+      <nav
+        class="pointer-events-auto bg-white/90 backdrop-blur-xl border border-white/50 shadow-lg shadow-slate-200/50 rounded-full h-14 px-2 flex items-center gap-1 w-full max-w-5xl justify-between"
+      >
+        <!-- Logo -->
+        <div
+          class="hidden sm:flex items-center gap-3 pl-4 pr-4 border-r border-slate-100 h-8 cursor-pointer select-none"
+          @click="navigateTo('/dashboard')"
+        >
+          <img :src="logoImg" alt="Logo" class="w-8 h-8 rounded-lg shadow-sm object-cover" />
+          <span class="hidden md:block font-bold text-base tracking-tight text-slate-800">
+            QuestForge <span class="font-normal text-slate-400">试题熔炉</span>
+          </span>
         </div>
 
-        <!-- Navigation Links -->
-        <div class="nav-links">
-          <button class="nav-item" :class="{ 'is-active': isDashboard }" @click="navigateTo('/dashboard')">
-            <LayoutDashboard :size="16" />
-            <span class="link-text">工作台</span>
+        <!-- 导航链接 -->
+        <div
+          class="flex items-center bg-slate-100/50 p-1 rounded-full flex-1 sm:flex-none sm:justify-start justify-between"
+        >
+          <button
+            class="flex-1 sm:flex-none flex items-center justify-center gap-2 px-1 py-1.5 sm:px-5 rounded-full text-sm font-medium transition-all cursor-pointer border-none bg-transparent hover:bg-white/50 active:scale-95"
+            :class="[isDashboard ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-800']"
+            @click="navigateTo('/dashboard')"
+          >
+            <layout-dashboard :size="16" />
+            <span class="hidden sm:inline">工作台</span>
           </button>
-          <button class="nav-item" :class="{ 'is-active': isBank }" @click="navigateTo('/bank')">
-            <Library :size="16" />
-            <span class="link-text">题库</span>
+          <button
+            class="flex-1 sm:flex-none flex items-center justify-center gap-2 px-1 py-1.5 sm:px-5 rounded-full text-sm font-medium transition-all cursor-pointer border-none bg-transparent hover:bg-white/50 active:scale-95"
+            :class="[isBank ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-800']"
+            @click="navigateTo('/bank')"
+          >
+            <library :size="16" />
+            <span class="hidden sm:inline">题库</span>
           </button>
-          <button class="nav-item" :class="{ 'is-active': isStudio }" @click="navigateTo('/studio')">
-            <FileText :size="16" />
-            <span class="link-text">组卷</span>
+          <button
+            class="flex-1 sm:flex-none flex items-center justify-center gap-2 px-1 py-1.5 sm:px-5 rounded-full text-sm font-medium transition-all cursor-pointer border-none bg-transparent hover:bg-white/50 active:scale-95"
+            :class="[isStudio ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-800']"
+            @click="navigateTo('/studio')"
+          >
+            <file-text :size="16" />
+            <span class="hidden sm:inline">组卷</span>
           </button>
-          <button class="nav-item" :class="{ 'is-active': isAdmin }" @click="navigateTo('/system/user')">
-            <Shield :size="16" />
-            <span class="link-text">管理</span>
+          <button
+            v-if="hasAdminPermission"
+            class="flex-1 sm:flex-none flex items-center justify-center gap-2 px-1 py-1.5 sm:px-5 rounded-full text-sm font-medium transition-all cursor-pointer border-none bg-transparent hover:bg-white/50 active:scale-95"
+            :class="[isAdmin ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-800']"
+            @click="navigateTo('/system/user')"
+          >
+            <shield :size="16" />
+            <span class="hidden sm:inline">管理</span>
           </button>
         </div>
 
-        <!-- Right Actions -->
-        <div class="action-section">
-          <!-- Paper Count Badge -->
+        <!-- 右侧操作区 -->
+        <div class="flex items-center gap-3 pl-2 sm:pl-4 pr-2 h-8 border-l border-slate-100 shrink-0">
+          <!-- 试卷计数徽标 -->
           <div
-            class="action-btn paper-count"
-            :class="{ 'has-count': paperQuestionsCount > 0 }"
+            class="cursor-pointer flex items-center justify-center w-8 h-8 rounded-full transition-colors text-xs font-bold"
+            :class="[
+              paperQuestionsCount > 0 ? 'bg-blue-100 text-blue-600' : 'bg-slate-100 text-slate-400 hover:bg-slate-200',
+            ]"
             title="当前试卷题目数"
             @click="navigateTo('/studio')"
           >
-            <span>{{ paperQuestionsCount }}</span>
+            {{ paperQuestionsCount }}
           </div>
 
-          <!-- Profile Trigger -->
+          <!-- 个人中心 -->
           <div
-            class="action-btn user-profile"
-            :class="{ 'no-avatar': !authStore.profile?.avatar }"
+            class="cursor-pointer w-8 h-8 rounded-full border-2 border-white shadow-sm hover:ring-2 ring-blue-200 transition-all overflow-hidden text-slate-500"
+            :class="{ 'text-slate-400': !authStore.profile?.avatar }"
             title="个人中心"
-            @click="navigateTo('/user/profile')"
+            @click="userCenterVisible = true"
           >
-            <img v-if="authStore.profile?.avatar" :src="authStore.profile.avatar" />
-            <span v-else>{{ userName?.[0]?.toUpperCase() }}</span>
+            <img v-if="authStore.profile?.avatar" :src="authStore.profile.avatar" class="w-full h-full object-cover" />
+            <div
+              v-else
+              class="w-full h-full flex items-center justify-center font-bold text-white text-xs"
+              :class="getAvatarColorClass(userName)"
+            >
+              {{ userName?.[0]?.toUpperCase() }}
+            </div>
           </div>
 
-          <button class="logout-btn" title="退出登录" @click="handleLogout">
-            <LogOut :size="18" />
+          <button
+            class="ml-2 text-slate-400 hover:text-slate-600 border-none bg-transparent cursor-pointer flex items-center p-0 transition-colors"
+            title="退出登录"
+            @click="handleLogout"
+          >
+            <log-out :size="18" />
           </button>
         </div>
       </nav>
     </div>
 
-    <!-- Main Content Area -->
-    <main class="main-content">
-      <div class="content-wrapper">
+    <!-- 主内容区域 -->
+    <main class="flex-1 relative z-0 w-full flex flex-col items-center">
+      <div class="w-full max-w-6xl">
         <router-view v-slot="{ Component }">
           <keep-alive :include="cachedViews">
             <component :is="Component" :key="route.fullPath" />
@@ -122,221 +185,7 @@ watch(
         </router-view>
       </div>
     </main>
+
+    <user-center v-model="userCenterVisible" />
   </div>
 </template>
-
-<style scoped lang="scss">
-.common-layout {
-  min-height: 100vh;
-  background-color: #f8fafc; // slate-50
-  color: #0f172a; // slate-900
-  display: flex;
-  flex-direction: column;
-
-  ::selection {
-    background-color: #dbeafe; // blue-100
-    color: #1e3a8a; // blue-900
-  }
-}
-
-.nav-dock-container {
-  position: sticky;
-  top: 0;
-  z-index: 40;
-  display: flex;
-  justify-content: center;
-  padding-top: 1rem;
-  padding-left: 1rem;
-  padding-right: 1rem;
-  pointer-events: none;
-}
-
-.nav-dock {
-  pointer-events: auto;
-  background-color: rgba(255, 255, 255, 0.9);
-  backdrop-filter: blur(24px);
-  border: 1px solid rgba(255, 255, 255, 0.5);
-  box-shadow:
-    0 4px 6px -1px rgba(226, 232, 240, 0.5),
-    0 2px 4px -1px rgba(226, 232, 240, 0.25); // shadow-slate-200/50
-  border-radius: 9999px;
-  height: 3.5rem; // 14
-  padding: 0 0.5rem;
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  width: 100%;
-  max-width: 64rem; // max-w-5xl
-  justify-content: space-between;
-}
-
-.logo-section {
-  display: none;
-  align-items: center;
-  gap: 0.75rem;
-  padding-left: 1rem;
-  padding-right: 1rem;
-  border-right: 1px solid #f1f5f9; // slate-100
-  height: 2rem;
-  cursor: pointer;
-  user-select: none;
-
-  @media (min-width: 640px) {
-    display: flex;
-  }
-
-  img {
-    width: 2rem;
-    height: 2rem;
-    border-radius: 0.5rem;
-    box-shadow:
-      0 4px 6px -1px rgba(0, 0, 0, 0.1),
-      0 2px 4px -1px rgba(0, 0, 0, 0.06);
-    object-fit: cover;
-  }
-
-  .app-title {
-    font-weight: 700;
-    font-size: 1rem;
-    letter-spacing: -0.025em;
-    color: #1e293b; // slate-800
-    display: block;
-
-    .subtitle {
-      font-weight: 400;
-      color: #94a3b8; // slate-400
-    }
-  }
-}
-
-.nav-links {
-  display: flex;
-  align-items: center;
-  background-color: rgba(241, 245, 249, 0.5); // slate-100/50
-  padding: 0.25rem;
-  border-radius: 9999px;
-}
-
-.nav-item {
-  padding: 0.375rem 1.25rem;
-  border-radius: 9999px;
-  font-size: 0.875rem; // text-sm
-  font-weight: 500;
-  transition: all 0.2s;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  cursor: pointer;
-  border: none;
-  background: transparent;
-  color: #64748b; // slate-500
-
-  .link-text {
-    display: none;
-    font-weight: 500;
-    @media (min-width: 640px) {
-      display: inline;
-    }
-  }
-
-  &:hover {
-    color: #1e293b; // slate-800
-    background-color: rgba(255, 255, 255, 0.5);
-  }
-
-  &.is-active {
-    background-color: #ffffff;
-    color: #2563eb; // blue-600
-    box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
-  }
-}
-
-.action-section {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding-left: 1rem;
-  padding-right: 0.5rem;
-  height: 2rem;
-  border-left: 1px solid #f1f5f9; // slate-100
-}
-
-.action-btn {
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 2rem;
-  height: 2rem;
-  border-radius: 9999px;
-  transition: background-color 0.2s;
-  font-size: 0.75rem; // text-xs
-  font-weight: 700;
-
-  &.paper-count {
-    background-color: #f1f5f9; // slate-100
-    color: #94a3b8; // slate-400
-
-    &:hover {
-      background-color: #e2e8f0; // slate-200
-    }
-
-    &.has-count {
-      background-color: #dbeafe; // blue-100
-      color: #2563eb; // blue-600
-    }
-  }
-
-  &.user-profile {
-    border: 1px solid #e2e8f0; // slate-200
-    overflow: hidden;
-    transition: all 0.2s;
-
-    &:hover {
-      box-shadow: 0 0 0 2px #bfdbfe; // ring-blue-200
-    }
-
-    &.no-avatar {
-      color: #64748b; // slate-500
-    }
-
-    img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-    }
-  }
-}
-
-.logout-btn {
-  margin-left: 0.5rem;
-  color: #94a3b8; // slate-400
-  border: none;
-  background: transparent;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  padding: 0;
-  transition: color 0.2s;
-
-  &:hover {
-    color: #475569; // slate-600
-  }
-}
-
-.main-content {
-  flex: 1;
-  position: relative;
-  z-index: 0;
-  padding: 1.5rem;
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-
-.content-wrapper {
-  width: 100%;
-  max-width: 72rem; // max-w-6xl
-}
-</style>

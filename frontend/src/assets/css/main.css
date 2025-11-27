@@ -1,6 +1,61 @@
 @import './base.css';
+@import 'tailwindcss';
+
+@theme {
+  --font-sans:
+    'Inter', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell',
+    '"Fira Sans"', '"Droid Sans"', '"Helvetica Neue"', '"Noto Sans"', 'Arial', '"Apple Color Emoji"',
+    '"Segoe UI Emoji"', '"Segoe UI Symbol"', '"Noto Color Emoji"', '"PingFang SC"', '"Hiragino Sans GB"',
+    '"Microsoft YaHei"', '"WenQuanYi Micro Hei"', 'sans-serif';
+  --font-mono: 'JetBrains Mono', 'monospace';
+  --font-serif: '"Noto Serif SC"', 'Georgia', 'serif';
+
+  --color-brand-50: #eff6ff;
+  --color-brand-100: #dbeafe;
+  --color-brand-200: #bfdbfe;
+  --color-brand-300: #93c5fd;
+  --color-brand-400: #60a5fa;
+  --color-brand-500: #3b82f6;
+  --color-brand-600: #2563eb;
+  --color-brand-700: #1d4ed8;
+  --color-brand-800: #1e40af;
+  --color-brand-900: #1e3a8a;
+
+  --animate-fade-in: fadeIn 0.5s ease-out;
+  --animate-slide-up: slideUp 0.5s ease-out;
+  --animate-pulse-slow: pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+
+  @keyframes fadeIn {
+    0% {
+      opacity: 0;
+    }
+
+    100% {
+      opacity: 1;
+    }
+  }
+
+  @keyframes slideUp {
+    0% {
+      transform: translateY(20px);
+      opacity: 0;
+    }
+
+    100% {
+      transform: translateY(0);
+      opacity: 1;
+    }
+  }
+}
 
 #app {
   margin: 0 auto;
   font-weight: normal;
+}
+
+/* Element Plus 对话框的全局遮罩模糊效果 */
+.el-overlay {
+  background-color: rgb(15 23 42 / 0.4) !important;
+  /* bg-slate-900/40 */
+  backdrop-filter: blur(4px);
 }

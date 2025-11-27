@@ -1,418 +1,517 @@
 <script setup lang="ts">
-import { Plus, Delete, Edit, Search, Refresh, User, View } from '@element-plus/icons-vue'
-import type { FormInstance, FormRules, Sort } from 'element-plus'
-import TablePagination from '@/components/table-pagination/index.vue'
-import { userQueryPage, userAdd, userUpdate, userDelete, userAssignRoles, roleQueryList } from '@/api/system'
-import type { UserDTO, UserVO, RoleVO } from '@/types/system'
+import { Search, Plus, Mail, Phone, UserCog, Lock, Loader2, Trash2, AlertTriangle } from 'lucide-vue-next'
+import { useInfiniteScroll } from '@vueuse/core'
+import { getUserPage, deleteUser, resetUserPassword } from '@/api/user'
+import { getRoleList } from '@/api/system'
+import type { User, UserForm, UserRole } from '@/types/user'
 import type { PageParams } from '@/types/api'
+import type { FormInstance, FormRules } from 'element-plus'
+import UserFormDialog from './UserFormDialog.vue'
 
 defineOptions({
   name: 'UserManagement',
 })
 
-// 搜索表单引用
-const searchFormRef = ref<FormInstance>()
-// 搜索表单
-const searchForm = reactive<Partial<UserDTO>>({})
+const loading = ref(false)
+const userList = ref<User[]>([])
+const currentPage = ref(0)
+const pageSize = ref(12)
+const hasMore = ref(true)
+const initialLoadDone = ref(false)
 
-// 分页列表组件引用
-const tablePaginationRef = ref<InstanceType<typeof TablePagination>>()
-// 分页列表排序
-const tableSort = ref<Sort>({
-  prop: 'createTime',
-  order: 'descending',
-})
+// 搜索
+const searchKey = ref('')
 
-// 数据表单引用
-const dataFormRef = ref<FormInstance>()
-// 数据表单
-const dataForm = reactive<UserDTO>({} as UserDTO)
-// 数据表单校验规则
-const dataFormRules = reactive<FormRules<UserDTO>>({
-  username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
-  nickname: [{ required: true, message: '请输入用户昵称', trigger: 'blur' }],
-  password: [
-    {
-      validator: (rule, value, callback) => {
-        if (!dataEditMode.value && !value) {
-          callback(new Error('创建用户时密码不能为空'))
-        } else {
-          callback()
-        }
-      },
-      trigger: 'blur',
-    },
-  ],
-  email: [{ type: 'email', message: '邮箱格式不正确', trigger: 'blur' }],
-  phone: [{ pattern: /^1[3-9]\d{9}$/, message: '手机号格式不正确', trigger: 'blur' }],
-})
-// 数据表单弹窗控制
+// 对话框
 const dataDialogVisible = ref(false)
 const dataDialogTitle = ref('')
 const dataEditMode = ref(false)
+const dataForm = reactive<UserForm>({} as UserForm)
 
-// 详情弹窗控制
-const detailDialogVisible = ref(false)
-// 详情数据
-const detailData = ref<UserVO | null>(null)
+const roleList = ref<UserRole[]>([])
 
-// 角色分配弹窗控制
-const roleAssignDialogVisible = ref(false)
-const roleAssignLoading = ref(false)
-const currentAssignUserId = ref<number | null>(null)
-// 所有可用角色列表
-const roleList = ref<RoleVO[]>([])
-// 选中的角色编码列表
-const selectedRoleCodes = ref<string[]>([])
+const resetPasswordDialogVisible = ref(false)
+const resetPasswordForm = reactive({
+  id: '',
+  username: '',
+  password: '',
+})
+const resetPasswordFormRef = ref<FormInstance>()
+const resetPasswordRules = reactive<FormRules>({
+  password: [
+    { required: true, message: '请输入新密码', trigger: 'blur' },
+    { min: 6, message: '密码长度不能少于6位', trigger: 'blur' },
+  ],
+})
 
-/**
- * 分页列表组件的查询方法
- */
-const queryMethod = async (queryParams: Partial<UserDTO>, pageParams: PageParams) => {
-  return userQueryPage(queryParams, pageParams)
+// 删除用户对话框状态
+const deleteUserDialogVisible = ref(false)
+const deleteUserTarget = ref<User | null>(null)
+const isDeleting = ref(false)
+
+// 头像颜色
+const getAvatarColorClass = (str: string) => {
+  const colors = [
+    'bg-blue-500',
+    'bg-purple-500',
+    'bg-green-500',
+    'bg-orange-500',
+    'bg-indigo-500',
+    'bg-pink-500',
+    'bg-teal-500',
+    'bg-cyan-500',
+  ]
+  let hash = 0
+  for (let i = 0; i < str.length; i++) {
+    hash = str.charCodeAt(i) + ((hash << 5) - hash)
+  }
+  return colors[Math.abs(hash) % colors.length]
 }
 
 /**
- * 搜索查询
+ * 加载用户列表
+ */
+const loadUserList = async (reset = false) => {
+  if (reset) {
+    currentPage.value = 0
+    hasMore.value = true
+    userList.value = []
+  }
+
+  if (loading.value || !hasMore.value) return
+
+  loading.value = true
+  try {
+    const params: PageParams = {
+      page: currentPage.value,
+      size: pageSize.value,
+      sort: 'createTime,desc',
+    }
+
+    const queryParams: PageParams & { searchKey?: string } = { ...params }
+    if (searchKey.value) {
+      queryParams.searchKey = searchKey.value
+    }
+
+    const response = await getUserPage(queryParams)
+
+    if (response.content) {
+      userList.value.push(...response.content)
+      currentPage.value++
+    }
+    hasMore.value = response.hasNext
+  } catch {
+    ElMessage.error('加载用户列表失败')
+  } finally {
+    loading.value = false
+    initialLoadDone.value = true
+  }
+}
+
+/**
+ * 处理搜索
  */
 const handleSearch = async () => {
-  await searchFormRef.value?.validate((valid) => {
-    if (valid) {
-      tablePaginationRef.value?.queryPage(searchForm)
-    }
-  })
+  await loadUserList(true)
 }
 
 /**
- * 重置搜索
+ * 加载角色
  */
-const handleReset = async () => {
-  searchFormRef.value?.resetFields()
-  await handleSearch()
+const loadRoleList = async () => {
+  if (roleList.value.length === 0) {
+    const roles = await getRoleList()
+    roleList.value = roles.filter((role) => role.code !== 'STUDENT')
+  }
 }
 
 /**
- * 新增用户
+ * 添加用户
  */
 const handleUserAdd = async () => {
+  await loadRoleList()
   dataEditMode.value = false
-  dataDialogTitle.value = '新增用户'
-  // 重置表单
+  dataDialogTitle.value = '添加新用户'
   Object.assign(dataForm, {
     id: undefined,
     username: '',
     nickname: '',
-    email: '',
-    phone: '',
+    email: undefined,
+    phone: undefined,
     password: '',
+    status: 'ENABLED',
+    roles: [],
   })
   dataDialogVisible.value = true
-  await nextTick(() => {
-    dataFormRef.value?.clearValidate()
-  })
 }
 
 /**
  * 编辑用户
  */
-const handleUserEdit = async (row: UserVO) => {
+const handleUserEdit = async (row: User) => {
+  await loadRoleList()
   dataEditMode.value = true
   dataDialogTitle.value = '编辑用户'
-  // 填充表单
   Object.assign(dataForm, { ...row })
-  // 编辑时不回显密码
-  dataForm.password = ''
+  if (row.roles) {
+    dataForm.roles = row.roles.map((role) => role.code)
+  } else {
+    dataForm.roles = []
+  }
   dataDialogVisible.value = true
-  await nextTick(() => {
-    dataFormRef.value?.clearValidate()
-  })
 }
 
-/**
- * 数据表单提交
- */
-const handleDataFormSubmit = async () => {
-  await dataFormRef.value?.validate(async (valid) => {
-    if (valid) {
-      if (dataEditMode.value && dataForm.id) {
-        // 更新时如果密码为空则移除该字段(防止覆盖)
-        const updateData = { ...toRaw(dataForm) }
-        if (!updateData.password) delete updateData.password
-
-        await userUpdate(dataForm.id, updateData)
-        ElMessage.success('更新成功')
-      } else {
-        await userAdd(toRaw(dataForm))
-        ElMessage.success('创建成功')
-      }
-      dataDialogVisible.value = false
-      // 刷新列表
-      await handleSearch()
-    }
-  })
-}
-
-/**
- * 关闭数据表单弹窗
- */
-const handleDataDialogClose = () => {
-  dataDialogVisible.value = false
+const handleFormSuccess = async () => {
+  await loadUserList(true)
 }
 
 /**
  * 删除用户
  */
-const handleUserDelete = async (row: UserVO) => {
-  await ElMessageBox.confirm(`确认要删除用户 [${row.username}] 吗？`, '警告', {
-    confirmButtonText: '确定',
-    cancelButtonText: '取消',
-    type: 'warning',
-  }).then(async () => {
-    await userDelete(row.id)
-    ElMessage.success('删除成功')
-    await handleSearch()
-  })
+const handleUserDelete = (row: User) => {
+  deleteUserTarget.value = row
+  deleteUserDialogVisible.value = true
 }
 
 /**
- * 查看详情
+ * 删除用户提交
  */
-const handleUserView = (row: UserVO) => {
-  detailData.value = { ...row }
-  detailDialogVisible.value = true
-}
-
-/**
- * 关闭详情弹窗
- */
-const handleDetailDialogClose = () => {
-  detailDialogVisible.value = false
-}
-
-/**
- * 加载所有角色列表
- */
-const loadAllRoles = async () => {
-  roleAssignLoading.value = true
+const handleUserDeleteSubmit = async () => {
+  if (!deleteUserTarget.value) return
+  isDeleting.value = true
   try {
-    // 获取所有角色列表
-    roleList.value = await roleQueryList({})
+    await deleteUser(deleteUserTarget.value.id)
+    ElMessage.success('删除成功')
+    deleteUserDialogVisible.value = false
+    await loadUserList(true)
+  } catch {
+    ElMessage.error('删除失败')
   } finally {
-    roleAssignLoading.value = false
+    isDeleting.value = false
   }
 }
 
 /**
- * 打开角色分配弹窗
+ * 重置密码
  */
-const handleRoleAssign = async (row: UserVO) => {
-  currentAssignUserId.value = row.id
-  selectedRoleCodes.value = []
-
-  // 如果角色列表为空，则加载
-  if (roleList.value.length === 0) {
-    await loadAllRoles()
-  }
-
-  // 回显用户当前角色
-  if (row.roles) {
-    selectedRoleCodes.value = row.roles.map((role) => role.code)
-  }
-
-  roleAssignDialogVisible.value = true
-}
-
-/**
- * 提交角色分配
- */
-const handleRoleAssignSubmit = async () => {
-  if (!currentAssignUserId.value) return
-
-  await userAssignRoles(currentAssignUserId.value, selectedRoleCodes.value)
-  ElMessage.success('角色分配成功')
-  roleAssignDialogVisible.value = false
-  // 刷新列表以更新角色信息
-  await handleSearch()
-}
-
-/**
- * 关闭角色分配弹窗
- */
-const handleRoleAssignClose = () => {
-  roleAssignDialogVisible.value = false
-}
-
-/**
- * 组件挂载完成执行搜索
- */
-onMounted(async () => {
-  await nextTick(async () => {
-    await handleSearch()
+const handleResetPassword = async (row: User) => {
+  resetPasswordForm.id = row.id
+  resetPasswordForm.username = row.username
+  resetPasswordForm.password = ''
+  resetPasswordDialogVisible.value = true
+  await nextTick(() => {
+    resetPasswordFormRef.value?.clearValidate()
   })
+}
+
+/**
+ * 重置密码提交
+ */
+const handleResetPasswordSubmit = async () => {
+  await resetPasswordFormRef.value?.validate(async (valid) => {
+    if (valid) {
+      await resetUserPassword(resetPasswordForm.id, resetPasswordForm.password)
+      ElMessage.success('重置密码成功')
+      resetPasswordDialogVisible.value = false
+    }
+  })
+}
+
+useInfiniteScroll(
+  window,
+  () => {
+    void loadUserList()
+  },
+  { distance: 50 },
+)
+
+onMounted(async () => {
+  await loadUserList(true)
 })
 </script>
 
 <template>
-  <section class="user-management-section common-page-container">
-    <!-- 搜索栏 -->
-    <el-form ref="searchFormRef" :model="searchForm" class="search-panel-inline" inline>
-      <el-row :gutter="16">
-        <el-col :xs="24" :sm="12" :md="8" :lg="6" :xl="4">
-          <el-form-item label="用户名" prop="username">
-            <el-input v-model="searchForm.username" placeholder="请输入用户名" clearable @keyup.enter="handleSearch" />
-          </el-form-item>
-        </el-col>
-        <el-col :xs="24" :sm="12" :md="8" :lg="6" :xl="4">
-          <el-form-item label="用户昵称" prop="nickname">
-            <el-input
-              v-model="searchForm.nickname"
-              placeholder="请输入用户昵称"
-              clearable
-              @keyup.enter="handleSearch"
-            />
-          </el-form-item>
-        </el-col>
-        <el-col :xs="24" :sm="24" :md="16" :lg="12" :xl="6">
-          <el-form-item>
-            <el-button type="primary" :icon="Search" @click="handleSearch">查询</el-button>
-            <el-button type="info" plain :icon="Refresh" @click="handleReset">重置</el-button>
-            <el-button type="primary" plain :icon="Plus" @click="handleUserAdd">新增用户</el-button>
-          </el-form-item>
-        </el-col>
-      </el-row>
-    </el-form>
-
-    <!-- 分页列表 -->
-    <table-pagination
-      ref="tablePaginationRef"
-      border
-      stripe
-      highlight-current-row
-      show-overflow-tooltip
-      :default-sort="tableSort"
-      :query-method="queryMethod"
-    >
-      <el-table-column prop="id" label="ID" width="54" fixed="left" align="center" />
-      <el-table-column prop="username" label="用户名" min-width="120" />
-      <el-table-column prop="nickname" label="用户昵称" min-width="120" />
-      <el-table-column prop="email" label="邮箱" min-width="160" />
-      <el-table-column prop="phone" label="手机号" width="120" />
-      <el-table-column prop="createTime" label="创建时间" width="164" sortable>
-        <template #default="{ row }">
-          <el-tooltip :content="`创建人: ${row.createUser}`" placement="top">
-            {{ $formatDateTime(row.createTime) }}
-          </el-tooltip>
-        </template>
-      </el-table-column>
-      <el-table-column label="操作" width="306" fixed="right" align="center">
-        <template #default="{ row }">
-          <el-button link type="info" :icon="View" @click="handleUserView(row)">查看</el-button>
-          <el-button link type="primary" :icon="Edit" @click="handleUserEdit(row)">编辑</el-button>
-          <el-button link type="warning" :icon="User" @click="handleRoleAssign(row)">分配角色</el-button>
-          <el-button link type="danger" :icon="Delete" @click="handleUserDelete(row)">删除</el-button>
-        </template>
-      </el-table-column>
-    </table-pagination>
-
-    <!-- 新增/编辑弹窗 -->
-    <el-dialog v-model="dataDialogVisible" :title="dataDialogTitle" width="500px">
-      <el-form ref="dataFormRef" :model="dataForm" :rules="dataFormRules" label-width="80px">
-        <el-form-item label="用户名" prop="username">
-          <el-input v-model="dataForm.username" :disabled="dataEditMode" placeholder="请输入用户名" />
-        </el-form-item>
-        <el-form-item label="用户昵称" prop="nickname">
-          <el-input v-model="dataForm.nickname" placeholder="请输入用户昵称" />
-        </el-form-item>
-        <el-form-item v-if="!dataEditMode" label="密码" prop="password">
-          <el-input v-model="dataForm.password" type="password" show-password placeholder="请输入登录密码" />
-        </el-form-item>
-        <el-form-item label="邮箱" prop="email">
-          <el-input v-model="dataForm.email" placeholder="请输入邮箱" />
-        </el-form-item>
-        <el-form-item label="手机号" prop="phone">
-          <el-input v-model="dataForm.phone" placeholder="请输入手机号" />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="handleDataDialogClose">取消</el-button>
-        <el-button type="primary" @click="handleDataFormSubmit">确定</el-button>
-      </template>
-    </el-dialog>
-
-    <!-- 查看详情弹窗 -->
-    <el-dialog v-model="detailDialogVisible" title="用户详情" width="600px">
-      <el-descriptions v-if="detailData" :column="1" :label-width="120" border>
-        <el-descriptions-item label="用户 ID">
-          {{ detailData.id }}
-        </el-descriptions-item>
-        <el-descriptions-item label="用户名">
-          {{ detailData.username }}
-        </el-descriptions-item>
-        <el-descriptions-item label="用户昵称">
-          {{ detailData.nickname }}
-        </el-descriptions-item>
-        <el-descriptions-item label="手机号码">
-          {{ detailData.phone }}
-        </el-descriptions-item>
-        <el-descriptions-item label="电子邮箱">
-          {{ detailData.email }}
-        </el-descriptions-item>
-        <el-descriptions-item label="用户角色">
-          <template v-if="detailData.roles && detailData.roles.length">
-            <el-tag v-for="role in detailData.roles" :key="role.code" size="small" class="mr-2">
-              {{ role.name }}
-            </el-tag>
-          </template>
-          <span v-else>无</span>
-        </el-descriptions-item>
-        <el-descriptions-item label="创建用户">
-          <el-tag type="info" size="small">{{ detailData.createUser }}</el-tag>
-        </el-descriptions-item>
-        <el-descriptions-item label="创建时间">
-          {{ $formatDateTime(detailData.createTime) }}
-        </el-descriptions-item>
-        <el-descriptions-item label="更新用户">
-          <el-tag type="info" size="small">{{ detailData.updateUser }}</el-tag>
-        </el-descriptions-item>
-        <el-descriptions-item label="更新时间">
-          {{ $formatDateTime(detailData.updateTime) }}
-        </el-descriptions-item>
-      </el-descriptions>
-      <template #footer>
-        <el-button @click="handleDetailDialogClose">关闭</el-button>
-      </template>
-    </el-dialog>
-
-    <!-- 分配角色弹窗 -->
-    <el-dialog v-model="roleAssignDialogVisible" title="分配角色" width="500px">
-      <div v-loading="roleAssignLoading">
-        <el-alert title="注意：这将覆盖用户当前拥有的所有角色" type="warning" :closable="false" class="mb-4" />
-        <el-form label-width="80px">
-          <el-form-item label="选择角色">
-            <el-select v-model="selectedRoleCodes" multiple placeholder="请选择角色" style="width: 100%">
-              <el-option
-                v-for="role in roleList"
-                :key="role.id"
-                :label="`${role.name} (${role.code})`"
-                :value="role.code"
-              />
-            </el-select>
-          </el-form-item>
-        </el-form>
+  <div class="animate-fade-in">
+    <!-- 筛选栏 -->
+    <div class="flex justify-between items-center mb-6 bg-white p-4 rounded-2xl border border-slate-100 shadow-sm">
+      <div
+        class="flex items-center gap-3 w-full sm:w-96 bg-slate-50 px-4 py-2 rounded-xl focus-within:ring-2 ring-brand-100 transition-all mr-4"
+      >
+        <search :size="18" class="text-slate-400" />
+        <input
+          v-model="searchKey"
+          type="text"
+          placeholder="搜索用户名、昵称、邮箱..."
+          class="bg-transparent border-none outline-none text-sm flex-1 w-full text-slate-900 placeholder:text-slate-400"
+          @keyup.enter="handleSearch"
+          @blur="handleSearch"
+        />
       </div>
-      <template #footer>
-        <el-button @click="handleRoleAssignClose">取消</el-button>
-        <el-button type="primary" @click="handleRoleAssignSubmit">保存分配</el-button>
-      </template>
-    </el-dialog>
-  </section>
-</template>
+      <button
+        class="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-xl text-sm font-medium hover:bg-blue-700 transition-colors shadow-lg shadow-blue-200 whitespace-nowrap shrink-0 cursor-pointer border-none"
+        @click="handleUserAdd"
+      >
+        <plus :size="16" />
+        <span class="hidden sm:inline">添加用户</span>
+      </button>
+    </div>
 
-<style lang="scss" scoped>
-.mb-4 {
-  margin-bottom: 16px;
-}
-.mr-2 {
-  margin-right: 8px;
-}
-</style>
+    <div class="min-h-[200px]">
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 p-1">
+        <div
+          v-for="user in userList"
+          :key="user.id"
+          class="bg-white rounded-2xl p-6 border border-slate-100 shadow-sm hover:shadow-md hover:border-brand-200 transition-all group relative overflow-hidden"
+        >
+          <!-- 装饰背景 -->
+          <div
+            class="absolute top-0 right-0 w-24 h-24 bg-linear-to-bl from-slate-50 to-transparent rounded-bl-full -mr-4 -mt-4 transition-transform group-hover:scale-150 pointer-events-none"
+          ></div>
+
+          <!-- 卡片头部 -->
+          <div class="relative z-10 flex items-start justify-between mb-4">
+            <div class="flex items-center gap-4">
+              <img
+                v-if="user.avatar"
+                :src="user.avatar"
+                class="w-12 h-12 rounded-full object-cover shadow-md"
+                alt="avatar"
+              />
+              <div
+                v-else
+                class="w-12 h-12 rounded-full text-white flex items-center justify-center text-lg font-bold shadow-md"
+                :class="getAvatarColorClass(user.nickname)"
+              >
+                {{ user.nickname.charAt(0).toUpperCase() }}
+              </div>
+              <div>
+                <h3 class="font-bold text-slate-800">{{ user.nickname }}</h3>
+                <p class="text-xs text-slate-400 font-mono">@{{ user.username }}</p>
+              </div>
+            </div>
+            <button
+              class="text-slate-300 hover:text-red-500 p-1 transition-colors border-none bg-transparent cursor-pointer"
+              title="删除用户"
+              @click.stop="handleUserDelete(user)"
+            >
+              <trash-2 :size="18" />
+            </button>
+          </div>
+
+          <!-- 卡片主体 -->
+          <div class="space-y-3 relative z-10">
+            <!-- 角色 -->
+            <div class="flex items-start justify-between text-sm">
+              <span class="text-slate-500 mt-1">角色</span>
+              <div class="flex flex-wrap gap-1 justify-end max-w-[70%]">
+                <span
+                  v-for="role in user.roles"
+                  :key="role.code"
+                  class="px-2 py-0.5 rounded-md text-[10px] uppercase tracking-wider font-bold border"
+                  :class="[
+                    role.code === 'ADMIN'
+                      ? 'bg-purple-50 text-purple-700 border-purple-100'
+                      : role.code === 'RESEARCHER'
+                        ? 'bg-blue-50 text-blue-700 border-blue-100'
+                        : 'bg-emerald-50 text-emerald-700 border-emerald-100',
+                  ]"
+                >
+                  {{ role.name }}
+                </span>
+                <span v-if="!user.roles || user.roles.length === 0" class="text-xs text-slate-400">无</span>
+              </div>
+            </div>
+
+            <!-- 状态 -->
+            <div class="flex items-center justify-between text-sm">
+              <span class="text-slate-500">状态</span>
+              <div class="flex items-center gap-1.5">
+                <span
+                  class="w-2 h-2 rounded-full"
+                  :class="[
+                    user.status === 'ENABLED'
+                      ? 'bg-emerald-500'
+                      : user.status === 'LOCKED'
+                        ? 'bg-orange-500'
+                        : 'bg-slate-300',
+                  ]"
+                ></span>
+                <span
+                  class="font-medium text-xs"
+                  :class="[
+                    user.status === 'ENABLED'
+                      ? 'text-emerald-700'
+                      : user.status === 'LOCKED'
+                        ? 'text-orange-700'
+                        : 'text-slate-500',
+                  ]"
+                >
+                  {{ user.status === 'ENABLED' ? '正常' : user.status === 'LOCKED' ? '锁定' : '停用' }}
+                </span>
+              </div>
+            </div>
+
+            <!-- 联系信息 -->
+            <div class="pt-2 border-t border-slate-50 space-y-2">
+              <div class="flex items-center gap-2 text-xs text-slate-500">
+                <mail :size="12" />
+                <span class="truncate">{{ user.email || '未设置邮箱' }}</span>
+              </div>
+              <div class="flex items-center gap-2 text-xs text-slate-500">
+                <phone :size="12" />
+                <span>{{ user.phone || '未设置手机' }}</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 卡片底部 -->
+          <div class="mt-6 pt-4 border-t border-slate-50 flex gap-2">
+            <button
+              class="flex-1 py-2 text-xs font-medium text-slate-600 bg-slate-50 rounded-lg hover:bg-brand-50 hover:text-brand-600 transition-colors flex items-center justify-center gap-1 border-none cursor-pointer"
+              @click="handleUserEdit(user)"
+            >
+              <user-cog :size="14" /> 编辑
+            </button>
+            <button
+              class="flex-1 py-2 text-xs font-medium text-slate-600 bg-slate-50 rounded-lg hover:bg-red-50 hover:text-red-600 transition-colors flex items-center justify-center gap-1 border-none cursor-pointer"
+              @click="handleResetPassword(user)"
+            >
+              <lock :size="14" /> 重置密码
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 加载中 / 结束状态 -->
+      <div
+        v-if="loading"
+        class="text-center py-12 text-slate-400 text-sm flex items-center justify-center gap-2 w-full"
+      >
+        <loader-2 :size="24" class="animate-spin" />
+        <span>正在加载更多...</span>
+      </div>
+      <div
+        v-if="!hasMore && userList.length > 0"
+        class="text-center py-12 text-slate-400 text-sm flex items-center justify-center gap-2 w-full"
+      >
+        没有更多数据了
+      </div>
+
+      <!-- 空状态 -->
+      <div
+        v-if="!loading && userList.length === 0"
+        class="text-center py-12 text-slate-400 text-sm flex items-center justify-center gap-2 w-full"
+      >
+        暂无用户数据
+      </div>
+    </div>
+
+    <user-form-dialog
+      v-model="dataDialogVisible"
+      :title="dataDialogTitle"
+      :edit-mode="dataEditMode"
+      :form-data="dataForm"
+      :role-list="roleList"
+      @success="handleFormSuccess"
+    />
+
+    <!-- 重置密码对话框 -->
+    <teleport to="body">
+      <div
+        v-if="resetPasswordDialogVisible"
+        class="fixed inset-0 z-60 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4 animate-fade-in"
+        @click="resetPasswordDialogVisible = false"
+      >
+        <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden animate-slide-up" @click.stop>
+          <div class="p-6">
+            <div class="text-center">
+              <div class="w-16 h-16 bg-red-50 text-red-500 rounded-full flex items-center justify-center mx-auto mb-4">
+                <lock :size="32" />
+              </div>
+              <h3 class="text-xl font-bold text-slate-900 mb-2">重置密码</h3>
+              <p class="text-sm text-slate-500 mb-6">
+                确定要重置用户
+                <span class="font-mono font-bold text-slate-700">{{ resetPasswordForm.username }}</span>
+                的密码吗？
+              </p>
+            </div>
+
+            <el-form ref="resetPasswordFormRef" :model="resetPasswordForm" :rules="resetPasswordRules" class="mt-4">
+              <el-form-item prop="password">
+                <el-input
+                  v-model="resetPasswordForm.password"
+                  type="password"
+                  show-password
+                  placeholder="请输入新密码"
+                  autocomplete="new-password"
+                  name="password_input"
+                />
+              </el-form-item>
+            </el-form>
+
+            <div class="flex justify-center gap-3 mt-8">
+              <button
+                class="flex-1 py-2.5 border border-slate-200 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50 transition-colors bg-white cursor-pointer"
+                @click="resetPasswordDialogVisible = false"
+              >
+                取消
+              </button>
+              <button
+                class="flex-1 py-2.5 bg-red-500 text-white rounded-xl text-sm font-medium hover:bg-red-600 transition-colors shadow-lg shadow-red-200 border-none cursor-pointer"
+                @click="handleResetPasswordSubmit"
+              >
+                确认重置
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </teleport>
+
+    <!-- 删除用户对话框 -->
+    <teleport to="body">
+      <div
+        v-if="deleteUserDialogVisible"
+        class="fixed inset-0 z-60 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4 animate-fade-in"
+        @click="deleteUserDialogVisible = false"
+      >
+        <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden animate-slide-up" @click.stop>
+          <div class="text-center p-6">
+            <div class="w-16 h-16 bg-red-50 text-red-500 rounded-full flex items-center justify-center mx-auto mb-4">
+              <div
+                v-if="isDeleting"
+                class="w-6 h-6 border-2 border-red-200 border-t-red-500 rounded-full animate-spin"
+              ></div>
+              <alert-triangle v-else :size="32" />
+            </div>
+            <h3 class="text-xl font-bold text-slate-900 mb-2">
+              {{ isDeleting ? '正在删除...' : '删除用户?' }}
+            </h3>
+            <p class="text-sm text-slate-500 mb-6">
+              您确定要删除用户
+              <span class="font-mono font-bold text-slate-700">{{ deleteUserTarget?.username }}</span>
+              吗？<br />
+              此操作将永久删除该账户且无法撤销。
+            </p>
+            <div class="flex gap-3">
+              <button
+                :disabled="isDeleting"
+                class="flex-1 py-2.5 border border-slate-200 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50 transition-colors bg-white cursor-pointer disabled:opacity-50"
+                @click="deleteUserDialogVisible = false"
+              >
+                取消
+              </button>
+              <button
+                :disabled="isDeleting"
+                class="flex-1 py-2.5 bg-red-500 text-white rounded-xl text-sm font-medium hover:bg-red-600 transition-colors shadow-lg shadow-red-200 border-none cursor-pointer disabled:opacity-50"
+                @click="handleUserDeleteSubmit"
+              >
+                {{ isDeleting ? '删除中...' : '确认删除' }}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </teleport>
+  </div>
+</template>

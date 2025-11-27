@@ -41,46 +41,27 @@ const router = createRouter({
           },
         },
         {
-          path: 'user',
-          redirect: '/user/profile',
-          component: () => import('@/views/user/index.vue'),
-          meta: {
-            title: '个人中心',
-          },
+          path: 'system',
+          component: () => import('@/views/system/index.vue'),
+          redirect: '/system/user',
           children: [
             {
-              path: 'profile',
-              name: 'UserProfile',
-              component: () => import('@/views/user/UserProfile.vue'),
+              path: 'user',
+              name: 'UserManagement',
+              component: () => import('@/views/system/user/index.vue'),
               meta: {
-                title: '基本信息',
+                title: '用户管理',
               },
             },
             {
-              path: 'password',
-              name: 'UserPassword',
-              component: () => import('@/views/user/UserPassword.vue'),
+              path: 'permission',
+              name: 'PermissionManagement',
+              component: () => import('@/views/system/permission/index.vue'),
               meta: {
-                title: '密码设置',
+                title: '权限配置',
               },
             },
           ],
-        },
-        {
-          path: 'system/user',
-          name: 'UserManagement',
-          component: () => import('@/views/system/user/index.vue'),
-          meta: {
-            title: '用户管理',
-          },
-        },
-        {
-          path: 'system/role',
-          name: 'RoleManagement',
-          component: () => import('@/views/system/role/index.vue'),
-          meta: {
-            title: '角色管理',
-          },
         },
       ],
     },

@@ -1,45 +1,112 @@
 <script setup lang="ts">
-import router from '@/router'
-import type { TabPaneName } from 'element-plus'
-import { useRoute } from 'vue-router'
+import { Settings, X, User as UserIcon, Lock, BrainCircuit } from 'lucide-vue-next'
+import UserProfile from './UserProfile.vue'
+import UserPassword from './UserPassword.vue'
+import UserKey from './UserKey.vue'
 
 defineOptions({
-  name: 'UserIndex',
+  name: 'UserCenter',
 })
 
-const route = useRoute()
-const activeTab = ref(route.path)
+const props = defineProps<{
+  modelValue: boolean
+}>()
 
-watch(
-  () => route.path,
-  (newPath) => {
-    activeTab.value = newPath
-  },
-)
+const emit = defineEmits<{
+  (e: 'update:modelValue', value: boolean): void
+}>()
 
-const handleTabChange = async (tab: TabPaneName) => {
-  await router.push(String(tab))
+const activeTab = ref<'profile' | 'security' | 'api'>('profile')
+
+const handleClose = () => {
+  emit('update:modelValue', false)
 }
 </script>
 
 <template>
-  <section class="user-index-section common-page-container">
-    <el-tabs v-model="activeTab" class="user-tabs" type="border-card" tab-position="left" @tab-change="handleTabChange">
-      <el-tab-pane label="基本信息" name="/user/profile">
-        <router-view />
-      </el-tab-pane>
-      <el-tab-pane label="密码设置" name="/user/password">
-        <router-view />
-      </el-tab-pane>
-    </el-tabs>
-  </section>
+  <div
+    v-if="props.modelValue"
+    class="fixed inset-0 z-60 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4 animate-fade-in"
+    @click="handleClose"
+  >
+    <div
+      class="bg-white w-full max-w-2xl rounded-2xl shadow-2xl overflow-hidden animate-slide-up flex flex-col max-h-[90vh]"
+      @click.stop
+    >
+      <div class="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50 shrink-0">
+        <h3 class="font-bold text-slate-800 flex items-center gap-2">
+          <settings :size="18" class="text-slate-500" />
+          个人设置
+        </h3>
+        <button
+          class="text-slate-400 hover:text-slate-600 border-none bg-transparent cursor-pointer p-0 flex transition-colors"
+          @click="handleClose"
+        >
+          <x :size="20" />
+        </button>
+      </div>
+
+      <div class="flex flex-col md:flex-row flex-1 overflow-hidden">
+        <div
+          class="w-full md:w-48 bg-slate-50 border-b md:border-b-0 md:border-r border-slate-100 p-2 md:p-4 flex md:flex-col gap-1 overflow-x-auto shrink-0"
+        >
+          <button
+            class="w-auto md:w-full text-left px-4 py-2.5 rounded-lg text-sm font-medium flex items-center gap-2 transition-all whitespace-nowrap shrink-0 border-none cursor-pointer"
+            :class="
+              activeTab === 'profile'
+                ? 'bg-white text-brand-600 shadow-sm ring-1 ring-slate-100'
+                : 'text-slate-500 hover:bg-slate-100 bg-transparent'
+            "
+            @click="activeTab = 'profile'"
+          >
+            <user-icon :size="16" /> 个人资料
+          </button>
+          <button
+            class="w-auto md:w-full text-left px-4 py-2.5 rounded-lg text-sm font-medium flex items-center gap-2 transition-all whitespace-nowrap shrink-0 border-none cursor-pointer"
+            :class="
+              activeTab === 'security'
+                ? 'bg-white text-brand-600 shadow-sm ring-1 ring-slate-100'
+                : 'text-slate-500 hover:bg-slate-100 bg-transparent'
+            "
+            @click="activeTab = 'security'"
+          >
+            <lock :size="16" /> 安全设置
+          </button>
+          <button
+            class="w-auto md:w-full text-left px-4 py-2.5 rounded-lg text-sm font-medium flex items-center gap-2 transition-all whitespace-nowrap shrink-0 border-none cursor-pointer"
+            :class="
+              activeTab === 'api'
+                ? 'bg-white text-brand-600 shadow-sm ring-1 ring-slate-100'
+                : 'text-slate-500 hover:bg-slate-100 bg-transparent'
+            "
+            @click="activeTab = 'api'"
+          >
+            <brain-circuit :size="16" /> 系统配置
+          </button>
+        </div>
+
+        <div class="flex-1 p-4 sm:p-6 md:p-8 overflow-y-auto flex flex-col">
+          <div class="flex-1">
+            <transition name="fade" mode="out-in">
+              <user-profile v-if="activeTab === 'profile'" @close="handleClose" />
+              <user-password v-else-if="activeTab === 'security'" @close="handleClose" />
+              <user-key v-else-if="activeTab === 'api'" @close="handleClose" />
+            </transition>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
 </template>
 
-<style lang="scss" scoped>
-.user-index-section {
-  .user-tabs {
-    height: 100%;
-    border-radius: 8px;
-  }
+<style scoped>
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 0.2s ease;
+}
+
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
 }
 </style>
