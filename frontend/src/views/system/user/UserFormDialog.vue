@@ -83,16 +83,17 @@ const toggleRole = async (roleCode: string) => {
 
 <template>
   <teleport to="body">
-    <div
-      v-if="modelValue"
-      class="fixed inset-0 z-60 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4 animate-fade-in"
-      @click="handleClose"
-    >
+    <transition name="dialog-fade">
       <div
-        class="user-form-dialog bg-white w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden animate-slide-up flex flex-col max-h-[90vh]"
-        @click.stop
+        v-if="modelValue"
+        class="fixed inset-0 z-60 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4"
+        @click="handleClose"
       >
-        <div class="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50 shrink-0">
+        <div
+          class="dialog-content user-form-dialog bg-white w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+          @click.stop
+        >
+          <div class="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50 shrink-0">
           <h3 class="font-bold text-slate-800 flex items-center gap-2 text-base">
             <user-cog :size="18" class="text-brand-600" />
             {{ title }}
@@ -208,8 +209,9 @@ const toggleRole = async (roleCode: string) => {
           </button>
         </div>
       </div>
-    </div>
-  </Teleport>
+      </div>
+    </transition>
+  </teleport>
 </template>
 
 <style lang="scss">

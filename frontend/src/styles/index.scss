@@ -33,3 +33,22 @@
     }
   }
 }
+
+// Dialog Transitions
+.dialog-fade-enter-active,
+.dialog-fade-leave-active {
+  transition: opacity 0.3s ease;
+
+  .dialog-content {
+    transition: transform 0.3s ease;
+  }
+}
+
+.dialog-fade-enter-from,
+.dialog-fade-leave-to {
+  opacity: 0;
+
+  .dialog-content {
+    transform: translateY(20px);
+  }
+}

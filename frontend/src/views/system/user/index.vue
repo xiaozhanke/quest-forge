@@ -417,101 +417,107 @@ onMounted(async () => {
 
     <!-- 重置密码对话框 -->
     <teleport to="body">
-      <div
-        v-if="resetPasswordDialogVisible"
-        class="fixed inset-0 z-60 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4 animate-fade-in"
-        @click="resetPasswordDialogVisible = false"
-      >
-        <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden animate-slide-up" @click.stop>
-          <div class="p-6">
-            <div class="text-center">
-              <div class="w-16 h-16 bg-red-50 text-red-500 rounded-full flex items-center justify-center mx-auto mb-4">
-                <lock :size="32" />
+      <transition name="dialog-fade">
+        <div
+          v-if="resetPasswordDialogVisible"
+          class="fixed inset-0 z-60 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4"
+          @click="resetPasswordDialogVisible = false"
+        >
+          <div class="dialog-content bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden" @click.stop>
+            <div class="p-6">
+              <div class="text-center">
+                <div
+                  class="w-16 h-16 bg-red-50 text-red-500 rounded-full flex items-center justify-center mx-auto mb-4"
+                >
+                  <lock :size="32" />
+                </div>
+                <h3 class="text-xl font-bold text-slate-900 mb-2">重置密码</h3>
+                <p class="text-sm text-slate-500 mb-6">
+                  确定要重置用户
+                  <span class="font-mono font-bold text-slate-700">{{ resetPasswordForm.username }}</span>
+                  的密码吗？
+                </p>
               </div>
-              <h3 class="text-xl font-bold text-slate-900 mb-2">重置密码</h3>
-              <p class="text-sm text-slate-500 mb-6">
-                确定要重置用户
-                <span class="font-mono font-bold text-slate-700">{{ resetPasswordForm.username }}</span>
-                的密码吗？
-              </p>
-            </div>
 
-            <el-form ref="resetPasswordFormRef" :model="resetPasswordForm" :rules="resetPasswordRules" class="mt-4">
-              <el-form-item prop="password">
-                <el-input
-                  v-model="resetPasswordForm.password"
-                  type="password"
-                  show-password
-                  placeholder="请输入新密码"
-                  autocomplete="new-password"
-                  name="password_input"
-                />
-              </el-form-item>
-            </el-form>
+              <el-form ref="resetPasswordFormRef" :model="resetPasswordForm" :rules="resetPasswordRules" class="mt-4">
+                <el-form-item prop="password">
+                  <el-input
+                    v-model="resetPasswordForm.password"
+                    type="password"
+                    show-password
+                    placeholder="请输入新密码"
+                    autocomplete="new-password"
+                    name="password_input"
+                  />
+                </el-form-item>
+              </el-form>
 
-            <div class="flex justify-center gap-3 mt-8">
-              <button
-                class="flex-1 py-2.5 border border-slate-200 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50 transition-colors bg-white cursor-pointer"
-                @click="resetPasswordDialogVisible = false"
-              >
-                取消
-              </button>
-              <button
-                class="flex-1 py-2.5 bg-red-500 text-white rounded-xl text-sm font-medium hover:bg-red-600 transition-colors shadow-lg shadow-red-200 border-none cursor-pointer"
-                @click="handleResetPasswordSubmit"
-              >
-                确认重置
-              </button>
+              <div class="flex justify-center gap-3 mt-8">
+                <button
+                  class="flex-1 py-2.5 border border-slate-200 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50 transition-colors bg-white cursor-pointer"
+                  @click="resetPasswordDialogVisible = false"
+                >
+                  取消
+                </button>
+                <button
+                  class="flex-1 py-2.5 bg-red-500 text-white rounded-xl text-sm font-medium hover:bg-red-600 transition-colors shadow-lg shadow-red-200 border-none cursor-pointer"
+                  @click="handleResetPasswordSubmit"
+                >
+                  确认重置
+                </button>
+              </div>
             </div>
           </div>
         </div>
-      </div>
+      </transition>
     </teleport>
 
     <!-- 删除用户对话框 -->
     <teleport to="body">
-      <div
-        v-if="deleteUserDialogVisible"
-        class="fixed inset-0 z-60 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4 animate-fade-in"
-        @click="deleteUserDialogVisible = false"
-      >
-        <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden animate-slide-up" @click.stop>
-          <div class="text-center p-6">
-            <div class="w-16 h-16 bg-red-50 text-red-500 rounded-full flex items-center justify-center mx-auto mb-4">
-              <div
-                v-if="isDeleting"
-                class="w-6 h-6 border-2 border-red-200 border-t-red-500 rounded-full animate-spin"
-              ></div>
-              <alert-triangle v-else :size="32" />
-            </div>
-            <h3 class="text-xl font-bold text-slate-900 mb-2">
-              {{ isDeleting ? '正在删除...' : '删除用户?' }}
-            </h3>
-            <p class="text-sm text-slate-500 mb-6">
-              您确定要删除用户
-              <span class="font-mono font-bold text-slate-700">{{ deleteUserTarget?.username }}</span>
-              吗？<br />
-              此操作将永久删除该账户且无法撤销。
-            </p>
-            <div class="flex gap-3">
-              <button
-                :disabled="isDeleting"
-                class="flex-1 py-2.5 border border-slate-200 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50 transition-colors bg-white cursor-pointer disabled:opacity-50"
-                @click="deleteUserDialogVisible = false"
-              >
-                取消
-              </button>
-              <button
-                :disabled="isDeleting"
-                class="flex-1 py-2.5 bg-red-500 text-white rounded-xl text-sm font-medium hover:bg-red-600 transition-colors shadow-lg shadow-red-200 border-none cursor-pointer disabled:opacity-50"
-                @click="handleUserDeleteSubmit"
-              >
-                {{ isDeleting ? '删除中...' : '确认删除' }}
-              </button>
+      <transition name="dialog-fade">
+        <div
+          v-if="deleteUserDialogVisible"
+          class="fixed inset-0 z-60 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4"
+          @click="deleteUserDialogVisible = false"
+        >
+          <div class="dialog-content bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden" @click.stop>
+            <div class="text-center p-6">
+              <div class="w-16 h-16 bg-red-50 text-red-500 rounded-full flex items-center justify-center mx-auto mb-4">
+                <div
+                  v-if="isDeleting"
+                  class="w-6 h-6 border-2 border-red-200 border-t-red-500 rounded-full animate-spin"
+                ></div>
+                <alert-triangle v-else :size="32" />
+              </div>
+              <h3 class="text-xl font-bold text-slate-900 mb-2">
+                {{ isDeleting ? '正在删除...' : '删除用户?' }}
+              </h3>
+              <p class="text-sm text-slate-500 mb-6">
+                您确定要删除用户
+                <span class="font-mono font-bold text-slate-700">{{ deleteUserTarget?.username }}</span>
+                吗？<br />
+                此操作将永久删除该账户且无法撤销。
+              </p>
+              <div class="flex gap-3">
+                <button
+                  :disabled="isDeleting"
+                  class="flex-1 py-2.5 border border-slate-200 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50 transition-colors bg-white cursor-pointer disabled:opacity-50"
+                  @click="deleteUserDialogVisible = false"
+                >
+                  取消
+                </button>
+                <button
+                  :disabled="isDeleting"
+                  class="flex-1 py-2.5 bg-red-500 text-white rounded-xl text-sm font-medium hover:bg-red-600 transition-colors shadow-lg shadow-red-200 border-none cursor-pointer disabled:opacity-50"
+                  @click="handleUserDeleteSubmit"
+                >
+                  {{ isDeleting ? '删除中...' : '确认删除' }}
+                </button>
+              </div>
             </div>
           </div>
         </div>
-      </div>
+      </transition>
     </teleport>
   </div>
 </template>
