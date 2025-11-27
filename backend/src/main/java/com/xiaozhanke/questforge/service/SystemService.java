@@ -1,6 +1,5 @@
 package com.xiaozhanke.questforge.service;
 
-import com.xiaozhanke.questforge.constant.PermissionCode;
 import com.xiaozhanke.questforge.constant.UserRole;
 import com.xiaozhanke.questforge.model.entity.PlatformPermission;
 import com.xiaozhanke.questforge.model.entity.PlatformRolePermission;
@@ -41,29 +40,6 @@ public class SystemService {
     }
 
     /**
-     * 初始化/同步基础权限数据
-     */
-    @Transactional
-    public void initBasicPermissions() {
-        createPermissionIfAbsent(PermissionCode.QUESTION_UPLOAD, "试题上传", "允许上传并解析新试题");
-        createPermissionIfAbsent(PermissionCode.BANK_PUBLIC_ACCESS, "公共题库访问", "查看全校共享的试题资源");
-        createPermissionIfAbsent(PermissionCode.BANK_PERSONAL_MANAGE, "个人题库管理", "增删改查个人的试题");
-        createPermissionIfAbsent(PermissionCode.PAPER_GENERATE, "智能组卷", "使用画布功能生成试卷");
-        createPermissionIfAbsent(PermissionCode.DATA_ANALYSIS, "数据分析", "查看全校考点分布与趋势");
-        createPermissionIfAbsent(PermissionCode.USER_MANAGE, "用户管理", "添加用户及修改权限");
-    }
-
-    private void createPermissionIfAbsent(String code, String name, String description) {
-        if (permissionRepository.findByCode(code).isEmpty()) {
-            PlatformPermission p = new PlatformPermission();
-            p.setCode(code);
-            p.setName(name);
-            p.setDescription(description);
-            permissionRepository.save(p);
-        }
-    }
-
-    /**
      * 获取所有系统定义的权限
      */
     @Transactional(readOnly = true)
@@ -80,13 +56,13 @@ public class SystemService {
      */
     @Transactional(readOnly = true)
     public Map<String, List<String>> getRolePermissionMatrix() {
-        List<PlatformRolePermission> all = rolePermissionRepository.findAll();
+        List<PlatformRolePermission> rolePermissionList = rolePermissionRepository.findAll();
 
         // Group by Role
         return Arrays.stream(UserRole.values())
                 .collect(Collectors.toMap(
                         UserRole::name,
-                        role -> all.stream()
+                        role -> rolePermissionList.stream()
                                 .filter(rolePermission -> rolePermission.getRole() == role)
                                 .map(rolePermission -> rolePermission.getPermission().getCode())
                                 .collect(Collectors.toList())
@@ -122,10 +98,10 @@ public class SystemService {
             // 批量查出需要新增的 Permission 实体
             List<PlatformPermission> permissionsToAdd = permissionRepository.findByCodeIn(codesToAdd);
             toAdd = permissionsToAdd.stream()
-                    .map(p -> {
+                    .map(permission -> {
                         PlatformRolePermission link = new PlatformRolePermission();
                         link.setRole(role);
-                        link.setPermission(p);
+                        link.setPermission(permission);
                         return link;
                     })
                     .collect(Collectors.toList());
@@ -149,7 +125,7 @@ public class SystemService {
             return Set.of();
         }
         return rolePermissionRepository.findByRoleIn(roles).stream()
-                .map(rp -> rp.getPermission().getCode())
+                .map(rolePermission -> rolePermission.getPermission().getCode())
                 .collect(Collectors.toSet());
     }
 

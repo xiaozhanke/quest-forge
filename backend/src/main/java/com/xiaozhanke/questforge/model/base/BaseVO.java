@@ -1,5 +1,7 @@
 package com.xiaozhanke.questforge.model.base;
 
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
+import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
@@ -22,6 +24,7 @@ public abstract class BaseVO implements Serializable {
      * 主键
      */
     @Schema(description = "主键", accessMode = Schema.AccessMode.READ_ONLY)
+    @JsonSerialize(using = ToStringSerializer.class)
     private Long id;
 
     /**

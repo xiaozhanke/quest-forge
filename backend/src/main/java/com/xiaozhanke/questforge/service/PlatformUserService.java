@@ -1,6 +1,5 @@
 package com.xiaozhanke.questforge.service;
 
-import com.xiaozhanke.questforge.constant.UserRole;
 import com.xiaozhanke.questforge.constant.UserStatus;
 import com.xiaozhanke.questforge.exception.DuplicateResourceException;
 import com.xiaozhanke.questforge.exception.InvalidOperationException;
@@ -23,10 +22,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 /**
  * 用户服务类
@@ -64,9 +62,6 @@ public class PlatformUserService {
         });
         PlatformUser user = userMapper.dtoToEntity(dto);
         user.setPassword(passwordEncoder.encode(dto.getPassword()));
-        if (dto.getRoles() != null) {
-            user.setRoles(dto.getRoles());
-        }
         PlatformUser saved = userRepository.save(user);
         return userMapper.entityToVo(saved);
     }
@@ -74,13 +69,13 @@ public class PlatformUserService {
     /**
      * 分页查询用户列表
      *
-     * @param dto      查询参数
-     * @param pageable 分页参数
+     * @param searchKey 搜索关键词
+     * @param pageable  分页参数
      * @return 分页结果
      */
     @Transactional(readOnly = true)
-    public PageResult<PlatformUserVO> queryPage(PlatformUserDTO dto, Pageable pageable) {
-        Specification<PlatformUser> specification = buildSpecification(dto);
+    public PageResult<PlatformUserVO> queryPage(String searchKey, Pageable pageable) {
+        Specification<PlatformUser> specification = buildSpecification(searchKey);
         Page<PlatformUser> page = userRepository.findAll(specification, pageable);
         List<PlatformUserVO> userList = userMapper.entityListToVoList(page.getContent());
         return new PageResult<>(userList, pageable, page.getTotalElements());
@@ -130,9 +125,6 @@ public class PlatformUserService {
         String password = user.getPassword();
         userMapper.replaceEntityFromDto(dto, user);
         user.setPassword(password);
-        if (dto.getRoles() != null) {
-            user.setRoles(dto.getRoles());
-        }
         PlatformUser updated = userRepository.save(user);
         return userMapper.entityToVo(updated);
     }
@@ -171,26 +163,33 @@ public class PlatformUserService {
     /**
      * 构建复杂查询参数
      *
-     * @param params 查询参数
+     * @param searchKey 搜索关键词
      * @return 复杂查询参数
      */
-    private Specification<PlatformUser> buildSpecification(PlatformUserDTO params) {
+    private Specification<PlatformUser> buildSpecification(String searchKey) {
         return (root, query, criteriaBuilder) -> {
+            if (!StringUtils.hasText(searchKey)) {
+                return null;
+            }
             List<Predicate> predicateList = new ArrayList<>();
+            String likePattern = "%" + searchKey + "%";
 
-            if (params.getId() != null) {
-                predicateList.add(criteriaBuilder.equal(root.get("id"), params.getId()));
+            predicateList.add(criteriaBuilder.like(root.get("username"), likePattern));
+            predicateList.add(criteriaBuilder.like(root.get("nickname"), likePattern));
+            predicateList.add(criteriaBuilder.like(root.get("email"), likePattern));
+            predicateList.add(criteriaBuilder.like(root.get("phone"), likePattern));
+
+            // 如果是数字，尝试匹配 ID
+            if (searchKey.matches("^\\d+$")) {
+                try {
+                    long id = Long.parseLong(searchKey);
+                    predicateList.add(criteriaBuilder.equal(root.get("id"), id));
+                } catch (NumberFormatException ignored) {
+                    // 忽略转换异常
+                }
             }
 
-            if (StringUtils.hasText(params.getUsername())) {
-                predicateList.add(criteriaBuilder.like(root.get("username"), "%" + params.getUsername() + "%"));
-            }
-
-            if (StringUtils.hasText(params.getNickname())) {
-                predicateList.add(criteriaBuilder.like(root.get("nickname"), "%" + params.getNickname() + "%"));
-            }
-
-            return criteriaBuilder.and(predicateList.toArray(new Predicate[0]));
+            return criteriaBuilder.or(predicateList.toArray(new Predicate[0]));
         };
     }
 
@@ -250,27 +249,6 @@ public class PlatformUserService {
     }
 
     /**
-     * 给用户分配角色
-     *
-     * @param userId       用户 Id
-     * @param roleCodeList 角色编码列表
-     */
-    @Transactional
-    public void assignRoles(Long userId, List<String> roleCodeList) {
-        PlatformUser user = getUser(userId);
-        Set<UserRole> roles = new HashSet<>();
-        for (String code : roleCodeList) {
-            try {
-                roles.add(UserRole.valueOf(code));
-            } catch (IllegalArgumentException e) {
-                throw new ResourceNotFoundException("角色不存在: " + code);
-            }
-        }
-        user.setRoles(roles);
-        userRepository.save(user);
-    }
-
-    /**
      * 记录登录失败
      *
      * @param username 用户名
@@ -282,7 +260,7 @@ public class PlatformUserService {
             user.setFailedLoginAttempts(attempts + 1);
             if (user.getFailedLoginAttempts() >= 5) {
                 user.setStatus(UserStatus.LOCKED);
-                user.setLockExpireTime(java.time.LocalDateTime.now().plusMinutes(30));
+                user.setLockExpireTime(LocalDateTime.now().plusMinutes(30));
             }
             userRepository.save(user);
         });
@@ -298,7 +276,7 @@ public class PlatformUserService {
         userRepository.findByUsername(username).ifPresent(user -> {
             user.setFailedLoginAttempts(0);
             user.setLockExpireTime(null);
-            user.setLastLoginTime(java.time.LocalDateTime.now());
+            user.setLastLoginTime(LocalDateTime.now());
             // 如果是锁定状态但已过期（通过了校验），则重置为正常
             if (user.getStatus() == UserStatus.LOCKED) {
                 user.setStatus(UserStatus.ENABLED);

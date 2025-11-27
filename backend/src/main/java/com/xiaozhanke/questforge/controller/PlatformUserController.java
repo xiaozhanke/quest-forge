@@ -25,12 +25,12 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.net.URI;
-import java.util.List;
 
 /**
  * 用户信息接口
@@ -68,14 +68,15 @@ public class PlatformUserController {
     /**
      * 分页查询用户列表
      *
-     * @param dto      查询参数
+     * @param searchKey   搜索关键词
      * @param pageable 分页参数
      * @return 分页结果
      */
     @Operation(summary = "分页查询用户列表", description = "分页查询用户列表")
     @PreAuthorize("hasAuthority('" + PermissionCode.USER_MANAGE + "')")
     @GetMapping("/page")
-    public PageResult<PlatformUserVO> queryPage(@Validated(ValidationGroups.Query.class) PlatformUserDTO dto,
+    public PageResult<PlatformUserVO> queryPage(@Parameter(description = "搜索关键词")
+                                                @RequestParam(required = false) String searchKey,
                                                 @Parameter(
                                                         description = "分页参数",
                                                         example = "{\"page\": 0, \"size\": 20, \"sort\": " +
@@ -86,7 +87,7 @@ public class PlatformUserController {
                                                         sort = "updateTime",
                                                         direction = Sort.Direction.DESC
                                                 ) Pageable pageable) {
-        return platformUserService.queryPage(dto, pageable);
+        return platformUserService.queryPage(searchKey, pageable);
     }
 
     /**
@@ -153,21 +154,6 @@ public class PlatformUserController {
     @PutMapping("/me/password")
     public PlatformUserVO updateUserPassword(@Validated @RequestBody UpdatePasswordRequest params) {
         return platformUserService.updateCurrentUserPassword(params);
-    }
-
-    /**
-     * 分配角色
-     *
-     * @param id           用户 Id
-     * @param roleCodeList 角色编码列表
-     */
-    @Operation(summary = "分配角色", description = "给用户分配角色")
-    @PreAuthorize("hasAuthority('" + PermissionCode.USER_MANAGE + "')")
-    @PutMapping("/{id}/roles")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void assignRoles(@Parameter(description = "用户 Id", required = true) @PathVariable Long id,
-                            @RequestBody List<String> roleCodeList) {
-        platformUserService.assignRoles(id, roleCodeList);
     }
 
     /**

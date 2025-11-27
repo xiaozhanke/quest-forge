@@ -3,6 +3,7 @@ package com.xiaozhanke.questforge.exception;
 import com.xiaozhanke.questforge.model.response.RestErrorResponse;
 import com.xiaozhanke.questforge.model.response.RestErrorResponse.FieldViolation;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -49,6 +50,36 @@ public class GlobalExceptionHandler {
         log.warn("资源冲突: {}", e.getMessage());
         RestErrorResponse response = RestErrorResponse.of(
                 HttpStatus.CONFLICT.value(), "RESOURCE_CONFLICT", e.getMessage()
+        );
+        return new ResponseEntity<>(response, HttpStatus.CONFLICT);
+    }
+
+    /**
+     * 处理数据完整性违规异常
+     *
+     * @param e 数据完整性违规异常
+     * @return 错误响应
+     */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<RestErrorResponse> handleDataIntegrityViolationException(DataIntegrityViolationException e) {
+        log.error("数据完整性违规: {}", e.getMessage(), e);
+        String message = "数据操作失败，请检查输入数据";
+        // 简单的关键词匹配来提供更有意义的错误信息
+        // 注意：具体的错误信息依赖于底层数据库
+        String rootCauseMsg = e.getRootCause() != null ? e.getRootCause().getMessage() : e.getMessage();
+
+        if (rootCauseMsg != null) {
+            if (rootCauseMsg.contains("PRIMARY KEY")) {
+                message = "系统错误：主键冲突，请联系管理员";
+            } else if (rootCauseMsg.contains("Unique index") || rootCauseMsg.contains("Duplicate entry")) {
+                message = "数据已存在，请检查关键字段是否重复";
+            } else if (rootCauseMsg.contains("FOREIGN KEY")) {
+                message = "数据关联错误，无法删除或修改已被引用的数据";
+            }
+        }
+
+        RestErrorResponse response = RestErrorResponse.of(
+                HttpStatus.CONFLICT.value(), "DATA_INTEGRITY_VIOLATION", message
         );
         return new ResponseEntity<>(response, HttpStatus.CONFLICT);
     }
