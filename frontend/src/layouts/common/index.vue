@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useAuthStore } from '@/stores/auth'
 import { useRoute, useRouter } from 'vue-router'
-import { LayoutDashboard, Library, FileText, Shield, LogOut } from 'lucide-vue-next'
+import { LayoutDashboard, Library, FileText, Shield, LogOut, FileCheck } from 'lucide-vue-next'
 import logoImg from '@/assets/images/logo.jpeg'
 import UserCenter from '@/views/user/index.vue'
 
@@ -41,6 +41,7 @@ const currentPath = computed(() => route.path)
 const isDashboard = computed(() => currentPath.value.startsWith('/dashboard'))
 const isBank = computed(() => currentPath.value.startsWith('/bank'))
 const isStudio = computed(() => currentPath.value.startsWith('/studio'))
+const isPaper = computed(() => currentPath.value.startsWith('/papers'))
 const isAdmin = computed(() => currentPath.value.startsWith('/system'))
 
 const hasAdminPermission = computed(() => {
@@ -85,12 +86,12 @@ watch(
       >
         <!-- Logo -->
         <div
-          class="hidden sm:flex items-center gap-3 pl-4 pr-4 border-r border-slate-100 h-8 cursor-pointer select-none"
+          class="hidden sm:flex items-center gap-3 pl-4 pr-4 border-r border-slate-100 h-8 cursor-pointer select-none shrink-0"
           @click="navigateTo('/dashboard')"
         >
           <img :src="logoImg" alt="Logo" class="w-8 h-8 rounded-lg shadow-sm object-cover" />
-          <span class="hidden md:block font-bold text-base tracking-tight text-slate-800">
-            QuestForge <span class="font-normal text-slate-400">试题熔炉</span>
+          <span class="hidden md:block font-bold text-base tracking-tight text-slate-800 whitespace-nowrap">
+            QuestForge <span class="hidden min-[900px]:inline font-normal text-slate-400">试题熔炉</span>
           </span>
         </div>
 
@@ -99,7 +100,7 @@ watch(
           class="flex items-center bg-slate-100/50 p-1 rounded-full flex-1 sm:flex-none sm:justify-start justify-between"
         >
           <button
-            class="flex-1 sm:flex-none flex items-center justify-center gap-2 px-1 py-1.5 sm:px-5 rounded-full text-sm font-medium transition-all cursor-pointer border-none bg-transparent hover:bg-white/50 active:scale-95"
+            class="flex-1 sm:flex-none flex items-center justify-center gap-2 px-1 py-1.5 sm:px-3 lg:px-5 rounded-full text-sm font-medium transition-all cursor-pointer border-none bg-transparent hover:bg-white/50 active:scale-95 whitespace-nowrap"
             :class="[isDashboard ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-800']"
             @click="navigateTo('/dashboard')"
           >
@@ -107,7 +108,7 @@ watch(
             <span class="hidden sm:inline">工作台</span>
           </button>
           <button
-            class="flex-1 sm:flex-none flex items-center justify-center gap-2 px-1 py-1.5 sm:px-5 rounded-full text-sm font-medium transition-all cursor-pointer border-none bg-transparent hover:bg-white/50 active:scale-95"
+            class="flex-1 sm:flex-none flex items-center justify-center gap-2 px-1 py-1.5 sm:px-3 lg:px-5 rounded-full text-sm font-medium transition-all cursor-pointer border-none bg-transparent hover:bg-white/50 active:scale-95 whitespace-nowrap"
             :class="[isBank ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-800']"
             @click="navigateTo('/bank')"
           >
@@ -115,7 +116,7 @@ watch(
             <span class="hidden sm:inline">题库</span>
           </button>
           <button
-            class="flex-1 sm:flex-none flex items-center justify-center gap-2 px-1 py-1.5 sm:px-5 rounded-full text-sm font-medium transition-all cursor-pointer border-none bg-transparent hover:bg-white/50 active:scale-95"
+            class="flex-1 sm:flex-none flex items-center justify-center gap-2 px-1 py-1.5 sm:px-3 lg:px-5 rounded-full text-sm font-medium transition-all cursor-pointer border-none bg-transparent hover:bg-white/50 active:scale-95 whitespace-nowrap"
             :class="[isStudio ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-800']"
             @click="navigateTo('/studio')"
           >
@@ -123,8 +124,16 @@ watch(
             <span class="hidden sm:inline">组卷</span>
           </button>
           <button
+            class="flex-1 sm:flex-none flex items-center justify-center gap-2 px-1 py-1.5 sm:px-3 lg:px-5 rounded-full text-sm font-medium transition-all cursor-pointer border-none bg-transparent hover:bg-white/50 active:scale-95 whitespace-nowrap"
+            :class="[isPaper ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-800']"
+            @click="navigateTo('/papers')"
+          >
+            <file-check :size="16" />
+            <span class="hidden sm:inline">试卷</span>
+          </button>
+          <button
             v-if="hasAdminPermission"
-            class="flex-1 sm:flex-none flex items-center justify-center gap-2 px-1 py-1.5 sm:px-5 rounded-full text-sm font-medium transition-all cursor-pointer border-none bg-transparent hover:bg-white/50 active:scale-95"
+            class="flex-1 sm:flex-none flex items-center justify-center gap-2 px-1 py-1.5 sm:px-3 lg:px-5 rounded-full text-sm font-medium transition-all cursor-pointer border-none bg-transparent hover:bg-white/50 active:scale-95 whitespace-nowrap"
             :class="[isAdmin ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-800']"
             @click="navigateTo('/system/user')"
           >
@@ -134,7 +143,7 @@ watch(
         </div>
 
         <!-- 右侧操作区 -->
-        <div class="flex items-center gap-3 pl-2 sm:pl-4 pr-2 h-8 border-l border-slate-100 shrink-0">
+        <div class="flex items-center gap-3 pl-2 lg:pl-4 pr-2 h-8 border-l border-slate-100 shrink-0">
           <!-- 试卷计数徽标 -->
           <div
             class="cursor-pointer flex items-center justify-center w-8 h-8 rounded-full transition-colors text-xs font-bold"
