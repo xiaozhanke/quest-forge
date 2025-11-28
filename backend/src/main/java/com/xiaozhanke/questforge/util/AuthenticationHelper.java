@@ -1,5 +1,6 @@
 package com.xiaozhanke.questforge.util;
 
+import com.xiaozhanke.questforge.security.user.SecurityUser;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
@@ -56,6 +57,19 @@ public class AuthenticationHelper {
      */
     public Optional<String> getCurrentUserName() {
         return getCurrentUserDetails().map(UserDetails::getUsername);
+    }
+
+    /**
+     * 获取当前用户昵称
+     *
+     * @return 包含昵称的 Optional，如果未认证或不支持昵称则为空 Optional。
+     */
+    public Optional<String> getCurrentUserNickname() {
+        return getAuthentication()
+                .map(Authentication::getPrincipal)
+                .filter(SecurityUser.class::isInstance)
+                .map(SecurityUser.class::cast)
+                .map(SecurityUser::getNickname);
     }
 
 }
