@@ -72,7 +72,7 @@ public class SystemService {
     /**
      * 更新角色的权限列表
      */
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void updateRolePermissions(UserRole role, List<String> permissionCodes) {
         // 获取角色现有的权限关联
         List<PlatformRolePermission> existingLinks = rolePermissionRepository.findByRole(role);

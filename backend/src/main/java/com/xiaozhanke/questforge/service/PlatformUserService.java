@@ -54,7 +54,7 @@ public class PlatformUserService {
      * @param dto 创建参数
      * @return 保存的用户信息
      */
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public PlatformUserVO createUser(PlatformUserDTO dto) {
         String username = dto.getUsername();
         userRepository.findByUsername(username).ifPresent(user -> {
@@ -113,7 +113,7 @@ public class PlatformUserService {
      * @param dto 更新参数
      * @return 更新后的用户信息
      */
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public PlatformUserVO updateUser(Long id, PlatformUserDTO dto) {
         PlatformUser user = getUser(id);
         String username = dto.getUsername();
@@ -134,7 +134,7 @@ public class PlatformUserService {
      *
      * @param id 用户 Id
      */
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void deleteUser(Long id) {
         PlatformUser user = getUser(id);
         String deleteUserName = user.getUsername();
@@ -199,7 +199,7 @@ public class PlatformUserService {
      * @param dto 更新参数
      * @return 保存后的用户信息
      */
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public PlatformUserVO updateCurrentUserProfile(PlatformUserDTO dto) {
         String currentUserName = authenticationHelper.getCurrentUserName()
                 .orElseThrow(() -> new IllegalStateException("用户未认证"));
@@ -222,7 +222,7 @@ public class PlatformUserService {
      * @param params 修改密码参数
      * @return 保存后的用户信息
      */
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public PlatformUserVO updateCurrentUserPassword(UpdatePasswordRequest params) {
         String currentUserName = authenticationHelper.getCurrentUserName()
                 .orElseThrow(() -> new IllegalStateException("用户未认证"));
@@ -253,7 +253,7 @@ public class PlatformUserService {
      *
      * @param username 用户名
      */
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void recordLoginFailure(String username) {
         userRepository.findByUsername(username).ifPresent(user -> {
             int attempts = user.getFailedLoginAttempts() == null ? 0 : user.getFailedLoginAttempts();
@@ -271,7 +271,7 @@ public class PlatformUserService {
      *
      * @param username 用户名
      */
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void recordLoginSuccess(String username) {
         userRepository.findByUsername(username).ifPresent(user -> {
             user.setFailedLoginAttempts(0);
