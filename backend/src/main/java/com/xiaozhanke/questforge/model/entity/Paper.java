@@ -33,7 +33,7 @@ import java.math.BigDecimal;
 @Table(name = "paper", indexes = {
         @Index(name = "idx_paper_subject", columnList = "subject"),
         @Index(name = "idx_paper_grade", columnList = "grade"),
-        @Index(name = "idx_paper_year", columnList = "year"),
+        @Index(name = "idx_paper_year", columnList = "paper_year"),
         @Index(name = "idx_paper_semester", columnList = "semester"),
         @Index(name = "idx_paper_region", columnList = "region"),
         @Index(name = "idx_paper_type", columnList = "paper_type"),
@@ -70,7 +70,7 @@ public class Paper extends BaseEntity {
      * 年份
      */
     @Comment("年份")
-    @Column(length = 10)
+    @Column(name = "paper_year", length = 10)
     private String year;
 
     /**
