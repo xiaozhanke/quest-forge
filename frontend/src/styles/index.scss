@@ -1,3 +1,11 @@
+html {
+  overflow-y: hidden;
+}
+
+body {
+  overflow-y: hidden;
+}
+
 .common-layout {
   --system-header-height: 60px;
   --layout-common-padding: 16px;
@@ -50,5 +58,18 @@
 
   .dialog-content {
     transform: translateY(20px);
+  }
+}
+
+// Global Loading
+.global-request-loading {
+  backdrop-filter: blur(4px);
+  .el-loading-spinner {
+    .path {
+      stroke: var(--el-color-primary);
+    }
+    .el-loading-text {
+      color: var(--el-color-primary);
+    }
   }
 }
