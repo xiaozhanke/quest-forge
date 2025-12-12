@@ -37,7 +37,6 @@ import java.math.BigDecimal;
         @Index(name = "idx_paper_subject", columnList = "subject"),
         @Index(name = "idx_paper_grade", columnList = "grade"),
         @Index(name = "idx_paper_year", columnList = "paper_year"),
-        @Index(name = "idx_paper_semester", columnList = "semester"),
         @Index(name = "idx_paper_region", columnList = "region"),
         @Index(name = "idx_paper_type", columnList = "paper_type"),
         @Index(name = "idx_paper_source_type", columnList = "source_type"),
@@ -108,7 +107,7 @@ public class Paper extends BaseEntity {
     /**
      * 考试时长 (分钟)
      */
-    @Comment("考试时长(分钟)")
+    @Comment("考试时长 (分钟)")
     private Integer duration;
 
     /**
@@ -120,22 +119,17 @@ public class Paper extends BaseEntity {
     private PaperSourceType sourceType;
 
     /**
-     * 创建者
+     * 关联文件 ID
      */
-    @Comment("创建者")
-    private String creator;
-
-    /**
-     * 关联文件ID
-     */
-    @Comment("关联文件ID")
+    @Comment("关联文件 ID")
+    @Column(name = "file_id", insertable = false, updatable = false)
     private Long fileId;
 
     /**
      * 关联文件实体
      */
     @OneToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "file_id", insertable = false, updatable = false)
+    @JoinColumn(name = "file_id")
     @ToString.Exclude
     private FileRecord file;
 

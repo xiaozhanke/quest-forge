@@ -1,5 +1,7 @@
 package com.xiaozhanke.questforge.model.vo;
 
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
+import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
 import com.xiaozhanke.questforge.constant.enums.Grade;
 import com.xiaozhanke.questforge.constant.enums.PaperSourceType;
 import com.xiaozhanke.questforge.constant.enums.PaperType;
@@ -76,7 +78,7 @@ public class PaperVO extends BaseVO {
     /**
      * 考试时长 (分钟)
      */
-    @Schema(description = "考试时长(分钟)")
+    @Schema(description = "考试时长 (分钟)")
     private Integer duration;
 
     /**
@@ -86,21 +88,23 @@ public class PaperVO extends BaseVO {
     private PaperSourceType sourceType;
 
     /**
-     * 创建者
+     * 关联文件 ID
      */
-    @Schema(description = "创建者")
-    private String creator;
-
-    /**
-     * 关联文件ID
-     */
-    @Schema(description = "关联文件ID")
+    @Schema(description = "关联文件 ID")
+    @JsonSerialize(using = ToStringSerializer.class)
     private Long fileId;
 
     /**
      * 包含的试题 ID 列表
      */
     @Schema(description = "包含的试题 ID 列表")
-    private List<Long> questionIdList;
+    @JsonSerialize(contentUsing = ToStringSerializer.class)
+    private List<Long> questionIds;
+
+    /**
+     * 创建者
+     */
+    @Schema(description = "创建者")
+    private String creator;
 
 }

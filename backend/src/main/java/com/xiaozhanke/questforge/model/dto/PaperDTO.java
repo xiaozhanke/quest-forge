@@ -95,7 +95,7 @@ public class PaperDTO extends BaseDTO {
     /**
      * 考试时长 (分钟)
      */
-    @Schema(description = "考试时长(分钟)")
+    @Schema(description = "考试时长 (分钟)")
     @Min(value = 1, message = "考试时长必须大于0", groups = {ValidationGroups.Create.class, ValidationGroups.Update.class})
     private Integer duration;
 
@@ -107,21 +107,15 @@ public class PaperDTO extends BaseDTO {
     private PaperSourceType sourceType;
 
     /**
-     * 创建者
+     * 关联文件 ID
      */
-    @Schema(description = "创建者")
-    private String creator;
-
-    /**
-     * 关联文件ID
-     */
-    @Schema(description = "关联文件ID")
+    @Schema(description = "关联文件 ID")
     private Long fileId;
 
     /**
      * 包含的试题 ID 列表
      */
     @Schema(description = "包含的试题 ID 列表")
-    private List<Long> questionIdList;
+    private List<Long> questionIds;
 
 }

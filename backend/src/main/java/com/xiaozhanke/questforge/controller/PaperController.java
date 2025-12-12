@@ -12,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
@@ -23,6 +24,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
@@ -92,7 +94,7 @@ public class PaperController {
      */
     @Operation(summary = "获取试卷", description = "根据 ID 获取试卷")
     @GetMapping("/{id}")
-    public PaperVO getPaper(@Parameter(description = "试卷 Id", required = true) @PathVariable Long id) {
+    public PaperVO getPaper(@Parameter(description = "试卷 ID", required = true) @PathVariable Long id) {
         return paperService.queryPaper(id);
     }
 
@@ -105,7 +107,7 @@ public class PaperController {
      */
     @Operation(summary = "更新试卷")
     @PutMapping("/{id}")
-    public PaperVO updatePaper(@Parameter(description = "试卷 Id", required = true) @PathVariable Long id,
+    public PaperVO updatePaper(@Parameter(description = "试卷 ID", required = true) @PathVariable Long id,
                                @Validated(ValidationGroups.Update.class) @RequestBody PaperDTO dto) {
         return paperService.updatePaper(id, dto);
     }
@@ -117,19 +119,21 @@ public class PaperController {
      */
     @Operation(summary = "删除试卷")
     @DeleteMapping("/{id}")
-    public void deletePaper(@Parameter(description = "试卷 Id", required = true) @PathVariable Long id) {
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deletePaper(@Parameter(description = "试卷 ID", required = true) @PathVariable Long id) {
         paperService.deletePaper(id);
     }
 
     /**
      * 批量删除试卷
      *
-     * @param idList 试卷 ID 列表
+     * @param ids 试卷 ID 列表
      */
     @Operation(summary = "批量删除试卷")
     @DeleteMapping("/batch")
-    public void deletePapers(@RequestBody List<Long> idList) {
-        paperService.deletePapers(idList);
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deletePapers(@RequestBody List<Long> ids) {
+        paperService.deletePapers(ids);
     }
 
 }

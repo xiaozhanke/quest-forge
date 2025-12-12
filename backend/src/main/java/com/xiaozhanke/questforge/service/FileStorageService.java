@@ -7,6 +7,7 @@ import com.xiaozhanke.questforge.exception.ResourceNotFoundException;
 import com.xiaozhanke.questforge.model.entity.FileRecord;
 import com.xiaozhanke.questforge.repository.FileRecordRepository;
 import jakarta.annotation.PostConstruct;
+import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.Resource;
@@ -44,6 +45,11 @@ import java.util.UUID;
 public class FileStorageService {
 
     private final FileRecordRepository fileRecordRepository;
+
+    /**
+     * 文件存储路径
+     */
+    @Getter
     private final Path fileStorageLocation = Paths.get("files").toAbsolutePath().normalize();
 
     @PostConstruct
@@ -109,8 +115,8 @@ public class FileStorageService {
             fileRecord.setContentType(file.getContentType());
             fileRecord.setFileMd5(fileMd5);
             fileRecord.setStorageType(FileStorageType.LOCAL);
-            fileRecordRepository.save(fileRecord);
-            return fileRecord.getId();
+            FileRecord saved = fileRecordRepository.save(fileRecord);
+            return saved.getId();
         } catch (IOException | NoSuchAlgorithmException e) {
             // 发生异常时，尝试删除已上传的文件，避免垃圾文件堆积
             try {

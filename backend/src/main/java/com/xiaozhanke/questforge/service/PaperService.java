@@ -54,7 +54,6 @@ public class PaperService {
         paper.setTitle(title);
         paper.setFileId(fileId);
         paper.setSourceType(PaperSourceType.UPLOAD);
-        paper.setCreator(authenticationHelper.getCurrentUserNickname().orElse("system"));
         Paper saved = paperRepository.save(paper);
         return paperMapper.entityToVo(saved);
     }
@@ -66,6 +65,7 @@ public class PaperService {
      * @param pageable 分页参数
      * @return 分页结果
      */
+    @Transactional(readOnly = true)
     public PageResult<PaperVO> queryPage(PaperDTO dto, Pageable pageable) {
         Specification<Paper> specification = buildSpecification(dto);
         Page<Paper> page = paperRepository.findAll(specification, pageable);
@@ -79,6 +79,7 @@ public class PaperService {
      * @param id 试卷 ID
      * @return 试卷信息
      */
+    @Transactional(readOnly = true)
     public PaperVO queryPaper(Long id) {
         Paper paper = getPaper(id);
         return paperMapper.entityToVo(paper);
@@ -138,6 +139,10 @@ public class PaperService {
     private Specification<Paper> buildSpecification(PaperDTO params) {
         return (root, query, criteriaBuilder) -> {
             List<Predicate> predicateList = new ArrayList<>();
+
+            if (StringUtils.hasText(params.getTitle())) {
+                predicateList.add(criteriaBuilder.like(root.get("title"), "%" + params.getTitle() + "%"));
+            }
 
             if (params.getSubject() != null) {
                 predicateList.add(criteriaBuilder.equal(root.get("subject"), params.getSubject()));
