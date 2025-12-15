@@ -7,8 +7,7 @@
     '"Fira Sans"', '"Droid Sans"', '"Helvetica Neue"', '"Noto Sans"', 'Arial', '"Apple Color Emoji"',
     '"Segoe UI Emoji"', '"Segoe UI Symbol"', '"Noto Color Emoji"', '"PingFang SC"', '"Hiragino Sans GB"',
     '"Microsoft YaHei"', '"WenQuanYi Micro Hei"', 'sans-serif';
-  --font-mono: 'JetBrains Mono', 'monospace';
-  --font-serif: '"Noto Serif SC"', 'Georgia', 'serif';
+  --font-serif: ui-serif, 'Times New Roman', Times, "Songti SC", "SimSun", "STSong", "华文宋体", Georgia, Cambria, serif;
 
   --color-brand-50: #eff6ff;
   --color-brand-100: #dbeafe;
