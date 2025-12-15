@@ -1,10 +1,4 @@
-html {
-  overflow-y: hidden;
-}
-
-body {
-  overflow-y: hidden;
-}
+@import './element/overrides.scss';
 
 .common-layout {
   --system-header-height: 60px;
@@ -42,7 +36,7 @@ body {
   }
 }
 
-// Dialog Transitions
+// 对话框动画
 .dialog-fade-enter-active,
 .dialog-fade-leave-active {
   transition: opacity 0.3s ease;
@@ -61,7 +55,7 @@ body {
   }
 }
 
-// Global Loading
+// 全局请求加载样式
 .global-request-loading {
   backdrop-filter: blur(4px);
   .el-loading-spinner {
