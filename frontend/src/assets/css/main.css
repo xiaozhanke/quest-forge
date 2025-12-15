@@ -7,7 +7,8 @@
     '"Fira Sans"', '"Droid Sans"', '"Helvetica Neue"', '"Noto Sans"', 'Arial', '"Apple Color Emoji"',
     '"Segoe UI Emoji"', '"Segoe UI Symbol"', '"Noto Color Emoji"', '"PingFang SC"', '"Hiragino Sans GB"',
     '"Microsoft YaHei"', '"WenQuanYi Micro Hei"', 'sans-serif';
-  --font-serif: ui-serif, 'Times New Roman', Times, "Songti SC", "SimSun", "STSong", "华文宋体", Georgia, Cambria, serif;
+  --font-serif:
+    ui-serif, 'Times New Roman', Times, 'Songti SC', 'SimSun', 'STSong', '华文宋体', Georgia, Cambria, serif;
 
   --color-brand-50: #eff6ff;
   --color-brand-100: #dbeafe;
@@ -50,4 +51,11 @@
 #app {
   margin: 0 auto;
   font-weight: normal;
+}
+
+@layer components {
+  /* Element Plus 全局遮罩模糊效果 */
+  .el-overlay {
+    @apply bg-slate-900/40! backdrop-blur-sm;
+  }
 }
