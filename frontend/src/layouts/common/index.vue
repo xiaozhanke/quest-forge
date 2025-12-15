@@ -35,18 +35,52 @@ const getAvatarColorClass = (str: string) => {
   return colors[Math.abs(hash) % colors.length]
 }
 
-// 导航状态
+// 当前路径
 const currentPath = computed(() => route.path)
 
-const isDashboard = computed(() => currentPath.value.startsWith('/dashboard'))
-const isBank = computed(() => currentPath.value.startsWith('/bank'))
-const isStudio = computed(() => currentPath.value.startsWith('/studio'))
-const isPaper = computed(() => currentPath.value.startsWith('/papers'))
-const isAdmin = computed(() => currentPath.value.startsWith('/system'))
-
+// 是否有管理员权限
 const hasAdminPermission = computed(() => {
   return authStore.profile?.roles?.some((role) => role.code === 'ADMIN')
 })
+
+// 导航项
+const navItems = computed(() => [
+  {
+    label: '工作台',
+    path: '/dashboard',
+    icon: LayoutDashboard,
+    isActive: currentPath.value.startsWith('/dashboard'),
+    show: true,
+  },
+  {
+    label: '题库',
+    path: '/bank',
+    icon: Library,
+    isActive: currentPath.value.startsWith('/bank'),
+    show: true,
+  },
+  {
+    label: '组卷',
+    path: '/studio',
+    icon: FileText,
+    isActive: currentPath.value.startsWith('/studio'),
+    show: true,
+  },
+  {
+    label: '试卷',
+    path: '/papers',
+    icon: FileCheck,
+    isActive: currentPath.value.startsWith('/papers'),
+    show: true,
+  },
+  {
+    label: '管理',
+    path: '/system/user',
+    icon: Shield,
+    isActive: currentPath.value.startsWith('/system'),
+    show: hasAdminPermission.value, // 权限控制
+  },
+])
 
 const handleLogout = async () => {
   await authStore.logout()
@@ -58,7 +92,12 @@ const navigateTo = async (path: string) => {
 }
 
 // 模拟试卷计数
+// TODO: 放入全局状态管理
 const paperQuestionsCount = ref(0)
+
+// 滚动容器 Ref
+const mainContentRef = ref<HTMLElement | null>(null)
+provide('SCROLL_CONTAINER', mainContentRef)
 
 // 缓存视图 (keep-alive)
 const cachedViews = ref<string[]>([])
@@ -78,79 +117,61 @@ watch(
 </script>
 
 <template>
-  <div class="h-screen w-screen overflow-hidden bg-slate-50 text-slate-900 flex flex-col selection:bg-blue-100 selection:text-blue-900">
+  <div
+    class="flex h-screen w-screen flex-col overflow-hidden bg-slate-50 text-slate-900 selection:bg-blue-100 selection:text-blue-900"
+  >
     <!-- 主内容区域 (滚动容器) -->
-    <main class="flex-1 relative w-full overflow-y-scroll overflow-x-hidden flex flex-col items-center">
+    <main
+      ref="mainContentRef"
+      class="relative flex w-full flex-1 flex-col items-center overflow-x-hidden overflow-y-scroll"
+    >
       <!-- 顶部导航栏 (在滚动容器内部，sticky 才能生效) -->
-      <div class="sticky top-0 z-40 flex justify-center pt-4 px-4 pointer-events-none w-full">
+      <div class="pointer-events-none sticky top-0 z-40 flex w-full justify-center px-4 pt-4">
         <nav
-          class="pointer-events-auto bg-white/90 backdrop-blur-xl border border-white/50 shadow-lg shadow-slate-200/50 rounded-full h-14 px-2 flex items-center gap-1 w-full max-w-5xl justify-between"
+          class="pointer-events-auto flex h-14 w-full max-w-5xl items-center justify-between gap-1 rounded-full border border-white/50 bg-white/90 px-2 shadow-lg shadow-slate-200/50 backdrop-blur-xl"
         >
           <!-- Logo -->
           <div
-            class="hidden sm:flex items-center gap-3 pl-4 pr-4 border-r border-slate-100 h-8 cursor-pointer select-none shrink-0"
+            class="hidden h-8 shrink-0 cursor-pointer items-center gap-3 border-r border-slate-100 pr-4 pl-4 select-none sm:flex"
             @click="navigateTo('/dashboard')"
           >
-            <img :src="logoImg" alt="Logo" class="w-8 h-8 rounded-lg shadow-sm object-cover" />
-            <span class="hidden md:block font-bold text-base tracking-tight text-slate-800 whitespace-nowrap">
-              QuestForge <span class="hidden min-[900px]:inline font-normal text-slate-400">试题熔炉</span>
+            <img :src="logoImg" alt="Logo" class="h-8 w-8 rounded-lg object-cover shadow-sm" />
+            <span class="hidden text-base font-bold tracking-tight whitespace-nowrap text-slate-800 md:block">
+              QuestForge <span class="hidden font-normal text-slate-400 min-[900px]:inline">试题熔炉</span>
             </span>
           </div>
 
           <!-- 导航链接 -->
           <div
-            class="flex items-center bg-slate-100/50 p-1 rounded-full flex-1 sm:flex-none sm:justify-start justify-between"
+            class="flex flex-1 items-center justify-between rounded-full bg-slate-100/50 p-1 sm:flex-none sm:justify-start"
           >
-            <button
-              class="flex-1 sm:flex-none flex items-center justify-center gap-2 px-1 py-1.5 sm:px-3 lg:px-5 rounded-full text-sm font-medium transition-all cursor-pointer border-none bg-transparent hover:bg-white/50 active:scale-95 whitespace-nowrap"
-              :class="[isDashboard ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-800']"
-              @click="navigateTo('/dashboard')"
-            >
-              <layout-dashboard :size="16" />
-              <span class="hidden sm:inline">工作台</span>
-            </button>
-            <button
-              class="flex-1 sm:flex-none flex items-center justify-center gap-2 px-1 py-1.5 sm:px-3 lg:px-5 rounded-full text-sm font-medium transition-all cursor-pointer border-none bg-transparent hover:bg-white/50 active:scale-95 whitespace-nowrap"
-              :class="[isBank ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-800']"
-              @click="navigateTo('/bank')"
-            >
-              <library :size="16" />
-              <span class="hidden sm:inline">题库</span>
-            </button>
-            <button
-              class="flex-1 sm:flex-none flex items-center justify-center gap-2 px-1 py-1.5 sm:px-3 lg:px-5 rounded-full text-sm font-medium transition-all cursor-pointer border-none bg-transparent hover:bg-white/50 active:scale-95 whitespace-nowrap"
-              :class="[isStudio ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-800']"
-              @click="navigateTo('/studio')"
-            >
-              <file-text :size="16" />
-              <span class="hidden sm:inline">组卷</span>
-            </button>
-            <button
-              class="flex-1 sm:flex-none flex items-center justify-center gap-2 px-1 py-1.5 sm:px-3 lg:px-5 rounded-full text-sm font-medium transition-all cursor-pointer border-none bg-transparent hover:bg-white/50 active:scale-95 whitespace-nowrap"
-              :class="[isPaper ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-800']"
-              @click="navigateTo('/papers')"
-            >
-              <file-check :size="16" />
-              <span class="hidden sm:inline">试卷</span>
-            </button>
-            <button
-              v-if="hasAdminPermission"
-              class="flex-1 sm:flex-none flex items-center justify-center gap-2 px-1 py-1.5 sm:px-3 lg:px-5 rounded-full text-sm font-medium transition-all cursor-pointer border-none bg-transparent hover:bg-white/50 active:scale-95 whitespace-nowrap"
-              :class="[isAdmin ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-800']"
-              @click="navigateTo('/system/user')"
-            >
-              <shield :size="16" />
-              <span class="hidden sm:inline">管理</span>
-            </button>
+            <template v-for="item in navItems" :key="item.path">
+              <button
+                v-if="item.show"
+                class="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-full border-none bg-transparent px-1 py-1.5 text-sm font-medium whitespace-nowrap transition-all active:scale-95 sm:flex-none sm:px-3 lg:px-5"
+                :class="[
+                  item.isActive
+                    ? 'bg-white text-blue-600 shadow-sm'
+                    : 'text-slate-500 hover:bg-white/50 hover:text-slate-800',
+                ]"
+                @click="navigateTo(item.path)"
+              >
+                <!-- 动态组件渲染图标 -->
+                <component :is="item.icon" :size="16" />
+                <span class="hidden sm:inline">{{ item.label }}</span>
+              </button>
+            </template>
           </div>
 
           <!-- 右侧操作区 -->
-          <div class="flex items-center gap-3 pl-2 lg:pl-4 pr-2 h-8 border-l border-slate-100 shrink-0">
+          <div class="flex h-8 shrink-0 items-center gap-3 border-l border-slate-100 pr-2 pl-2 lg:pl-4">
             <!-- 试卷计数徽标 -->
             <div
-              class="cursor-pointer flex items-center justify-center w-8 h-8 rounded-full transition-colors text-xs font-bold"
+              class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-xs font-bold transition-colors"
               :class="[
-                paperQuestionsCount > 0 ? 'bg-blue-100 text-blue-600' : 'bg-slate-100 text-slate-400 hover:bg-slate-200',
+                paperQuestionsCount > 0
+                  ? 'bg-blue-100 text-blue-600'
+                  : 'bg-slate-100 text-slate-400 hover:bg-slate-200',
               ]"
               title="当前试卷题目数"
               @click="navigateTo('/studio')"
@@ -160,15 +181,19 @@ watch(
 
             <!-- 个人中心 -->
             <div
-              class="cursor-pointer w-8 h-8 rounded-full border-2 border-white shadow-sm hover:ring-2 ring-blue-200 transition-all overflow-hidden text-slate-500"
+              class="h-8 w-8 cursor-pointer overflow-hidden rounded-full border-2 border-white text-slate-500 shadow-sm ring-blue-200 transition-all hover:ring-2"
               :class="{ 'text-slate-400': !authStore.profile?.avatar }"
               title="个人中心"
               @click="userCenterVisible = true"
             >
-              <img v-if="authStore.profile?.avatar" :src="authStore.profile.avatar" class="w-full h-full object-cover" />
+              <img
+                v-if="authStore.profile?.avatar"
+                :src="authStore.profile.avatar"
+                class="h-full w-full object-cover"
+              />
               <div
                 v-else
-                class="w-full h-full flex items-center justify-center font-bold text-white text-xs"
+                class="flex h-full w-full items-center justify-center text-xs font-bold text-white"
                 :class="getAvatarColorClass(userName)"
               >
                 {{ userName?.[0]?.toUpperCase() }}
@@ -176,7 +201,7 @@ watch(
             </div>
 
             <button
-              class="ml-2 text-slate-400 hover:text-slate-600 border-none bg-transparent cursor-pointer flex items-center p-0 transition-colors"
+              class="ml-2 flex cursor-pointer items-center border-none bg-transparent p-0 text-slate-400 transition-colors hover:text-slate-600"
               title="退出登录"
               @click="handleLogout"
             >
@@ -186,7 +211,7 @@ watch(
         </nav>
       </div>
 
-      <div class="max-w-screen-2xl mx-auto px-2 w-full">
+      <div class="mx-auto w-full max-w-screen-2xl px-4">
         <router-view v-slot="{ Component }">
           <keep-alive :include="cachedViews">
             <component :is="Component" :key="route.fullPath" />
