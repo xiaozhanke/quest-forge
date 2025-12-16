@@ -124,10 +124,10 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <div class="space-y-6 animate-fade-in">
-    <div class="flex items-center gap-4 mb-6">
+  <div class="space-y-6">
+    <div class="mb-6 flex items-center gap-4">
       <el-upload
-        class="avatar-uploader w-20 h-20 rounded-full overflow-hidden relative group cursor-pointer"
+        class="avatar-uploader group relative h-20 w-20 cursor-pointer overflow-hidden rounded-full"
         :auto-upload="true"
         :show-file-list="false"
         :before-upload="beforeAvatarUpload"
@@ -137,11 +137,11 @@ const emit = defineEmits<{
         <img
           v-if="form.avatar || authStore.profile?.avatar"
           :src="form.avatar || authStore.profile?.avatar"
-          class="w-full h-full object-cover transition-opacity group-hover:opacity-75"
+          class="h-full w-full object-cover transition-opacity group-hover:opacity-75"
         />
         <div
           v-else
-          class="w-full h-full flex items-center justify-center text-3xl text-white font-bold shrink-0 transition-opacity group-hover:opacity-75"
+          class="flex h-full w-full shrink-0 items-center justify-center text-3xl font-bold text-white transition-opacity group-hover:opacity-75"
           :class="avatarColor"
         >
           {{ (form.nickname || authStore.profile?.nickname)?.[0]?.toUpperCase() }}
@@ -149,22 +149,22 @@ const emit = defineEmits<{
 
         <!-- 悬停遮罩 -->
         <div
-          class="absolute inset-0 flex items-center justify-center bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity"
+          class="absolute inset-0 flex items-center justify-center bg-black/30 opacity-0 transition-opacity group-hover:opacity-100"
         >
-          <camera class="text-white w-6 h-6" />
+          <camera class="h-6 w-6 text-white" />
         </div>
       </el-upload>
 
       <div>
-        <h4 class="font-bold text-slate-800 text-lg">
+        <h4 class="text-lg font-bold text-slate-800">
           {{ form.nickname || authStore.profile?.nickname }}
         </h4>
-        <p class="text-slate-500 text-sm font-mono">@{{ form.username || authStore.profile?.username }}</p>
-        <div class="flex gap-1 mt-1">
+        <p class="font-mono text-sm text-slate-500">@{{ form.username || authStore.profile?.username }}</p>
+        <div class="mt-1 flex gap-1">
           <span
             v-for="role in authStore.profile?.roles"
             :key="role.code"
-            class="px-2 py-0.5 rounded-md text-[10px] uppercase tracking-wider font-bold border bg-slate-100 text-slate-600 border-slate-200"
+            class="rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 text-[10px] font-bold tracking-wider text-slate-600 uppercase"
           >
             {{ role.name }}
           </span>
@@ -176,14 +176,14 @@ const emit = defineEmits<{
       <div class="grid grid-cols-1 gap-5">
         <el-form-item label="昵称 (显示名)" prop="nickname">
           <template #label>
-            <span class="block text-xs font-bold text-slate-500 uppercase mb-1">昵称 (显示名)</span>
+            <span class="mb-1 block text-xs font-bold text-slate-500 uppercase">昵称 (显示名)</span>
           </template>
           <el-input v-model="form.nickname" class="custom-input" />
         </el-form-item>
 
         <el-form-item label="个人简介" prop="description">
           <template #label>
-            <span class="block text-xs font-bold text-slate-500 uppercase mb-1">个人简介</span>
+            <span class="mb-1 block text-xs font-bold text-slate-500 uppercase">个人简介</span>
           </template>
           <el-input
             v-model="form.description"
@@ -195,17 +195,17 @@ const emit = defineEmits<{
           />
         </el-form-item>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <el-form-item label="手机号码" prop="phone">
             <template #label>
-              <span class="block text-xs font-bold text-slate-500 uppercase mb-1">手机号码</span>
+              <span class="mb-1 block text-xs font-bold text-slate-500 uppercase">手机号码</span>
             </template>
             <el-input v-model="form.phone" class="custom-input" />
           </el-form-item>
 
           <el-form-item label="电子邮箱" prop="email">
             <template #label>
-              <span class="block text-xs font-bold text-slate-500 uppercase mb-1">电子邮箱</span>
+              <span class="mb-1 block text-xs font-bold text-slate-500 uppercase">电子邮箱</span>
             </template>
             <el-input v-model="form.email" class="custom-input" />
           </el-form-item>
@@ -214,15 +214,15 @@ const emit = defineEmits<{
     </el-form>
 
     <!-- 底部按钮 -->
-    <div class="mt-6 pt-4 border-t border-slate-100 flex justify-end gap-3">
+    <div class="mt-6 flex justify-end gap-3 border-t border-slate-100 pt-4">
       <button
-        class="px-4 py-2 text-slate-600 rounded-lg text-sm font-medium hover:bg-slate-200 transition-colors bg-transparent border border-transparent hover:border-slate-200 cursor-pointer"
+        class="cursor-pointer rounded-lg border border-transparent bg-transparent px-4 py-2 text-sm font-medium text-slate-600 transition-colors hover:border-slate-200 hover:bg-slate-200"
         @click="emit('close')"
       >
         关闭
       </button>
       <button
-        class="px-6 py-2 bg-brand-600 text-white rounded-lg text-sm font-medium hover:bg-brand-700 shadow-lg shadow-brand-200 border-none cursor-pointer transition-all"
+        class="bg-brand-600 hover:bg-brand-700 shadow-brand-200 cursor-pointer rounded-lg border-none px-6 py-2 text-sm font-medium text-white shadow-lg transition-all"
         @click="handleSaveProfile"
       >
         保存资料

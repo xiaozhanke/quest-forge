@@ -50,11 +50,11 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <div class="space-y-6 animate-fade-in">
+  <div class="space-y-6">
     <el-form ref="formRef" :model="passwords" :rules="rules" label-position="top" hide-required-asterisk>
       <el-form-item label="当前密码" prop="oldPassword">
         <template #label>
-          <span class="block text-xs font-bold text-slate-500 uppercase mb-1">当前密码</span>
+          <span class="mb-1 block text-xs font-bold text-slate-500 uppercase">当前密码</span>
         </template>
         <el-input
           v-model="passwords.oldPassword"
@@ -65,10 +65,10 @@ const emit = defineEmits<{
         />
       </el-form-item>
 
-      <div class="pt-4 border-t border-slate-100">
+      <div class="border-t border-slate-100 pt-4">
         <el-form-item label="新密码" prop="newPassword" class="mb-4">
           <template #label>
-            <span class="block text-xs font-bold text-slate-500 uppercase mb-1">新密码</span>
+            <span class="mb-1 block text-xs font-bold text-slate-500 uppercase">新密码</span>
           </template>
           <el-input
             v-model="passwords.newPassword"
@@ -81,7 +81,7 @@ const emit = defineEmits<{
 
         <el-form-item label="确认新密码" prop="confirmPassword">
           <template #label>
-            <span class="block text-xs font-bold text-slate-500 uppercase mb-1">确认新密码</span>
+            <span class="mb-1 block text-xs font-bold text-slate-500 uppercase">确认新密码</span>
           </template>
           <el-input
             v-model="passwords.confirmPassword"
@@ -95,15 +95,15 @@ const emit = defineEmits<{
     </el-form>
 
     <!-- 底部按钮 -->
-    <div class="mt-6 pt-4 border-t border-slate-100 flex justify-end gap-3">
+    <div class="mt-6 flex justify-end gap-3 border-t border-slate-100 pt-4">
       <button
-        class="px-4 py-2 text-slate-600 rounded-lg text-sm font-medium hover:bg-slate-200 transition-colors bg-transparent border border-transparent hover:border-slate-200 cursor-pointer"
+        class="cursor-pointer rounded-lg border border-transparent bg-transparent px-4 py-2 text-sm font-medium text-slate-600 transition-colors hover:border-slate-200 hover:bg-slate-200"
         @click="emit('close')"
       >
         关闭
       </button>
       <button
-        class="px-6 py-2 bg-brand-600 text-white rounded-lg text-sm font-medium hover:bg-brand-700 shadow-lg shadow-brand-200 border-none cursor-pointer transition-all"
+        class="bg-brand-600 hover:bg-brand-700 shadow-brand-200 cursor-pointer rounded-lg border-none px-6 py-2 text-sm font-medium text-white shadow-lg transition-all"
         @click="handleChangePassword"
       >
         更新密码

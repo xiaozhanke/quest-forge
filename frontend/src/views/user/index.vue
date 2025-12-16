@@ -27,58 +27,58 @@ const handleClose = () => {
   <transition name="dialog-fade">
     <div
       v-if="props.modelValue"
-      class="fixed inset-0 z-60 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4"
+      class="fixed inset-0 z-60 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm"
       @click="handleClose"
     >
       <div
-        class="dialog-content bg-white w-full max-w-2xl rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+        class="dialog-content flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
         @click.stop
       >
-        <div class="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50 shrink-0">
-          <h3 class="font-bold text-slate-800 flex items-center gap-2">
+        <div class="flex shrink-0 items-center justify-between border-b border-slate-100 bg-slate-50 p-6">
+          <h3 class="flex items-center gap-2 font-bold text-slate-800">
             <settings :size="18" class="text-slate-500" />
             个人设置
           </h3>
           <button
-            class="text-slate-400 hover:text-slate-600 border-none bg-transparent cursor-pointer p-0 flex transition-colors"
+            class="flex cursor-pointer border-none bg-transparent p-0 text-slate-400 transition-colors hover:text-slate-600"
             @click="handleClose"
           >
             <x :size="20" />
           </button>
         </div>
 
-        <div class="flex flex-col md:flex-row flex-1 overflow-hidden">
+        <div class="flex flex-1 flex-col overflow-hidden md:flex-row">
           <div
-            class="w-full md:w-48 bg-slate-50 border-b md:border-b-0 md:border-r border-slate-100 p-2 md:p-4 flex md:flex-col gap-1 overflow-x-auto shrink-0"
+            class="flex w-full shrink-0 gap-1 overflow-x-auto border-b border-slate-100 bg-slate-50 p-2 md:w-48 md:flex-col md:border-r md:border-b-0 md:p-4"
           >
             <button
-              class="w-auto md:w-full text-left px-4 py-2.5 rounded-lg text-sm font-medium flex items-center gap-2 transition-all whitespace-nowrap shrink-0 border-none cursor-pointer"
+              class="flex w-auto shrink-0 cursor-pointer items-center gap-2 rounded-lg border-none px-4 py-2.5 text-left text-sm font-medium whitespace-nowrap transition-all md:w-full"
               :class="
                 activeTab === 'profile'
-                  ? 'bg-white text-brand-600 shadow-sm ring-1 ring-slate-100'
-                  : 'text-slate-500 hover:bg-slate-100 bg-transparent'
+                  ? 'text-brand-600 bg-white shadow-sm ring-1 ring-slate-100'
+                  : 'bg-transparent text-slate-500 hover:bg-slate-100'
               "
               @click="activeTab = 'profile'"
             >
               <user-icon :size="16" /> 个人资料
             </button>
             <button
-              class="w-auto md:w-full text-left px-4 py-2.5 rounded-lg text-sm font-medium flex items-center gap-2 transition-all whitespace-nowrap shrink-0 border-none cursor-pointer"
+              class="flex w-auto shrink-0 cursor-pointer items-center gap-2 rounded-lg border-none px-4 py-2.5 text-left text-sm font-medium whitespace-nowrap transition-all md:w-full"
               :class="
                 activeTab === 'security'
-                  ? 'bg-white text-brand-600 shadow-sm ring-1 ring-slate-100'
-                  : 'text-slate-500 hover:bg-slate-100 bg-transparent'
+                  ? 'text-brand-600 bg-white shadow-sm ring-1 ring-slate-100'
+                  : 'bg-transparent text-slate-500 hover:bg-slate-100'
               "
               @click="activeTab = 'security'"
             >
               <lock :size="16" /> 安全设置
             </button>
             <button
-              class="w-auto md:w-full text-left px-4 py-2.5 rounded-lg text-sm font-medium flex items-center gap-2 transition-all whitespace-nowrap shrink-0 border-none cursor-pointer"
+              class="flex w-auto shrink-0 cursor-pointer items-center gap-2 rounded-lg border-none px-4 py-2.5 text-left text-sm font-medium whitespace-nowrap transition-all md:w-full"
               :class="
                 activeTab === 'api'
-                  ? 'bg-white text-brand-600 shadow-sm ring-1 ring-slate-100'
-                  : 'text-slate-500 hover:bg-slate-100 bg-transparent'
+                  ? 'text-brand-600 bg-white shadow-sm ring-1 ring-slate-100'
+                  : 'bg-transparent text-slate-500 hover:bg-slate-100'
               "
               @click="activeTab = 'api'"
             >
@@ -86,9 +86,9 @@ const handleClose = () => {
             </button>
           </div>
 
-          <div class="flex-1 p-4 sm:p-6 md:p-8 overflow-y-auto flex flex-col">
+          <div class="flex flex-1 flex-col overflow-y-auto p-4 sm:p-6 md:p-8">
             <div class="flex-1">
-              <transition name="fade" mode="out-in">
+              <transition mode="out-in" enter-active-class="animate-fade-in" leave-active-class="animate-fade-out">
                 <user-profile v-if="activeTab === 'profile'" @close="handleClose" />
                 <user-password v-else-if="activeTab === 'security'" @close="handleClose" />
                 <user-key v-else-if="activeTab === 'api'" @close="handleClose" />
@@ -100,15 +100,3 @@ const handleClose = () => {
     </div>
   </transition>
 </template>
-
-<style scoped>
-.fade-enter-active,
-.fade-leave-active {
-  transition: opacity 0.2s ease;
-}
-
-.fade-enter-from,
-.fade-leave-to {
-  opacity: 0;
-}
-</style>
