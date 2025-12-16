@@ -14,6 +14,7 @@ defineOptions({
 
 const loading = ref(false)
 const userList = ref<User[]>([])
+const total = ref(0)
 const currentPage = ref(0)
 const pageSize = ref(12)
 const hasMore = ref(true)
@@ -98,6 +99,7 @@ const loadUserList = async (reset = false) => {
     if (response.content) {
       userList.value.push(...response.content)
       currentPage.value++
+      total.value = response.totalElements
     }
     hasMore.value = response.hasNext
   } catch {
@@ -217,8 +219,9 @@ const handleResetPasswordSubmit = async () => {
   })
 }
 
+const scrollContainer = inject<Ref<HTMLElement | null>>('SCROLL_CONTAINER')
 useInfiniteScroll(
-  window,
+  scrollContainer,
   () => {
     void loadUserList()
   },
@@ -231,24 +234,24 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="animate-fade-in">
+  <div>
     <!-- 筛选栏 -->
-    <div class="flex justify-between items-center mb-6 bg-white p-4 rounded-2xl border border-slate-100 shadow-sm">
+    <div class="mb-6 flex items-center justify-between rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
       <div
-        class="flex items-center gap-3 w-full sm:w-96 bg-slate-50 px-4 py-2 rounded-xl focus-within:ring-2 ring-brand-100 transition-all mr-4"
+        class="ring-brand-100 mr-4 flex w-full items-center gap-3 rounded-xl bg-slate-50 px-4 py-2 transition-all focus-within:ring-2 sm:w-96"
       >
         <search :size="18" class="text-slate-400" />
         <input
           v-model="searchKey"
           type="text"
           placeholder="搜索用户名、昵称、邮箱..."
-          class="bg-transparent border-none outline-none text-sm flex-1 w-full text-slate-900 placeholder:text-slate-400"
+          class="w-full flex-1 border-none bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-400"
           @keyup.enter="handleSearch"
           @blur="handleSearch"
         />
       </div>
       <button
-        class="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-xl text-sm font-medium hover:bg-blue-700 transition-colors shadow-lg shadow-blue-200 whitespace-nowrap shrink-0 cursor-pointer border-none"
+        class="flex shrink-0 cursor-pointer items-center gap-2 rounded-xl border-none bg-blue-600 px-4 py-2 text-sm font-medium whitespace-nowrap text-white shadow-lg shadow-blue-200 transition-colors hover:bg-blue-700"
         @click="handleUserAdd"
       >
         <plus :size="16" />
@@ -256,41 +259,48 @@ onMounted(async () => {
       </button>
     </div>
 
+    <!-- Results Header -->
+    <div class="mb-4 flex items-end justify-between px-2">
+      <p class="text-sm font-medium text-slate-500">
+        共找到 <span class="font-bold text-blue-600">{{ total }}</span> 位用户
+      </p>
+    </div>
+
     <div class="min-h-[200px]">
-      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 p-1">
+      <div class="grid grid-cols-1 gap-6 py-1 md:grid-cols-2 lg:grid-cols-3">
         <div
           v-for="user in userList"
           :key="user.id"
-          class="bg-white rounded-2xl p-6 border border-slate-100 shadow-sm hover:shadow-md hover:border-brand-200 transition-all group relative overflow-hidden"
+          class="hover:border-brand-200 group relative overflow-hidden rounded-2xl border border-slate-100 bg-white p-6 shadow-sm transition-all hover:shadow-md"
         >
           <!-- 装饰背景 -->
           <div
-            class="absolute top-0 right-0 w-24 h-24 bg-linear-to-bl from-slate-50 to-transparent rounded-bl-full -mr-4 -mt-4 transition-transform group-hover:scale-150 pointer-events-none"
+            class="pointer-events-none absolute top-0 right-0 -mt-4 -mr-4 h-24 w-24 rounded-bl-full bg-linear-to-bl from-slate-50 to-transparent transition-transform group-hover:scale-150"
           ></div>
 
           <!-- 卡片头部 -->
-          <div class="relative z-10 flex items-start justify-between mb-4">
+          <div class="relative z-10 mb-4 flex items-start justify-between">
             <div class="flex items-center gap-4">
               <img
                 v-if="user.avatar"
                 :src="user.avatar"
-                class="w-12 h-12 rounded-full object-cover shadow-md"
+                class="h-12 w-12 rounded-full object-cover shadow-md"
                 alt="avatar"
               />
               <div
                 v-else
-                class="w-12 h-12 rounded-full text-white flex items-center justify-center text-lg font-bold shadow-md"
+                class="flex h-12 w-12 items-center justify-center rounded-full text-lg font-bold text-white shadow-md"
                 :class="getAvatarColorClass(user.nickname)"
               >
                 {{ user.nickname.charAt(0).toUpperCase() }}
               </div>
               <div>
                 <h3 class="font-bold text-slate-800">{{ user.nickname }}</h3>
-                <p class="text-xs text-slate-400 font-mono">@{{ user.username }}</p>
+                <p class="font-mono text-xs text-slate-400">@{{ user.username }}</p>
               </div>
             </div>
             <button
-              class="text-slate-300 hover:text-red-500 p-1 transition-colors border-none bg-transparent cursor-pointer"
+              class="cursor-pointer border-none bg-transparent p-1 text-slate-300 transition-colors hover:text-red-500"
               title="删除用户"
               @click.stop="handleUserDelete(user)"
             >
@@ -299,21 +309,21 @@ onMounted(async () => {
           </div>
 
           <!-- 卡片主体 -->
-          <div class="space-y-3 relative z-10">
+          <div class="relative z-10 space-y-3">
             <!-- 角色 -->
             <div class="flex items-start justify-between text-sm">
-              <span class="text-slate-500 mt-1">角色</span>
-              <div class="flex flex-wrap gap-1 justify-end max-w-[70%]">
+              <span class="mt-1 text-slate-500">角色</span>
+              <div class="flex max-w-[70%] flex-wrap justify-end gap-1">
                 <span
                   v-for="role in user.roles"
                   :key="role.code"
-                  class="px-2 py-0.5 rounded-md text-[10px] uppercase tracking-wider font-bold border"
+                  class="rounded-md border px-2 py-0.5 text-[10px] font-bold tracking-wider uppercase"
                   :class="[
                     role.code === 'ADMIN'
-                      ? 'bg-purple-50 text-purple-700 border-purple-100'
+                      ? 'border-purple-100 bg-purple-50 text-purple-700'
                       : role.code === 'RESEARCHER'
-                        ? 'bg-blue-50 text-blue-700 border-blue-100'
-                        : 'bg-emerald-50 text-emerald-700 border-emerald-100',
+                        ? 'border-blue-100 bg-blue-50 text-blue-700'
+                        : 'border-emerald-100 bg-emerald-50 text-emerald-700',
                   ]"
                 >
                   {{ role.name }}
@@ -327,7 +337,7 @@ onMounted(async () => {
               <span class="text-slate-500">状态</span>
               <div class="flex items-center gap-1.5">
                 <span
-                  class="w-2 h-2 rounded-full"
+                  class="h-2 w-2 rounded-full"
                   :class="[
                     user.status === 'ENABLED'
                       ? 'bg-emerald-500'
@@ -337,7 +347,7 @@ onMounted(async () => {
                   ]"
                 ></span>
                 <span
-                  class="font-medium text-xs"
+                  class="text-xs font-medium"
                   :class="[
                     user.status === 'ENABLED'
                       ? 'text-emerald-700'
@@ -352,7 +362,7 @@ onMounted(async () => {
             </div>
 
             <!-- 联系信息 -->
-            <div class="pt-2 border-t border-slate-50 space-y-2">
+            <div class="space-y-2 border-t border-slate-50 pt-2">
               <div class="flex items-center gap-2 text-xs text-slate-500">
                 <mail :size="12" />
                 <span class="truncate">{{ user.email || '未设置邮箱' }}</span>
@@ -365,15 +375,15 @@ onMounted(async () => {
           </div>
 
           <!-- 卡片底部 -->
-          <div class="mt-6 pt-4 border-t border-slate-50 flex gap-2">
+          <div class="mt-6 flex gap-2 border-t border-slate-50 pt-4">
             <button
-              class="flex-1 py-2 text-xs font-medium text-slate-600 bg-slate-50 rounded-lg hover:bg-brand-50 hover:text-brand-600 transition-colors flex items-center justify-center gap-1 border-none cursor-pointer"
+              class="hover:bg-brand-50 hover:text-brand-600 flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-lg border-none bg-slate-50 py-2 text-xs font-medium text-slate-600 transition-colors"
               @click="handleUserEdit(user)"
             >
               <user-cog :size="14" /> 编辑
             </button>
             <button
-              class="flex-1 py-2 text-xs font-medium text-slate-600 bg-slate-50 rounded-lg hover:bg-red-50 hover:text-red-600 transition-colors flex items-center justify-center gap-1 border-none cursor-pointer"
+              class="flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-lg border-none bg-slate-50 py-2 text-xs font-medium text-slate-600 transition-colors hover:bg-red-50 hover:text-red-600"
               @click="handleResetPassword(user)"
             >
               <lock :size="14" /> 重置密码
@@ -383,16 +393,13 @@ onMounted(async () => {
       </div>
 
       <!-- 加载中 / 结束状态 -->
-      <div
-        v-if="loading"
-        class="text-center py-12 text-slate-400 text-sm flex items-center justify-center gap-2 w-full"
-      >
+      <div v-if="loading" class="flex w-full items-center justify-center gap-2 py-4 text-center text-sm text-slate-400">
         <loader-2 :size="24" class="animate-spin" />
         <span>正在加载更多...</span>
       </div>
       <div
         v-if="!hasMore && userList.length > 0"
-        class="text-center py-12 text-slate-400 text-sm flex items-center justify-center gap-2 w-full"
+        class="flex w-full items-center justify-center gap-2 py-4 text-center text-sm text-slate-400"
       >
         没有更多数据了
       </div>
@@ -400,7 +407,7 @@ onMounted(async () => {
       <!-- 空状态 -->
       <div
         v-if="!loading && userList.length === 0"
-        class="text-center py-12 text-slate-400 text-sm flex items-center justify-center gap-2 w-full"
+        class="flex w-full items-center justify-center gap-2 py-4 text-center text-sm text-slate-400"
       >
         暂无用户数据
       </div>
@@ -420,19 +427,19 @@ onMounted(async () => {
       <transition name="dialog-fade">
         <div
           v-if="resetPasswordDialogVisible"
-          class="fixed inset-0 z-60 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4"
+          class="fixed inset-0 z-60 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm"
           @click="resetPasswordDialogVisible = false"
         >
-          <div class="dialog-content bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden" @click.stop>
+          <div class="dialog-content w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl" @click.stop>
             <div class="p-6">
               <div class="text-center">
                 <div
-                  class="w-16 h-16 bg-red-50 text-red-500 rounded-full flex items-center justify-center mx-auto mb-4"
+                  class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-red-50 text-red-500"
                 >
                   <lock :size="32" />
                 </div>
-                <h3 class="text-xl font-bold text-slate-900 mb-2">重置密码</h3>
-                <p class="text-sm text-slate-500 mb-6">
+                <h3 class="mb-2 text-xl font-bold text-slate-900">重置密码</h3>
+                <p class="mb-6 text-sm text-slate-500">
                   确定要重置用户
                   <span class="font-mono font-bold text-slate-700">{{ resetPasswordForm.username }}</span>
                   的密码吗？
@@ -452,15 +459,15 @@ onMounted(async () => {
                 </el-form-item>
               </el-form>
 
-              <div class="flex justify-center gap-3 mt-8">
+              <div class="mt-8 flex justify-center gap-3">
                 <button
-                  class="flex-1 py-2.5 border border-slate-200 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50 transition-colors bg-white cursor-pointer"
+                  class="flex-1 cursor-pointer rounded-xl border border-slate-200 bg-white py-2.5 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50"
                   @click="resetPasswordDialogVisible = false"
                 >
                   取消
                 </button>
                 <button
-                  class="flex-1 py-2.5 bg-red-500 text-white rounded-xl text-sm font-medium hover:bg-red-600 transition-colors shadow-lg shadow-red-200 border-none cursor-pointer"
+                  class="flex-1 cursor-pointer rounded-xl border-none bg-red-500 py-2.5 text-sm font-medium text-white shadow-lg shadow-red-200 transition-colors hover:bg-red-600"
                   @click="handleResetPasswordSubmit"
                 >
                   确认重置
@@ -477,22 +484,22 @@ onMounted(async () => {
       <transition name="dialog-fade">
         <div
           v-if="deleteUserDialogVisible"
-          class="fixed inset-0 z-60 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4"
+          class="fixed inset-0 z-60 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm"
           @click="deleteUserDialogVisible = false"
         >
-          <div class="dialog-content bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden" @click.stop>
-            <div class="text-center p-6">
-              <div class="w-16 h-16 bg-red-50 text-red-500 rounded-full flex items-center justify-center mx-auto mb-4">
+          <div class="dialog-content w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl" @click.stop>
+            <div class="p-6 text-center">
+              <div class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-red-50 text-red-500">
                 <div
                   v-if="isDeleting"
-                  class="w-6 h-6 border-2 border-red-200 border-t-red-500 rounded-full animate-spin"
+                  class="h-6 w-6 animate-spin rounded-full border-2 border-red-200 border-t-red-500"
                 ></div>
                 <alert-triangle v-else :size="32" />
               </div>
-              <h3 class="text-xl font-bold text-slate-900 mb-2">
+              <h3 class="mb-2 text-xl font-bold text-slate-900">
                 {{ isDeleting ? '正在删除...' : '删除用户?' }}
               </h3>
-              <p class="text-sm text-slate-500 mb-6">
+              <p class="mb-6 text-sm text-slate-500">
                 您确定要删除用户
                 <span class="font-mono font-bold text-slate-700">{{ deleteUserTarget?.username }}</span>
                 吗？<br />
@@ -501,14 +508,14 @@ onMounted(async () => {
               <div class="flex gap-3">
                 <button
                   :disabled="isDeleting"
-                  class="flex-1 py-2.5 border border-slate-200 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-50 transition-colors bg-white cursor-pointer disabled:opacity-50"
+                  class="flex-1 cursor-pointer rounded-xl border border-slate-200 bg-white py-2.5 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50 disabled:opacity-50"
                   @click="deleteUserDialogVisible = false"
                 >
                   取消
                 </button>
                 <button
                   :disabled="isDeleting"
-                  class="flex-1 py-2.5 bg-red-500 text-white rounded-xl text-sm font-medium hover:bg-red-600 transition-colors shadow-lg shadow-red-200 border-none cursor-pointer disabled:opacity-50"
+                  class="flex-1 cursor-pointer rounded-xl border-none bg-red-500 py-2.5 text-sm font-medium text-white shadow-lg shadow-red-200 transition-colors hover:bg-red-600 disabled:opacity-50"
                   @click="handleUserDeleteSubmit"
                 >
                   {{ isDeleting ? '删除中...' : '确认删除' }}

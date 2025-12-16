@@ -123,88 +123,83 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="animate-fade-in">
-    <!-- 主要内容 -->
-    <div class="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
-      <!-- 卡片头部 -->
-      <div class="p-4 sm:p-6 lg:p-8 bg-slate-50 border-b border-slate-200">
-        <h3 class="text-lg font-bold text-slate-800 mb-2">权限矩阵</h3>
-        <p class="text-slate-500 text-sm">配置不同角色的系统访问权限。点击开关可实时切换权限。</p>
-      </div>
+  <div class="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
+    <!-- 卡片头部 -->
+    <div class="border-b border-slate-200 bg-slate-50 p-4 sm:p-6 lg:p-8">
+      <h3 class="mb-2 text-lg font-bold text-slate-800">权限矩阵</h3>
+      <p class="text-sm text-slate-500">配置不同角色的系统访问权限。点击开关可实时切换权限。</p>
+    </div>
 
-      <!-- 矩阵表格 -->
-      <div v-loading="loading" class="p-4 sm:p-8">
-        <div class="w-full overflow-x-auto">
-          <table class="min-w-full border-collapse text-left">
-            <thead>
-              <tr>
-                <th
-                  class="pb-4 sm:pb-6 pl-1 sm:pl-4 text-xs sm:text-sm font-bold text-slate-400 uppercase tracking-wider w-auto"
-                >
-                  功能模块
-                </th>
-                <!-- 动态角色表头 -->
-                <th v-for="role in roles" :key="role.code" class="pb-4 sm:pb-6 text-center w-12 sm:w-24">
-                  <div class="flex flex-col items-center gap-2">
+    <!-- 矩阵表格 -->
+    <div v-loading="loading" class="p-4 sm:p-8">
+      <div class="w-full overflow-x-auto">
+        <table class="min-w-full border-collapse text-left">
+          <thead>
+            <tr>
+              <th
+                class="w-auto pb-4 pl-1 text-xs font-bold tracking-wider text-slate-400 uppercase sm:pb-6 sm:pl-4 sm:text-sm"
+              >
+                功能模块
+              </th>
+              <!-- 动态角色表头 -->
+              <th v-for="role in roles" :key="role.code" class="w-12 pb-4 text-center sm:w-24 sm:pb-6">
+                <div class="flex flex-col items-center gap-2">
+                  <div
+                    class="flex h-8 w-8 items-center justify-center rounded-xl transition-colors sm:h-10 sm:w-10"
+                    :class="[
+                      role.code === 'ADMIN'
+                        ? 'bg-purple-100 text-purple-600'
+                        : role.code === 'RESEARCHER'
+                          ? 'bg-brand-100 text-brand-600'
+                          : role.code === 'TEACHER'
+                            ? 'bg-green-100 text-green-600'
+                            : 'bg-slate-100 text-slate-600',
+                    ]"
+                  >
+                    <component :is="roleIcons[role.code] || Users" :size="16" class="sm:h-5 sm:w-5" />
+                  </div>
+                  <span class="hidden text-[10px] font-bold text-slate-800 sm:block sm:text-sm">{{ role.name }}</span>
+                </div>
+              </th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            <tr v-for="perm in permissions" :key="perm.id" class="group transition-colors hover:bg-slate-50">
+              <!-- 权限信息 -->
+              <td class="py-3 pl-1 sm:py-4 sm:pl-4">
+                <p class="text-xs font-bold text-slate-800 sm:text-sm">{{ perm.name }}</p>
+                <p class="hidden text-[10px] text-slate-400 sm:block sm:text-xs">{{ perm.description }}</p>
+              </td>
+
+              <!-- 角色开关 -->
+              <td v-for="role in roles" :key="role.code" class="px-1 text-center">
+                <div class="flex justify-center">
+                  <button
+                    class="relative mx-auto h-5 w-8 rounded-full border-none transition-colors focus:outline-none sm:h-6 sm:w-10"
+                    :class="[
+                      role.code === 'ADMIN' ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
+                      hasPermission(role.code, perm.code) ? getRoleActiveColor(role.code) : 'bg-slate-200',
+                    ]"
+                    :disabled="role.code === 'ADMIN'"
+                    @click="handleTogglePermission(role.code, perm.code, hasPermission(role.code, perm.code))"
+                  >
                     <div
-                      class="w-8 h-8 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center transition-colors"
+                      class="absolute top-1 h-3 w-3 rounded-full bg-white shadow-sm transition-transform duration-300 sm:h-4 sm:w-4"
                       :class="[
-                        role.code === 'ADMIN'
-                          ? 'bg-purple-100 text-purple-600'
-                          : role.code === 'RESEARCHER'
-                            ? 'bg-brand-100 text-brand-600'
-                            : role.code === 'TEACHER'
-                              ? 'bg-green-100 text-green-600'
-                              : 'bg-slate-100 text-slate-600',
+                        hasPermission(role.code, perm.code)
+                          ? 'translate-x-4 sm:translate-x-5'
+                          : 'translate-x-0.5 sm:translate-x-1',
                       ]"
-                    >
-                      <component :is="roleIcons[role.code] || Users" :size="16" class="sm:w-5 sm:h-5" />
-                    </div>
-                    <span class="text-slate-800 font-bold text-[10px] sm:text-sm hidden sm:block">{{ role.name }}</span>
-                  </div>
-                </th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-100">
-              <tr v-for="perm in permissions" :key="perm.id" class="group hover:bg-slate-50 transition-colors">
-                <!-- 权限信息 -->
-                <td class="py-3 sm:py-4 pl-1 sm:pl-4">
-                  <p class="font-bold text-slate-800 text-xs sm:text-sm">{{ perm.name }}</p>
-                  <p class="text-[10px] sm:text-xs text-slate-400 hidden sm:block">{{ perm.description }}</p>
-                </td>
+                    ></div>
+                  </button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
 
-                <!-- 角色开关 -->
-                <td v-for="role in roles" :key="role.code" class="text-center px-1">
-                  <div class="flex justify-center">
-                    <button
-                      class="w-8 h-5 sm:w-10 sm:h-6 rounded-full relative transition-colors focus:outline-none mx-auto border-none"
-                      :class="[
-                        role.code === 'ADMIN' ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
-                        hasPermission(role.code, perm.code) ? getRoleActiveColor(role.code) : 'bg-slate-200',
-                      ]"
-                      :disabled="role.code === 'ADMIN'"
-                      @click="handleTogglePermission(role.code, perm.code, hasPermission(role.code, perm.code))"
-                    >
-                      <div
-                        class="absolute top-1 w-3 h-3 sm:w-4 sm:h-4 bg-white rounded-full shadow-sm transition-transform duration-300"
-                        :class="[
-                          hasPermission(role.code, perm.code)
-                            ? 'translate-x-4 sm:translate-x-5'
-                            : 'translate-x-0.5 sm:translate-x-1',
-                        ]"
-                      ></div>
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-
-          <!-- 空状态 -->
-          <div v-if="!loading && permissions.length === 0" class="text-center py-10 text-slate-400">
-            暂无权限定义数据
-          </div>
-        </div>
+        <!-- 空状态 -->
+        <div v-if="!loading && permissions.length === 0" class="py-10 text-center text-slate-400">暂无权限定义数据</div>
       </div>
     </div>
   </div>

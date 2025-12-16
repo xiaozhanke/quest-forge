@@ -23,20 +23,20 @@ const isActive = (path: string) => {
 </script>
 
 <template>
-  <div class="max-w-6xl mx-auto pt-8 px-6 pb-20 min-h-full">
+  <div class="animate-slide-up mx-auto max-w-6xl py-6 sm:px-4">
     <!-- Header -->
-    <header class="mb-8 flex flex-col sm:flex-row sm:justify-between sm:items-end gap-4 sm:gap-0">
+    <header class="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between sm:gap-0">
       <div>
-        <h1 class="text-3xl font-bold text-slate-900 mb-2 tracking-tight">系统管理</h1>
+        <h1 class="mb-2 text-3xl font-bold tracking-tight text-slate-900">系统管理</h1>
         <p class="text-slate-500">管理用户权限、角色分配及系统全局设置。</p>
       </div>
-      <div class="flex bg-white p-1 rounded-lg border border-slate-200 shadow-sm self-start sm:self-auto">
+      <div class="flex self-start rounded-lg border border-slate-200 bg-white p-1 shadow-sm sm:self-auto">
         <button
           v-for="tab in tabs"
           :key="tab.path"
-          class="px-3 sm:px-4 py-2 rounded-md text-sm font-medium border-none cursor-pointer transition-all outline-none whitespace-nowrap"
+          class="cursor-pointer rounded-md border-none px-3 py-2 text-sm font-medium whitespace-nowrap transition-all outline-none sm:px-4"
           :class="[
-            isActive(tab.path) ? 'text-blue-700 bg-blue-50' : 'text-slate-500 hover:text-slate-700 bg-transparent',
+            isActive(tab.path) ? 'bg-blue-50 text-blue-700' : 'bg-transparent text-slate-500 hover:text-slate-700',
           ]"
           @click="router.push(tab.path)"
         >
@@ -47,21 +47,9 @@ const isActive = (path: string) => {
 
     <!-- 子路由视图 -->
     <router-view v-slot="{ Component }">
-      <transition name="fade" mode="out-in">
+      <transition mode="out-in" enter-active-class="animate-slide-up" leave-active-class="animate-fade-out">
         <component :is="Component" />
       </transition>
     </router-view>
   </div>
 </template>
-
-<style scoped>
-.fade-enter-active,
-.fade-leave-active {
-  transition: opacity 0.2s ease;
-}
-
-.fade-enter-from,
-.fade-leave-to {
-  opacity: 0;
-}
-</style>

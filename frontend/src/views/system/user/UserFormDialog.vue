@@ -86,129 +86,129 @@ const toggleRole = async (roleCode: string) => {
     <transition name="dialog-fade">
       <div
         v-if="modelValue"
-        class="fixed inset-0 z-60 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4"
+        class="fixed inset-0 z-60 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm"
         @click="handleClose"
       >
         <div
-          class="dialog-content user-form-dialog bg-white w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+          class="dialog-content user-form-dialog flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
           @click.stop
         >
-          <div class="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50 shrink-0">
-          <h3 class="font-bold text-slate-800 flex items-center gap-2 text-base">
-            <user-cog :size="18" class="text-brand-600" />
-            {{ title }}
-          </h3>
-          <button
-            class="text-slate-400 hover:text-slate-600 border-none bg-transparent cursor-pointer p-0 flex transition-colors"
-            @click="handleClose"
-          >
-            <x :size="20" />
-          </button>
-        </div>
+          <div class="flex shrink-0 items-center justify-between border-b border-slate-100 bg-slate-50 p-6">
+            <h3 class="flex items-center gap-2 text-base font-bold text-slate-800">
+              <user-cog :size="18" class="text-brand-600" />
+              {{ title }}
+            </h3>
+            <button
+              class="flex cursor-pointer border-none bg-transparent p-0 text-slate-400 transition-colors hover:text-slate-600"
+              @click="handleClose"
+            >
+              <x :size="20" />
+            </button>
+          </div>
 
-        <div class="overflow-y-auto flex-1">
-          <el-form ref="formRef" :model="form" :rules="rules" label-position="top" class="p-6" autocomplete="off">
-            <div class="flex gap-4">
-              <el-form-item prop="username" class="flex-1">
+          <div class="flex-1 overflow-y-auto">
+            <el-form ref="formRef" :model="form" :rules="rules" label-position="top" class="p-6" autocomplete="off">
+              <div class="flex gap-4">
+                <el-form-item prop="username" class="flex-1">
+                  <template #label>
+                    <span class="text-sm font-bold text-slate-700">用户名</span>
+                    <span class="ml-1 text-xs font-normal text-slate-400">(登录账号)</span>
+                  </template>
+                  <el-input
+                    v-model="form.username"
+                    :disabled="editMode"
+                    placeholder="e.g. john_doe"
+                    class="custom-input font-mono"
+                    autocomplete="off"
+                    name="username_input"
+                  />
+                </el-form-item>
+                <el-form-item prop="nickname" class="flex-1">
+                  <template #label>
+                    <span class="text-sm font-bold text-slate-700">用户昵称</span>
+                    <span class="ml-1 text-xs font-normal text-slate-400">(显示名)</span>
+                  </template>
+                  <el-input v-model="form.nickname" placeholder="e.g. 张三" class="custom-input" autocomplete="off" />
+                </el-form-item>
+              </div>
+
+              <div class="flex gap-4">
+                <el-form-item prop="phone" class="flex-1">
+                  <template #label> <span class="text-sm font-bold text-slate-700">手机号码</span> </template>
+                  <el-input v-model="form.phone" placeholder="11位手机号" class="custom-input" autocomplete="off" />
+                </el-form-item>
+                <el-form-item prop="email" class="flex-1">
+                  <template #label> <span class="text-sm font-bold text-slate-700">电子邮箱</span> </template>
+                  <el-input v-model="form.email" placeholder="电子邮箱地址" class="custom-input" autocomplete="off" />
+                </el-form-item>
+              </div>
+
+              <!-- 角色选择 -->
+              <el-form-item prop="roles">
                 <template #label>
-                  <span class="font-bold text-slate-700 text-sm">用户名</span>
-                  <span class="text-xs font-normal text-slate-400 ml-1">(登录账号)</span>
+                  <span class="text-sm font-bold text-slate-700">角色分配</span>
+                  <span class="ml-1 text-xs font-normal text-slate-400">(可多选)</span>
                 </template>
+                <div class="flex w-full gap-3">
+                  <button
+                    v-for="role in roleList"
+                    :key="role.code"
+                    type="button"
+                    class="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium transition-all"
+                    :class="[
+                      form.roles?.includes(role.code)
+                        ? 'bg-brand-50 border-brand-200 text-brand-700 ring-brand-200 shadow-sm ring-1'
+                        : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-50',
+                    ]"
+                    @click="toggleRole(role.code)"
+                  >
+                    <check v-if="form.roles?.includes(role.code)" :size="14" />
+                    {{ role.name }}
+                  </button>
+                </div>
+              </el-form-item>
+
+              <el-form-item v-if="!editMode" prop="password">
+                <template #label> <span class="text-sm font-bold text-slate-700">登录密码</span> </template>
                 <el-input
-                  v-model="form.username"
-                  :disabled="editMode"
-                  placeholder="e.g. john_doe"
-                  class="custom-input font-mono"
-                  autocomplete="off"
-                  name="username_input"
+                  v-model="form.password"
+                  type="password"
+                  show-password
+                  placeholder="设置初始密码"
+                  class="custom-input"
+                  autocomplete="new-password"
+                  name="password_input"
                 />
               </el-form-item>
-              <el-form-item prop="nickname" class="flex-1">
-                <template #label>
-                  <span class="font-bold text-slate-700 text-sm">用户昵称</span>
-                  <span class="text-xs font-normal text-slate-400 ml-1">(显示名)</span>
-                </template>
-                <el-input v-model="form.nickname" placeholder="e.g. 张三" class="custom-input" autocomplete="off" />
+
+              <el-form-item v-if="editMode" prop="status">
+                <template #label> <span class="text-sm font-bold text-slate-700">账户状态</span> </template>
+                <div class="w-full">
+                  <el-radio-group v-model="form.status" class="flex w-full">
+                    <el-radio-button value="ENABLED" class="status-btn-enabled flex-1">正常</el-radio-button>
+                    <el-radio-button value="DISABLED" class="status-btn-disabled flex-1">停用</el-radio-button>
+                    <el-radio-button value="LOCKED" class="status-btn-locked flex-1">锁定</el-radio-button>
+                  </el-radio-group>
+                </div>
               </el-form-item>
-            </div>
+            </el-form>
+          </div>
 
-            <div class="flex gap-4">
-              <el-form-item prop="phone" class="flex-1">
-                <template #label> <span class="font-bold text-slate-700 text-sm">手机号码</span> </template>
-                <el-input v-model="form.phone" placeholder="11位手机号" class="custom-input" autocomplete="off" />
-              </el-form-item>
-              <el-form-item prop="email" class="flex-1">
-                <template #label> <span class="font-bold text-slate-700 text-sm">电子邮箱</span> </template>
-                <el-input v-model="form.email" placeholder="电子邮箱地址" class="custom-input" autocomplete="off" />
-              </el-form-item>
-            </div>
-
-            <!-- 角色选择 -->
-            <el-form-item prop="roles">
-              <template #label>
-                <span class="font-bold text-slate-700 text-sm">角色分配</span>
-                <span class="text-xs font-normal text-slate-400 ml-1">(可多选)</span>
-              </template>
-              <div class="flex gap-3 w-full">
-                <button
-                  v-for="role in roleList"
-                  :key="role.code"
-                  type="button"
-                  class="flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium border cursor-pointer transition-all"
-                  :class="[
-                    form.roles?.includes(role.code)
-                      ? 'bg-brand-50 border-brand-200 text-brand-700 ring-1 ring-brand-200 shadow-sm'
-                      : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50',
-                  ]"
-                  @click="toggleRole(role.code)"
-                >
-                  <check v-if="form.roles?.includes(role.code)" :size="14" />
-                  {{ role.name }}
-                </button>
-              </div>
-            </el-form-item>
-
-            <el-form-item v-if="!editMode" prop="password">
-              <template #label> <span class="font-bold text-slate-700 text-sm">登录密码</span> </template>
-              <el-input
-                v-model="form.password"
-                type="password"
-                show-password
-                placeholder="设置初始密码"
-                class="custom-input"
-                autocomplete="new-password"
-                name="password_input"
-              />
-            </el-form-item>
-
-            <el-form-item v-if="editMode" prop="status">
-              <template #label> <span class="font-bold text-slate-700 text-sm">账户状态</span> </template>
-              <div class="w-full">
-                <el-radio-group v-model="form.status" class="w-full flex">
-                  <el-radio-button value="ENABLED" class="flex-1 status-btn-enabled">正常</el-radio-button>
-                  <el-radio-button value="DISABLED" class="flex-1 status-btn-disabled">停用</el-radio-button>
-                  <el-radio-button value="LOCKED" class="flex-1 status-btn-locked">锁定</el-radio-button>
-                </el-radio-group>
-              </div>
-            </el-form-item>
-          </el-form>
+          <div class="flex shrink-0 justify-end gap-3 border-t border-slate-100 bg-slate-50 p-4">
+            <button
+              class="cursor-pointer rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-200"
+              @click="handleClose"
+            >
+              取消
+            </button>
+            <button
+              class="bg-brand-600 hover:bg-brand-700 shadow-brand-200 cursor-pointer rounded-lg border-none px-4 py-2 text-sm font-medium text-white shadow-lg transition-colors"
+              @click="handleSubmit"
+            >
+              保存用户
+            </button>
+          </div>
         </div>
-
-        <div class="p-4 border-t border-slate-100 bg-slate-50 flex justify-end gap-3 shrink-0">
-          <button
-            class="px-4 py-2 text-slate-600 rounded-lg text-sm font-medium hover:bg-slate-200 transition-colors bg-white border border-slate-200 cursor-pointer"
-            @click="handleClose"
-          >
-            取消
-          </button>
-          <button
-            class="px-4 py-2 bg-brand-600 text-white rounded-lg text-sm font-medium hover:bg-brand-700 transition-colors shadow-lg shadow-brand-200 border-none cursor-pointer"
-            @click="handleSubmit"
-          >
-            保存用户
-          </button>
-        </div>
-      </div>
       </div>
     </transition>
   </teleport>
@@ -216,7 +216,6 @@ const toggleRole = async (roleCode: string) => {
 
 <style lang="scss">
 .user-form-dialog {
-  border-radius: 1.25rem;
   overflow: hidden;
   box-shadow:
     0 20px 25px -5px rgba(0, 0, 0, 0.1),
