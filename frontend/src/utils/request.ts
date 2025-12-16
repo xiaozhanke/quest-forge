@@ -6,7 +6,9 @@ import type { FieldViolation, RestErrorResponse } from '@/types/api'
 // 拓展 AxiosRequestConfig 类型
 declare module 'axios' {
   interface AxiosRequestConfig {
+    // 是否开启全局遮罩
     showLoading?: boolean
+    // 是否跳过认证
     noAuth?: boolean
   }
 }
@@ -25,14 +27,15 @@ let activeRequests = 0
 instance.interceptors.request.use(
   (config) => {
     // 显示 loading
-    if (config.showLoading !== false) {
+    if (config.showLoading === true) {
       activeRequests++
       if (activeRequests === 1) {
         loadingInstance = ElLoading.service({
-          lock: false,
+          lock: true,
           fullscreen: true,
           text: '加载中...',
-          background: 'rgba(0, 0, 0, 0.7)',
+          background: 'rgba(255, 255, 255, 0.5)',
+          customClass: 'global-request-loading',
         })
       }
     }
@@ -50,7 +53,7 @@ instance.interceptors.request.use(
     return config
   },
   (error) => {
-    if (error.config?.showLoading !== false) {
+    if (error.config?.showLoading === true) {
       activeRequests--
       if (activeRequests <= 0) {
         activeRequests = 0
@@ -65,7 +68,7 @@ instance.interceptors.request.use(
 instance.interceptors.response.use(
   (response) => {
     // 关闭 loading
-    if (response.config.showLoading !== false) {
+    if (response.config.showLoading === true) {
       activeRequests--
       if (activeRequests <= 0) {
         activeRequests = 0
@@ -80,7 +83,7 @@ instance.interceptors.response.use(
   },
   async (error) => {
     // 关闭 loading
-    if (error.config?.showLoading !== false) {
+    if (error.config?.showLoading === true) {
       activeRequests--
       if (activeRequests <= 0) {
         activeRequests = 0
