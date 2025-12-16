@@ -1,6 +1,6 @@
 <template>
   <div class="flex flex-col items-center justify-center p-10">
-    <loader-2 :size="48" class="text-brand-600 animate-spin mb-6" />
+    <loader-2 :size="48" class="text-brand-600 mb-6 animate-spin" />
     <p class="text-lg font-medium text-slate-600">正在验证您的身份，请稍候...</p>
   </div>
 </template>

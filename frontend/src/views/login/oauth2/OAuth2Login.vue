@@ -1,13 +1,13 @@
 <template>
   <div class="w-full">
     <div class="mb-10">
-      <h2 class="text-3xl font-bold text-slate-900 mb-2">统一认证</h2>
+      <h2 class="mb-2 text-3xl font-bold text-slate-900">统一认证</h2>
       <p class="text-slate-500">通过统一身份认证账户安全登录</p>
     </div>
 
     <div
       v-if="loginError"
-      class="p-3 bg-red-50 border border-red-100 text-red-600 text-sm rounded-lg flex items-center gap-2 animate-slide-up mb-6"
+      class="animate-slide-up mb-6 flex items-center gap-2 rounded-lg border border-red-100 bg-red-50 p-3 text-sm text-red-600"
     >
       <alert-circle :size="16" />
       {{ loginError }}
@@ -15,10 +15,10 @@
 
     <button
       :disabled="isLoading"
-      class="w-full py-3 bg-brand-600 hover:bg-brand-700 text-white rounded-xl font-bold text-sm shadow-lg shadow-brand-200 transition-all transform active:scale-95 flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed border-none cursor-pointer"
+      class="bg-brand-600 hover:bg-brand-700 shadow-brand-200 flex w-full transform cursor-pointer items-center justify-center gap-2 rounded-xl border-none py-3 text-sm font-bold text-white shadow-lg transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-70"
       @click="handleLogin"
     >
-      <div v-if="isLoading" class="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
+      <div v-if="isLoading" class="h-5 w-5 animate-spin rounded-full border-2 border-white/30 border-t-white"></div>
       <template v-else> 安全登录 <arrow-right :size="18" /> </template>
     </button>
   </div>
