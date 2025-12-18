@@ -1,0 +1,205 @@
+// ==========================================
+// Element Plus 组件样式覆盖
+// ==========================================
+
+// ------------------------------------------
+// Basic 基础组件
+// ------------------------------------------
+
+// Button 按钮
+.el-button {
+  padding-top: 0.625rem;
+  padding-bottom: 0.625rem;
+  height: auto;
+}
+
+.el-button--small {
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+}
+
+.el-button--large {
+  padding-top: 0.75rem;
+  padding-bottom: 0.75rem;
+}
+
+.el-button + .el-button {
+  margin-left: 0.75rem;
+}
+
+// ------------------------------------------
+// Form 表单组件
+// ------------------------------------------
+
+// Form Item 表单项
+
+.el-form-item {
+  margin: 0;
+}
+
+// Input 输入框
+.el-input {
+  --el-input-bg-color: var(--color-slate-50);
+
+  .el-input__wrapper {
+    background-color: var(--el-input-bg-color);
+    box-shadow: 0 0 0 1px var(--color-slate-200) inset;
+    transition: all 0.2s ease-in-out;
+
+    // 悬停状态
+    &:hover {
+      background-color: var(--color-white);
+      box-shadow: 0 0 0 2px var(--el-color-primary-light-9) inset;
+    }
+
+    // 聚焦状态
+    &.is-focus {
+      background-color: var(--color-white);
+      box-shadow: 0 0 0 2px var(--el-color-primary-light-3) inset;
+    }
+  }
+
+  .el-input__inner {
+    height: auto;
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+    line-height: 1.25rem;
+    color: var(--color-slate-900);
+
+    // 处理浏览器自动填充背景色问题
+    &:-webkit-autofill,
+    &:-webkit-autofill:hover,
+    &:-webkit-autofill:focus,
+    &:-webkit-autofill:active {
+      transition: background-color 99999s ease-in-out 0s;
+    }
+  }
+}
+
+.el-input--small {
+  .el-input__inner {
+    padding-top: 0.4375rem;
+    padding-bottom: 0.4375rem;
+  }
+}
+
+.el-input--large {
+  .el-input__inner {
+    padding-top: 0.6875rem;
+    padding-bottom: 0.6875rem;
+  }
+}
+
+// Textarea 文本域
+.el-textarea {
+  .el-textarea__inner {
+    background-color: var(--color-slate-50);
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+    line-height: 1.25rem;
+    color: var(--color-slate-900);
+    box-shadow: 0 0 0 1px var(--color-slate-200) inset;
+    transition: all 0.2s ease-in-out;
+
+    &:hover {
+      background-color: var(--color-white);
+      box-shadow: 0 0 0 2px var(--el-color-primary-light-9) inset;
+    }
+
+    &:focus {
+      background-color: var(--color-white);
+      box-shadow: 0 0 0 2px var(--el-color-primary-light-3) inset;
+    }
+  }
+}
+
+// Select 选择器
+.el-select {
+  .el-select__wrapper {
+    background-color: var(--color-slate-50);
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+    line-height: 1.25rem;
+    color: var(--color-slate-900);
+    height: auto;
+    min-height: 38px;
+    box-shadow: 0 0 0 1px var(--color-slate-200);
+    transition: all 0.2s ease-in-out;
+
+    &:hover {
+      background-color: var(--color-white);
+      box-shadow: 0 0 0 2px var(--el-color-primary-light-9) inset;
+    }
+
+    &.is-focused {
+      box-shadow: 0 0 0 2px var(--el-color-primary-light-3) inset;
+    }
+  }
+}
+
+// ------------------------------------------
+// Feedback 反馈组件
+// ------------------------------------------
+
+// Overlay 遮罩层
+.el-overlay {
+  background-color: rgba(15, 23, 42, 0.4);
+  backdrop-filter: blur(4px);
+}
+
+// Popover 弹出框
+.el-popper {
+  --el-popover-border-radius: var(--el-border-radius-small);
+
+  // Select 选择器下拉菜单容器
+  .el-select-dropdown {
+    overflow: hidden;
+    border-radius: var(--el-border-radius-small);
+  }
+}
+
+// Message 消息提示
+.el-message {
+  border-radius: var(--el-border-radius-small);
+}
+
+// Notification 通知
+.el-notification {
+  --el-notification-radius: var(--radius-lg);
+}
+
+// Message Box 消息弹框
+.el-message-box {
+  border-radius: 1rem;
+  padding: 1rem;
+
+  .el-message-box__header {
+    .el-message-box__headerbtn {
+      top: 0.5rem;
+      right: 0.5rem;
+      width: 2rem;
+      height: 2rem;
+    }
+  }
+}
+
+// Dialog 对话框
+.el-dialog {
+  border-radius: 1rem;
+  padding: 0;
+
+  .el-dialog__header {
+    padding: 1rem;
+
+    .el-dialog__headerbtn {
+      top: 0.5rem;
+      right: 0.5rem;
+      width: 2rem;
+      height: 2rem;
+    }
+  }
+
+  .el-dialog__footer {
+    padding: 1rem;
+  }
+}

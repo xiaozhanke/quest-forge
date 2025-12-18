@@ -1,0 +1,18 @@
+:root {
+  // 主颜色
+  --el-color-primary: var(--color-brand-600);
+
+  // 主颜色的浅色
+  --el-color-primary-light-3: var(--color-brand-500);
+  --el-color-primary-light-5: var(--color-brand-400);
+  --el-color-primary-light-7: var(--color-brand-300);
+  --el-color-primary-light-8: var(--color-brand-200);
+  --el-color-primary-light-9: var(--color-brand-100);
+  // 主颜色的深色
+  --el-color-primary-dark-2: var(--color-brand-700);
+
+  // 圆角
+  --el-border-radius-base: var(--radius-xl);
+  --el-border-radius-small: var(--radius-md);
+  --el-border-radius-round: var(--radius-3xl);
+}

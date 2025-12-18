@@ -20,7 +20,7 @@ export default defineConfig(({ mode }) => {
         imports: ['vue'],
         resolvers: [
           ElementPlusResolver({
-            importStyle: 'sass',
+            importStyle: false,
           }),
         ],
         dts: 'types/auto-imports.d.ts',
@@ -28,20 +28,13 @@ export default defineConfig(({ mode }) => {
       Components({
         resolvers: [
           ElementPlusResolver({
-            importStyle: 'sass',
+            importStyle: false,
           }),
         ],
         dts: 'types/components.d.ts',
       }),
       tailwindcss(),
     ],
-    css: {
-      preprocessorOptions: {
-        scss: {
-          additionalData: `@use "@/styles/element/index.scss" as *;`,
-        },
-      },
-    },
     resolve: {
       alias: {
         '@': fileURLToPath(new URL('./src', import.meta.url)),
