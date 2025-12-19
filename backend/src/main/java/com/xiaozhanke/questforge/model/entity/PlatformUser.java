@@ -119,7 +119,7 @@ public class PlatformUser extends BaseEntity {
     private String description;
 
     @Comment("用户角色集合")
-    @ElementCollection(targetClass = UserRole.class, fetch = FetchType.EAGER)
+    @ElementCollection(targetClass = UserRole.class, fetch = FetchType.LAZY)
     @CollectionTable(name = "platform_user_role", joinColumns = @JoinColumn(name = "user_id"))
     @Enumerated(EnumType.STRING)
     @Column(name = "role")

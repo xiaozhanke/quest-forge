@@ -68,8 +68,8 @@ public class PlatformUserController {
     /**
      * 分页查询用户列表
      *
-     * @param searchKey   搜索关键词
-     * @param pageable 分页参数
+     * @param searchKey 搜索关键词
+     * @param pageable  分页参数
      * @return 分页结果
      */
     @Operation(summary = "分页查询用户列表", description = "分页查询用户列表")
@@ -93,41 +93,41 @@ public class PlatformUserController {
     /**
      * 获取用户
      *
-     * @param id 用户 Id
+     * @param id 用户 ID
      * @return 用户信息
      */
-    @Operation(summary = "获取用户", description = "根据 Id 获取用户")
+    @Operation(summary = "获取用户", description = "根据 ID 获取用户")
     @PreAuthorize("hasAuthority('" + PermissionCode.USER_MANAGE + "')")
     @GetMapping("/{id}")
-    public PlatformUserVO getUser(@Parameter(description = "用户 Id", required = true) @PathVariable Long id) {
+    public PlatformUserVO getUser(@Parameter(description = "用户 ID", required = true) @PathVariable Long id) {
         return platformUserService.queryUser(id);
     }
 
     /**
      * 更新用户
      *
-     * @param id  用户 Id
+     * @param id  用户 ID
      * @param dto 更新参数
      * @return 更新后的用户信息
      */
     @Operation(summary = "更新用户", description = "更新用户")
     @PreAuthorize("hasAuthority('" + PermissionCode.USER_MANAGE + "')")
     @PutMapping("/{id}")
-    public PlatformUserVO updateUser(@Parameter(description = "用户 Id", required = true) @PathVariable Long id,
+    public PlatformUserVO updateUser(@Parameter(description = "用户 ID", required = true) @PathVariable Long id,
                                      @Validated(ValidationGroups.Update.class) @RequestBody PlatformUserDTO dto) {
-        return platformUserService.updateUser(id, dto);
+        return platformUserService.updateUserById(id, dto);
     }
 
     /**
      * 删除用户
      *
-     * @param id 用户 Id
+     * @param id 用户 ID
      */
     @Operation(summary = "删除用户", description = "删除用户")
     @PreAuthorize("hasAuthority('" + PermissionCode.USER_MANAGE + "')")
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void deleteUser(@Parameter(description = "用户 Id", required = true) @PathVariable Long id) {
+    public void deleteUser(@Parameter(description = "用户 ID", required = true) @PathVariable Long id) {
         platformUserService.deleteUser(id);
     }
 
@@ -148,25 +148,25 @@ public class PlatformUserController {
      * 修改当前用户登录密码
      *
      * @param params 修改密码参数
-     * @return 保存后的用户信息
      */
     @Operation(summary = "修改当前用户密码", description = "修改当前用户登录密码")
     @PutMapping("/me/password")
-    public PlatformUserVO updateUserPassword(@Validated @RequestBody UpdatePasswordRequest params) {
-        return platformUserService.updateCurrentUserPassword(params);
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void updateUserPassword(@Validated @RequestBody UpdatePasswordRequest params) {
+        platformUserService.updateCurrentUserPassword(params);
     }
 
     /**
      * 重置用户密码（管理员）
      *
-     * @param id     用户 Id
+     * @param id     用户 ID
      * @param params 重置密码参数
      */
     @Operation(summary = "重置用户密码", description = "管理员重置用户密码")
     @PreAuthorize("hasAuthority('" + PermissionCode.USER_MANAGE + "')")
     @PutMapping("/{id}/password/reset")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void resetPassword(@Parameter(description = "用户 Id", required = true) @PathVariable Long id,
+    public void resetPassword(@Parameter(description = "用户 ID", required = true) @PathVariable Long id,
                               @Validated @RequestBody ResetPasswordRequest params) {
         platformUserService.resetPassword(id, params.getPassword());
     }

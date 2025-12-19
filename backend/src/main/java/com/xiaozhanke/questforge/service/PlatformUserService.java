@@ -84,7 +84,7 @@ public class PlatformUserService {
     /**
      * 查询用户
      *
-     * @param id 用户 Id
+     * @param id 用户 ID
      * @return 用户信息
      */
     @Transactional(readOnly = true)
@@ -107,32 +107,22 @@ public class PlatformUserService {
     }
 
     /**
-     * 更新用户
+     * 通过用户 ID 更新用户
      *
-     * @param id  用户 Id
+     * @param id  用户 ID
      * @param dto 更新参数
      * @return 更新后的用户信息
      */
     @Transactional(rollbackFor = Exception.class)
-    public PlatformUserVO updateUser(Long id, PlatformUserDTO dto) {
+    public PlatformUserVO updateUserById(Long id, PlatformUserDTO dto) {
         PlatformUser user = getUser(id);
-        String username = dto.getUsername();
-        if (!user.getUsername().equals(username)) {
-            userRepository.findByUsername(username).ifPresent(exist -> {
-                throw new DuplicateResourceException(String.format("用户名 [%s] 已存在", username));
-            });
-        }
-        String password = user.getPassword();
-        userMapper.replaceEntityFromDto(dto, user);
-        user.setPassword(password);
-        PlatformUser updated = userRepository.save(user);
-        return userMapper.entityToVo(updated);
+        return updateUser(dto, user);
     }
 
     /**
      * 删除用户
      *
-     * @param id 用户 Id
+     * @param id 用户 ID
      */
     @Transactional(rollbackFor = Exception.class)
     public void deleteUser(Long id) {
@@ -152,12 +142,33 @@ public class PlatformUserService {
     /**
      * 获取用户
      *
-     * @param id 用户 Id
+     * @param id 用户 ID
      * @return 用户
      */
     private PlatformUser getUser(Long id) {
         return userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(String.format("用户 [%s] 不存在", id)));
+    }
+
+    /**
+     * 更新用户
+     *
+     * @param dto  更新参数
+     * @param user 用户实体
+     * @return 更新后的用户信息
+     */
+    private PlatformUserVO updateUser(PlatformUserDTO dto, PlatformUser user) {
+        String username = dto.getUsername();
+        if (!user.getUsername().equals(username)) {
+            userRepository.findByUsername(username).ifPresent(exist -> {
+                throw new DuplicateResourceException(String.format("用户名 [%s] 已存在", username));
+            });
+        }
+        String password = user.getPassword();
+        userMapper.replaceEntityFromDto(dto, user);
+        user.setPassword(password);
+        PlatformUser updated = userRepository.save(user);
+        return userMapper.entityToVo(updated);
     }
 
     /**
@@ -205,25 +216,16 @@ public class PlatformUserService {
                 .orElseThrow(() -> new IllegalStateException("用户未认证"));
         PlatformUser user = userRepository.findByUsername(currentUserName)
                 .orElseThrow(() -> new ResourceNotFoundException(String.format("当前用户 [%s] 不存在", currentUserName)));
-        String username = dto.getUsername();
-        if (!user.getUsername().equals(username)) {
-            userRepository.findByUsername(username).ifPresent(exist -> {
-                throw new DuplicateResourceException(String.format("用户名 [%s] 已存在", username));
-            });
-        }
-        userMapper.updateEntityFromDto(dto, user);
-        PlatformUser updated = userRepository.save(user);
-        return userMapper.entityToVo(updated);
+        return updateUser(dto, user);
     }
 
     /**
      * 更新当前用户密码
      *
      * @param params 修改密码参数
-     * @return 保存后的用户信息
      */
     @Transactional(rollbackFor = Exception.class)
-    public PlatformUserVO updateCurrentUserPassword(UpdatePasswordRequest params) {
+    public void updateCurrentUserPassword(UpdatePasswordRequest params) {
         String currentUserName = authenticationHelper.getCurrentUserName()
                 .orElseThrow(() -> new IllegalStateException("用户未认证"));
 
@@ -244,8 +246,7 @@ public class PlatformUserService {
         // 更新密码
         user.setPassword(passwordEncoder.encode(params.getNewPassword()));
 
-        PlatformUser updated = userRepository.save(user);
-        return userMapper.entityToVo(updated);
+        userRepository.save(user);
     }
 
     /**
@@ -288,7 +289,7 @@ public class PlatformUserService {
     /**
      * 重置用户密码（管理员）
      *
-     * @param userId      用户ID
+     * @param userId      用户 ID
      * @param newPassword 新密码
      */
     @Transactional

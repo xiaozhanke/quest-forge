@@ -2,6 +2,8 @@ package com.xiaozhanke.questforge.repository;
 
 import com.xiaozhanke.questforge.model.base.BaseRepository;
 import com.xiaozhanke.questforge.model.entity.PlatformUser;
+import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.lang.NonNull;
 
 import java.util.Optional;
 
@@ -18,6 +20,18 @@ public interface PlatformUserRepository extends BaseRepository<PlatformUser, Lon
      * @param username 用户名
      * @return 用户信息
      */
+    @EntityGraph(attributePaths = {"roles"})
     Optional<PlatformUser> findByUsername(String username);
+
+    /**
+     * 根据 ID 查询用户
+     *
+     * @param id 用户 ID
+     * @return 用户信息
+     */
+    @Override
+    @NonNull
+    @EntityGraph(attributePaths = {"roles"})
+    Optional<PlatformUser> findById(@NonNull Long id);
 
 }
