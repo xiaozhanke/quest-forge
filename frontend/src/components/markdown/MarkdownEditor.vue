@@ -161,7 +161,7 @@ watch(editorView, (viewInstance) => {
           class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-md transition-all active:scale-95"
           :class="[
             showWhitespace
-              ? 'bg-blue-100 text-blue-600'
+              ? 'bg-brand-100 text-brand-600'
               : isDark
                 ? 'text-slate-400 hover:bg-slate-700'
                 : 'text-slate-500 hover:bg-slate-200',
