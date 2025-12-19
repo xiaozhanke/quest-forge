@@ -170,8 +170,8 @@
 
 // Message Box 消息弹框
 .el-message-box {
-  border-radius: 1rem;
-  padding: 1rem;
+  --el-messagebox-padding-primary: 1rem;
+  --el-messagebox-border-radius: 1rem;
 
   .el-message-box__header {
     .el-message-box__headerbtn {
