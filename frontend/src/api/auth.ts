@@ -1,12 +1,12 @@
 import request from '@/utils/request'
-import type { LoginRequest, UserProfile } from '@/types/auth'
+import type { LoginForm, UserProfile } from '@/types/auth'
 
 // ================= 用户认证 API =================
 
 /**
  * 用户登录
  */
-export const login = (params: LoginRequest) => {
+export const login = (params: LoginForm) => {
   return request.post<void>('/auth/login', params, { noAuth: true })
 }
 

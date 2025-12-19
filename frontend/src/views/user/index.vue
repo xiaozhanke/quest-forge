@@ -8,15 +8,17 @@ defineOptions({
   name: 'UserCenter',
 })
 
-const props = defineProps<{
-  modelValue: boolean
-}>()
-
 const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void
 }>()
 
 const activeTab = ref<'profile' | 'security' | 'api'>('profile')
+
+const tabs = [
+  { id: 'profile', label: '个人资料', icon: UserIcon },
+  { id: 'security', label: '安全设置', icon: Lock },
+  { id: 'api', label: '系统配置', icon: BrainCircuit },
+] as const
 
 const handleClose = () => {
   emit('update:modelValue', false)
@@ -24,79 +26,56 @@ const handleClose = () => {
 </script>
 
 <template>
-  <transition name="dialog-fade">
-    <div
-      v-if="props.modelValue"
-      class="fixed inset-0 z-60 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm"
-      @click="handleClose"
-    >
+  <el-dialog
+    class="max-h-[90vh]! w-[calc(100%-2rem)]! max-w-2xl!"
+    header-class="p-0!"
+    body-class="p-0!"
+    align-center
+    :show-close="false"
+  >
+    <template #header>
+      <div class="flex shrink-0 items-center justify-between rounded-t-2xl border-b border-slate-100 bg-slate-50 p-6">
+        <h3 class="flex items-center gap-2 font-bold text-slate-800">
+          <settings :size="18" class="text-slate-500" />
+          个人设置
+        </h3>
+        <button
+          class="flex cursor-pointer border-none bg-transparent p-0 text-slate-400 transition-colors hover:text-slate-600"
+          @click="handleClose"
+        >
+          <x :size="20" />
+        </button>
+      </div>
+    </template>
+
+    <div class="flex flex-1 flex-col overflow-hidden rounded-b-2xl md:flex-row">
       <div
-        class="dialog-content flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
-        @click.stop
+        class="flex w-full shrink-0 gap-1 overflow-x-auto border-b border-slate-100 bg-slate-50 p-2 md:w-48 md:flex-col md:border-r md:border-b-0 md:p-4"
       >
-        <div class="flex shrink-0 items-center justify-between border-b border-slate-100 bg-slate-50 p-6">
-          <h3 class="flex items-center gap-2 font-bold text-slate-800">
-            <settings :size="18" class="text-slate-500" />
-            个人设置
-          </h3>
-          <button
-            class="flex cursor-pointer border-none bg-transparent p-0 text-slate-400 transition-colors hover:text-slate-600"
-            @click="handleClose"
-          >
-            <x :size="20" />
-          </button>
-        </div>
+        <button
+          v-for="tab in tabs"
+          :key="tab.id"
+          class="flex w-auto shrink-0 cursor-pointer items-center gap-2 rounded-lg border-none px-4 py-2.5 text-left text-sm font-medium whitespace-nowrap transition-all md:w-full"
+          :class="
+            activeTab === tab.id
+              ? 'text-brand-600 bg-white shadow-sm ring-1 ring-slate-100'
+              : 'bg-transparent text-slate-500 hover:bg-slate-100'
+          "
+          @click="activeTab = tab.id"
+        >
+          <component :is="tab.icon" :size="16" /> {{ tab.label }}
+        </button>
+      </div>
 
-        <div class="flex flex-1 flex-col overflow-hidden md:flex-row">
-          <div
-            class="flex w-full shrink-0 gap-1 overflow-x-auto border-b border-slate-100 bg-slate-50 p-2 md:w-48 md:flex-col md:border-r md:border-b-0 md:p-4"
-          >
-            <button
-              class="flex w-auto shrink-0 cursor-pointer items-center gap-2 rounded-lg border-none px-4 py-2.5 text-left text-sm font-medium whitespace-nowrap transition-all md:w-full"
-              :class="
-                activeTab === 'profile'
-                  ? 'text-brand-600 bg-white shadow-sm ring-1 ring-slate-100'
-                  : 'bg-transparent text-slate-500 hover:bg-slate-100'
-              "
-              @click="activeTab = 'profile'"
-            >
-              <user-icon :size="16" /> 个人资料
-            </button>
-            <button
-              class="flex w-auto shrink-0 cursor-pointer items-center gap-2 rounded-lg border-none px-4 py-2.5 text-left text-sm font-medium whitespace-nowrap transition-all md:w-full"
-              :class="
-                activeTab === 'security'
-                  ? 'text-brand-600 bg-white shadow-sm ring-1 ring-slate-100'
-                  : 'bg-transparent text-slate-500 hover:bg-slate-100'
-              "
-              @click="activeTab = 'security'"
-            >
-              <lock :size="16" /> 安全设置
-            </button>
-            <button
-              class="flex w-auto shrink-0 cursor-pointer items-center gap-2 rounded-lg border-none px-4 py-2.5 text-left text-sm font-medium whitespace-nowrap transition-all md:w-full"
-              :class="
-                activeTab === 'api'
-                  ? 'text-brand-600 bg-white shadow-sm ring-1 ring-slate-100'
-                  : 'bg-transparent text-slate-500 hover:bg-slate-100'
-              "
-              @click="activeTab = 'api'"
-            >
-              <brain-circuit :size="16" /> 系统配置
-            </button>
-          </div>
-
-          <div class="flex flex-1 flex-col overflow-y-auto p-4 sm:p-6 md:p-8">
-            <div class="flex-1">
-              <transition mode="out-in" enter-active-class="animate-fade-in" leave-active-class="animate-fade-out">
-                <user-profile v-if="activeTab === 'profile'" @close="handleClose" />
-                <user-password v-else-if="activeTab === 'security'" @close="handleClose" />
-                <user-key v-else-if="activeTab === 'api'" @close="handleClose" />
-              </transition>
-            </div>
-          </div>
+      <div class="flex flex-1 flex-col overflow-y-auto p-4 sm:p-6 md:p-8">
+        <div class="flex-1">
+          <transition mode="out-in" enter-active-class="animate-fade-in" leave-active-class="animate-fade-out">
+            <user-profile v-if="activeTab === 'profile'" @close="handleClose" />
+            <user-password v-else-if="activeTab === 'security'" @close="handleClose" />
+            <user-key v-else-if="activeTab === 'api'" @close="handleClose" />
+          </transition>
         </div>
       </div>
     </div>
-  </transition>
+  </el-dialog>
 </template>

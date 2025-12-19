@@ -51,7 +51,7 @@ export interface UserForm {
  * 修改密码表单
  */
 export interface UpdatePasswordForm {
-  oldPassword?: string
+  oldPassword: string
   newPassword: string
   confirmPassword: string
 }

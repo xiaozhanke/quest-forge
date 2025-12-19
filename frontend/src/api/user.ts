@@ -1,6 +1,7 @@
 import request from '@/utils/request'
 import type { PageParams, PageResult } from '@/types/api'
 import type { User, UserForm, UpdatePasswordForm } from '@/types/user'
+import type { UserProfile } from '@/types/auth'
 
 // ================= 用户管理 API =================
 
@@ -45,7 +46,7 @@ export function resetUserPassword(userId: string, password: string) {
  * 更新当前用户信息
  * @param user 用户信息
  */
-export const updateCurrentUserProfile = (user: Partial<UserForm>) => {
+export const updateCurrentUserProfile = (user: UserProfile) => {
   return request.put<User>('/users/me/profiles', user)
 }
 

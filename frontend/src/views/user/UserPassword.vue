@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { updateCurrentUserPassword } from '@/api/user'
+import type { UpdatePasswordForm } from '@/types/user'
 import type { FormInstance, FormRules } from 'element-plus'
 
 const formRef = ref<FormInstance>()
-const passwords = reactive({
+const form = reactive<UpdatePasswordForm>({
   oldPassword: '',
   newPassword: '',
   confirmPassword: '',
 })
 
-const rules = reactive<FormRules>({
+const formRules = reactive<FormRules<UpdatePasswordForm>>({
   oldPassword: [{ required: true, message: '请输入当前密码', trigger: 'blur' }],
   newPassword: [
     { required: true, message: '请输入新密码', trigger: 'blur' },
@@ -19,7 +20,7 @@ const rules = reactive<FormRules>({
     { required: true, message: '请再次输入新密码', trigger: 'blur' },
     {
       validator: (rule, value, callback) => {
-        if (value !== passwords.newPassword) {
+        if (value !== form.newPassword) {
           callback(new Error('两次输入的密码不一致'))
         } else {
           callback()
@@ -33,11 +34,7 @@ const rules = reactive<FormRules>({
 const handleChangePassword = async () => {
   await formRef.value?.validate(async (valid) => {
     if (valid) {
-      await updateCurrentUserPassword({
-        oldPassword: passwords.oldPassword,
-        newPassword: passwords.newPassword,
-        confirmPassword: passwords.confirmPassword,
-      })
+      await updateCurrentUserPassword(form)
       ElMessage.success('密码修改成功')
       formRef.value?.resetFields()
     }
@@ -50,94 +47,47 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <div class="space-y-6">
-    <el-form ref="formRef" :model="passwords" :rules="rules" label-position="top" hide-required-asterisk>
+  <div class="flex flex-col gap-6">
+    <el-form
+      ref="formRef"
+      :model="form"
+      :rules="formRules"
+      class="flex flex-col gap-6"
+      label-position="top"
+      hide-required-asterisk
+    >
       <el-form-item label="当前密码" prop="oldPassword">
         <template #label>
           <span class="mb-1 block text-xs font-bold text-slate-500 uppercase">当前密码</span>
         </template>
-        <el-input
-          v-model="passwords.oldPassword"
-          type="password"
-          show-password
-          class="custom-input"
-          placeholder="请输入当前密码"
-        />
+        <el-input v-model="form.oldPassword" type="password" show-password placeholder="请输入当前密码" />
       </el-form-item>
 
-      <div class="border-t border-slate-100 pt-4">
-        <el-form-item label="新密码" prop="newPassword" class="mb-4">
-          <template #label>
-            <span class="mb-1 block text-xs font-bold text-slate-500 uppercase">新密码</span>
-          </template>
-          <el-input
-            v-model="passwords.newPassword"
-            type="password"
-            show-password
-            class="custom-input"
-            placeholder="请输入新密码"
-          />
-        </el-form-item>
+      <el-divider class="m-0!" />
 
-        <el-form-item label="确认新密码" prop="confirmPassword">
-          <template #label>
-            <span class="mb-1 block text-xs font-bold text-slate-500 uppercase">确认新密码</span>
-          </template>
-          <el-input
-            v-model="passwords.confirmPassword"
-            type="password"
-            show-password
-            class="custom-input"
-            placeholder="请再次输入新密码"
-          />
-        </el-form-item>
-      </div>
+      <el-form-item label="新密码" prop="newPassword">
+        <template #label>
+          <span class="mb-1 block text-xs font-bold text-slate-500 uppercase">新密码</span>
+        </template>
+        <el-input v-model="form.newPassword" type="password" show-password placeholder="请输入新密码" />
+      </el-form-item>
+
+      <el-form-item label="确认新密码" prop="confirmPassword">
+        <template #label>
+          <span class="mb-1 block text-xs font-bold text-slate-500 uppercase">确认新密码</span>
+        </template>
+        <el-input v-model="form.confirmPassword" type="password" show-password placeholder="请再次输入新密码" />
+      </el-form-item>
     </el-form>
 
-    <!-- 底部按钮 -->
-    <div class="mt-6 flex justify-end gap-3 border-t border-slate-100 pt-4">
-      <button
-        class="cursor-pointer rounded-lg border border-transparent bg-transparent px-4 py-2 text-sm font-medium text-slate-600 transition-colors hover:border-slate-200 hover:bg-slate-200"
+    <div class="flex justify-end border-t border-slate-100 pt-4">
+      <el-button
+        class="border-transparent! bg-transparent! text-slate-600! transition-colors! duration-300! hover:border-slate-200! hover:bg-slate-200! active:border-slate-300! active:bg-slate-300!"
         @click="emit('close')"
       >
         关闭
-      </button>
-      <button
-        class="bg-brand-600 hover:bg-brand-700 shadow-brand-200 cursor-pointer rounded-lg border-none px-6 py-2 text-sm font-medium text-white shadow-lg transition-all"
-        @click="handleChangePassword"
-      >
-        更新密码
-      </button>
+      </el-button>
+      <el-button type="primary" size="large" @click="handleChangePassword">更新密码</el-button>
     </div>
   </div>
 </template>
-
-<style lang="scss" scoped>
-/* 自定义输入框样式 */
-:deep(.custom-input) {
-  .el-input__wrapper {
-    background-color: #f8fafc; // bg-slate-50
-    box-shadow: 0 0 0 1px #e2e8f0 inset; // border-slate-200
-    border-radius: 0.5rem; // rounded-lg
-    padding: 0.5rem 0.75rem; // p-2 (reduced from 0.625rem to match UI)
-    transition: all 0.2s;
-
-    &:hover {
-      background-color: #ffffff;
-      box-shadow: 0 0 0 1px #cbd5e1 inset; // slate-300
-    }
-
-    &.is-focus {
-      background-color: #ffffff;
-      box-shadow: 0 0 0 2px #dbeafe inset !important; // ring-brand-100
-    }
-  }
-
-  .el-input__inner {
-    font-size: 0.875rem; // text-sm
-    color: #0f172a; // slate-900
-    height: auto; // Ensure height adapts to padding
-    line-height: 1.5;
-  }
-}
-</style>

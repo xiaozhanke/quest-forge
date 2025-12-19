@@ -8,19 +8,16 @@
 
 // Button 按钮
 .el-button {
-  padding-top: 0.625rem;
-  padding-bottom: 0.625rem;
+  padding: 0.625rem 1rem;
   height: auto;
 }
 
 .el-button--small {
-  padding-top: 0.5rem;
-  padding-bottom: 0.5rem;
+  padding: 0.5rem 1rem;
 }
 
 .el-button--large {
-  padding-top: 0.75rem;
-  padding-bottom: 0.75rem;
+  padding: 0.75rem 1.5rem;
 }
 
 .el-button + .el-button {
@@ -199,7 +196,20 @@
     }
   }
 
+  .el-dialog__body {
+    padding: 0 1rem;
+  }
+
   .el-dialog__footer {
     padding: 1rem;
   }
+}
+
+// ------------------------------------------
+// Others 其他
+// ------------------------------------------
+
+// Divider 分割线
+.el-divider {
+  --el-border-color: var(--color-slate-100);
 }

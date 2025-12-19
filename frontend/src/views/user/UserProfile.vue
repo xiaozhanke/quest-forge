@@ -2,55 +2,47 @@
 import { Camera } from 'lucide-vue-next'
 import { useAuthStore } from '@/stores/auth'
 import { updateCurrentUserProfile } from '@/api/user'
-import type { UserForm } from '@/types/user'
 import type { FormInstance, FormRules, UploadProps } from 'element-plus'
+import type { UserProfile } from '@/types/auth'
 
 const authStore = useAuthStore()
 
-// 个人资料数据
 const formRef = ref<FormInstance>()
-const form = reactive<Partial<UserForm>>({})
+const form = reactive<UserProfile>({} as UserProfile)
+const formRules = reactive<FormRules>({
+  nickname: [{ required: true, message: '用户昵称不能为空', trigger: 'blur' }],
+  phone: [{ pattern: /^1[3-9]\d{9}$/, message: '请输入有效的手机号码', trigger: 'blur' }],
+  email: [{ type: 'email', message: '请输入有效的电子邮箱地址', trigger: 'blur' }],
+})
 
 // 初始化数据
 const initData = () => {
   if (authStore.profile) {
-    const { roles, ...rest } = authStore.profile
     Object.assign(form, {
-      ...rest,
-      roles: roles.map((r) => r.code),
+      ...authStore.profile,
+      roles: authStore.profile?.roles?.map((role) => role.code) || [],
     })
   }
 }
-
-onMounted(() => {
-  initData()
-})
 
 // 监听 Store 变化，确保数据同步
 watch(
   () => authStore.profile,
   (val) => {
     if (val) {
-      const { roles, ...rest } = val
       Object.assign(form, {
-        ...rest,
-        roles: roles.map((r) => r.code),
+        ...val,
+        roles: val.roles?.map((role) => role.code) || [],
       })
     }
   },
   { deep: true },
 )
 
-const rules = reactive<FormRules>({
-  nickname: [{ required: true, message: '用户昵称不能为空', trigger: 'blur' }],
-  phone: [{ pattern: /^1[3-9]\d{9}$/, message: '请输入有效的手机号码', trigger: 'blur' }],
-  email: [{ type: 'email', message: '请输入有效的电子邮箱地址', trigger: 'blur' }],
-})
-
 // 头像颜色逻辑
 const getAvatarColorClass = (str: string) => {
   const colors = [
-    'bg-blue-500',
+    'bg-brand-500',
     'bg-purple-500',
     'bg-green-500',
     'bg-orange-500',
@@ -105,15 +97,12 @@ const handleSaveProfile = async () => {
   if (!authStore.profile?.id) return
   await formRef.value?.validate(async (valid) => {
     if (valid) {
-      await updateCurrentUserProfile(form as UserForm)
+      const payload = { ...form }
+      if (!payload.phone) payload.phone = null
+      if (!payload.email) payload.email = null
+      await updateCurrentUserProfile(payload)
       ElMessage.success('个人信息已更新')
-      // 更新本地 Store
-      if (authStore.profile) {
-        authStore.profile.nickname = form.nickname || authStore.profile.nickname
-        authStore.profile.email = form.email
-        authStore.profile.phone = form.phone
-        authStore.profile.avatar = form.avatar
-      }
+      await authStore.fetchUserProfile()
     }
   })
 }
@@ -121,11 +110,15 @@ const handleSaveProfile = async () => {
 const emit = defineEmits<{
   (e: 'close'): void
 }>()
+
+onMounted(() => {
+  initData()
+})
 </script>
 
 <template>
-  <div class="space-y-6">
-    <div class="mb-6 flex items-center gap-4">
+  <div class="flex flex-col gap-6">
+    <div class="flex items-center gap-4">
       <el-upload
         class="avatar-uploader group relative h-20 w-20 cursor-pointer overflow-hidden rounded-full"
         :auto-upload="true"
@@ -147,7 +140,6 @@ const emit = defineEmits<{
           {{ (form.nickname || authStore.profile?.nickname)?.[0]?.toUpperCase() }}
         </div>
 
-        <!-- 悬停遮罩 -->
         <div
           class="absolute inset-0 flex items-center justify-center bg-black/30 opacity-0 transition-opacity group-hover:opacity-100"
         >
@@ -164,7 +156,7 @@ const emit = defineEmits<{
           <span
             v-for="role in authStore.profile?.roles"
             :key="role.code"
-            class="rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 text-[10px] font-bold tracking-wider text-slate-600 uppercase"
+            class="rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 text-[10px] font-bold tracking-wider text-slate-600"
           >
             {{ role.name }}
           </span>
@@ -172,123 +164,54 @@ const emit = defineEmits<{
       </div>
     </div>
 
-    <el-form ref="formRef" :model="form" :rules="rules" label-position="top" hide-required-asterisk>
-      <div class="grid grid-cols-1 gap-5">
+    <el-form ref="formRef" :model="form" :rules="formRules" label-position="top" hide-required-asterisk>
+      <div class="grid grid-cols-1 gap-6">
         <el-form-item label="昵称 (显示名)" prop="nickname">
           <template #label>
-            <span class="mb-1 block text-xs font-bold text-slate-500 uppercase">昵称 (显示名)</span>
+            <span class="block text-xs font-bold text-slate-500">昵称 (显示名)</span>
           </template>
-          <el-input v-model="form.nickname" class="custom-input" />
+          <el-input v-model="form.nickname" placeholder="昵称 (显示名)" clearable />
         </el-form-item>
+
+        <div class="grid grid-cols-1 gap-6 sm:grid-cols-2">
+          <el-form-item label="手机号码" prop="phone">
+            <template #label>
+              <span class="block text-xs font-bold text-slate-500">手机号码</span>
+            </template>
+            <el-input v-model="form.phone" placeholder="手机号码" clearable />
+          </el-form-item>
+
+          <el-form-item label="电子邮箱" prop="email">
+            <template #label>
+              <span class="block text-xs font-bold text-slate-500">电子邮箱</span>
+            </template>
+            <el-input v-model="form.email" placeholder="电子邮箱" clearable />
+          </el-form-item>
+        </div>
 
         <el-form-item label="个人简介" prop="description">
           <template #label>
-            <span class="mb-1 block text-xs font-bold text-slate-500 uppercase">个人简介</span>
+            <span class="block text-xs font-bold text-slate-500">个人简介</span>
           </template>
           <el-input
             v-model="form.description"
             type="textarea"
             :autosize="{ minRows: 2 }"
             placeholder="介绍一下自己..."
-            class="custom-textarea"
             resize="none"
           />
         </el-form-item>
-
-        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <el-form-item label="手机号码" prop="phone">
-            <template #label>
-              <span class="mb-1 block text-xs font-bold text-slate-500 uppercase">手机号码</span>
-            </template>
-            <el-input v-model="form.phone" class="custom-input" />
-          </el-form-item>
-
-          <el-form-item label="电子邮箱" prop="email">
-            <template #label>
-              <span class="mb-1 block text-xs font-bold text-slate-500 uppercase">电子邮箱</span>
-            </template>
-            <el-input v-model="form.email" class="custom-input" />
-          </el-form-item>
-        </div>
       </div>
     </el-form>
 
-    <!-- 底部按钮 -->
-    <div class="mt-6 flex justify-end gap-3 border-t border-slate-100 pt-4">
-      <button
-        class="cursor-pointer rounded-lg border border-transparent bg-transparent px-4 py-2 text-sm font-medium text-slate-600 transition-colors hover:border-slate-200 hover:bg-slate-200"
+    <div class="flex justify-end border-t border-slate-100 pt-4">
+      <el-button
+        class="border-transparent! bg-transparent! text-slate-600! transition-colors! duration-300! hover:border-slate-200! hover:bg-slate-200! active:border-slate-300! active:bg-slate-300!"
         @click="emit('close')"
       >
         关闭
-      </button>
-      <button
-        class="bg-brand-600 hover:bg-brand-700 shadow-brand-200 cursor-pointer rounded-lg border-none px-6 py-2 text-sm font-medium text-white shadow-lg transition-all"
-        @click="handleSaveProfile"
-      >
-        保存资料
-      </button>
+      </el-button>
+      <el-button type="primary" size="large" @click="handleSaveProfile">保存资料</el-button>
     </div>
   </div>
 </template>
-
-<style lang="scss" scoped>
-:deep(.el-upload) {
-  width: 100%;
-  height: 100%;
-  border-radius: 9999px; /* rounded-full */
-  display: block;
-  border: none;
-  background: transparent;
-}
-
-/* 自定义输入框样式 */
-:deep(.custom-input) {
-  .el-input__wrapper {
-    background-color: #f8fafc; // bg-slate-50
-    box-shadow: 0 0 0 1px #e2e8f0 inset; // border-slate-200
-    border-radius: 0.5rem; // rounded-lg
-    padding: 0.5rem 0.75rem; // p-2
-    transition: all 0.2s;
-
-    &:hover {
-      background-color: #ffffff;
-      box-shadow: 0 0 0 1px #cbd5e1 inset; // slate-300
-    }
-
-    &.is-focus {
-      background-color: #ffffff;
-      box-shadow: 0 0 0 2px #dbeafe inset !important; // ring-brand-100
-    }
-  }
-
-  .el-input__inner {
-    font-size: 0.875rem; // text-sm
-    color: #0f172a; // slate-900
-    height: auto;
-    line-height: 1.5;
-  }
-}
-
-/* 自定义文本域样式 */
-:deep(.custom-textarea) {
-  .el-textarea__inner {
-    background-color: #f8fafc;
-    box-shadow: 0 0 0 1px #e2e8f0 inset;
-    border-radius: 0.5rem;
-    padding: 0.5rem 0.75rem;
-    font-size: 0.875rem;
-    color: #0f172a;
-    transition: all 0.2s;
-
-    &:hover {
-      background-color: #ffffff;
-      box-shadow: 0 0 0 1px #cbd5e1 inset;
-    }
-
-    &:focus {
-      background-color: #ffffff;
-      box-shadow: 0 0 0 2px #dbeafe inset !important;
-    }
-  }
-}
-</style>
