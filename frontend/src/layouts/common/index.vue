@@ -118,7 +118,7 @@ watch(
 
 <template>
   <div
-    class="flex h-screen w-screen flex-col overflow-hidden bg-slate-50 text-slate-900 selection:bg-blue-100 selection:text-blue-900"
+    class="selection:bg-brand-100 selection:text-brand-900 flex h-screen w-screen flex-col overflow-hidden bg-slate-50 text-slate-900"
   >
     <!-- 主内容区域 (滚动容器) -->
     <main
@@ -151,7 +151,7 @@ watch(
                 class="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-full border-none bg-transparent px-1 py-1.5 text-sm font-medium whitespace-nowrap transition-all active:scale-95 sm:flex-none sm:px-3 lg:px-5"
                 :class="[
                   item.isActive
-                    ? 'bg-white text-blue-600 shadow-sm'
+                    ? 'text-brand-600 bg-white shadow-sm'
                     : 'text-slate-500 hover:bg-white/50 hover:text-slate-800',
                 ]"
                 @click="navigateTo(item.path)"
@@ -170,7 +170,7 @@ watch(
               class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-xs font-bold transition-colors"
               :class="[
                 paperQuestionsCount > 0
-                  ? 'bg-blue-100 text-blue-600'
+                  ? 'bg-brand-100 text-brand-600'
                   : 'bg-slate-100 text-slate-400 hover:bg-slate-200',
               ]"
               title="当前试卷题目数"
@@ -181,7 +181,7 @@ watch(
 
             <!-- 个人中心 -->
             <div
-              class="h-8 w-8 cursor-pointer overflow-hidden rounded-full border-2 border-white text-slate-500 shadow-sm ring-blue-200 transition-all hover:ring-2"
+              class="ring-brand-200 h-8 w-8 cursor-pointer overflow-hidden rounded-full border-2 border-white text-slate-500 shadow-sm transition-all hover:ring-2"
               :class="{ 'text-slate-400': !authStore.profile?.avatar }"
               title="个人中心"
               @click="userCenterVisible = true"
