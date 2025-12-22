@@ -2,7 +2,7 @@ import router from '@/router'
 import { defineStore } from 'pinia'
 import type { User } from 'oidc-client-ts'
 import { oidcService } from '@/services/oidcService'
-import type { LoginRequest, UserProfile } from '@/types/auth'
+import type { LoginForm, UserProfile } from '@/types/auth'
 import * as AuthApi from '@/api/auth'
 
 interface AuthStore {
@@ -81,7 +81,16 @@ export const useAuthStore = defineStore('auth', {
       }
       try {
         const user = await AuthApi.getCurrentUser()
-        this.userProfile = user
+        this.userProfile = {
+          id: user.id,
+          username: user.username,
+          nickname: user.nickname,
+          phone: user.phone,
+          email: user.email,
+          avatar: user.avatar,
+          description: user.description,
+          roles: user.roles,
+        }
       } catch (error) {
         ElNotification.error('获取用户信息失败:' + String(error))
         this.userProfile = null
@@ -104,7 +113,7 @@ export const useAuthStore = defineStore('auth', {
     },
 
     // 用户名密码登录
-    async passwordLogin(params: LoginRequest): Promise<void> {
+    async passwordLogin(params: LoginForm): Promise<void> {
       // 重置会话中止控制器
       this.sessionAbortController = null
       // 调用后端登录接口
@@ -169,7 +178,8 @@ export const useAuthStore = defineStore('auth', {
       this.handleUserUnloaded()
       await oidcService.removeUser()
       await ElMessageBox.alert('未授权或登录已过期，请重新登录', '认证失败', {
-        confirmButtonText: '确定',
+        type: 'error',
+        confirmButtonText: '重新登录',
       })
       // 重定向到登录页
       await router.push('/login')

@@ -61,7 +61,7 @@ defineOptions({
     </div>
 
     <!-- 右侧 - 登录/注册表单 -->
-    <div class="animate-fade-in flex w-full items-center justify-center bg-white p-8 lg:w-1/2 lg:bg-transparent">
+    <div class="animate-fade-in flex w-full items-center justify-center p-8 lg:w-1/2 lg:bg-transparent">
       <div class="w-full max-w-md">
         <router-view v-slot="{ Component }">
           <transition name="fade" mode="out-in">
