@@ -10,6 +10,17 @@
 .el-button {
   padding: 0.625rem 1rem;
   height: auto;
+
+  &.is-text {
+    &:hover,
+    &:focus {
+      background-color: var(--color-slate-200) !important;
+    }
+
+    &:active {
+      background-color: var(--color-slate-300) !important;
+    }
+  }
 }
 
 .el-button--small {
@@ -154,8 +165,7 @@
   }
 
   &.is-hover-shadow {
-    &:hover,
-    &:focus-within {
+    &:hover {
       transform: translateY(-0.25rem);
       box-shadow:
         0 20px 25px -5px rgba(0, 0, 0, 0.1),
@@ -222,6 +232,7 @@
 .el-dialog {
   border-radius: 1rem;
   padding: 0;
+  overflow: hidden;
 
   .el-dialog__header {
     padding: 1rem;

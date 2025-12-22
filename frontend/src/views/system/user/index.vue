@@ -178,6 +178,7 @@ const handleUserDelete = (row: User) => {
     {
       confirmButtonText: '确认删除',
       cancelButtonText: '取消',
+      cancelButtonClass: 'is-text',
       type: 'warning',
       confirmButtonClass: 'el-button--danger',
       beforeClose: (action, instance, done) => {
@@ -464,7 +465,7 @@ onMounted(async () => {
       </el-form>
 
       <template #footer>
-        <el-button @click="resetPasswordDialogVisible = false">取消</el-button>
+        <el-button text @click="resetPasswordDialogVisible = false">取消</el-button>
         <el-button type="primary" @click="handleResetPasswordSubmit">确认重置</el-button>
       </template>
     </el-dialog>

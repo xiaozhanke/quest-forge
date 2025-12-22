@@ -32,9 +32,10 @@ const handleClose = () => {
     body-class="p-0!"
     align-center
     :show-close="false"
+    @close="handleClose"
   >
     <template #header>
-      <div class="flex shrink-0 items-center justify-between rounded-t-2xl border-b border-slate-100 bg-slate-50 p-6">
+      <div class="flex shrink-0 items-center justify-between border-b border-slate-100 bg-slate-50 p-6">
         <h3 class="flex items-center gap-2 font-bold text-slate-800">
           <settings :size="18" class="text-slate-500" />
           个人设置
@@ -48,7 +49,7 @@ const handleClose = () => {
       </div>
     </template>
 
-    <div class="flex flex-1 flex-col overflow-hidden rounded-b-2xl md:flex-row">
+    <div class="flex flex-1 flex-col md:flex-row">
       <div
         class="flex w-full shrink-0 gap-1 overflow-x-auto border-b border-slate-100 bg-slate-50 p-2 md:w-48 md:flex-col md:border-r md:border-b-0 md:p-4"
       >

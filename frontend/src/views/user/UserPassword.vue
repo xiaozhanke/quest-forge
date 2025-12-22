@@ -80,13 +80,8 @@ const emit = defineEmits<{
       </el-form-item>
     </el-form>
 
-    <div class="flex justify-end border-t border-slate-100 pt-4">
-      <el-button
-        class="border-transparent! bg-transparent! text-slate-600! transition-colors! duration-300! hover:border-slate-200! hover:bg-slate-200! active:border-slate-300! active:bg-slate-300!"
-        @click="emit('close')"
-      >
-        关闭
-      </el-button>
+    <div class="flex justify-end gap-3 border-t border-slate-100 pt-4">
+      <el-button text @click="emit('close')">关闭</el-button>
       <el-button type="primary" size="large" @click="handleChangePassword">更新密码</el-button>
     </div>
   </div>

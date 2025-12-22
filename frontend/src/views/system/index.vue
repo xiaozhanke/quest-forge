@@ -36,7 +36,7 @@ const isActive = (path: string) => {
           :key="tab.path"
           class="cursor-pointer rounded-md border-none px-3 py-2 text-sm font-medium whitespace-nowrap transition-all outline-none sm:px-4"
           :class="[
-            isActive(tab.path) ? 'bg-blue-50 text-blue-700' : 'bg-transparent text-slate-500 hover:text-slate-700',
+            isActive(tab.path) ? 'bg-brand-50 text-brand-700' : 'bg-transparent text-slate-500 hover:text-slate-700',
           ]"
           @click="router.push(tab.path)"
         >

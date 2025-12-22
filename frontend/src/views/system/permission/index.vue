@@ -123,7 +123,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
+  <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
     <!-- 卡片头部 -->
     <div class="border-b border-slate-200 bg-slate-50 p-4 sm:p-6 lg:p-8">
       <h3 class="mb-2 text-lg font-bold text-slate-800">权限矩阵</h3>
