@@ -40,20 +40,15 @@ const resetPasswordForm = reactive({
 const resetPasswordFormRef = ref<FormInstance>()
 const resetPasswordRules = reactive<FormRules>({
   password: [
-    { required: true, message: '请输入新密码', trigger: 'blur' },
+    { required: true, message: '新密码不能为空', trigger: 'blur' },
     { min: 6, message: '密码长度不能少于6位', trigger: 'blur' },
   ],
 })
 
-// 删除用户对话框状态
-const deleteUserDialogVisible = ref(false)
-const deleteUserTarget = ref<User | null>(null)
-const isDeleting = ref(false)
-
 // 头像颜色
 const getAvatarColorClass = (str: string) => {
   const colors = [
-    'bg-blue-500',
+    'bg-brand-500',
     'bg-purple-500',
     'bg-green-500',
     'bg-orange-500',
@@ -171,26 +166,41 @@ const handleFormSuccess = async () => {
  * 删除用户
  */
 const handleUserDelete = (row: User) => {
-  deleteUserTarget.value = row
-  deleteUserDialogVisible.value = true
-}
-
-/**
- * 删除用户提交
- */
-const handleUserDeleteSubmit = async () => {
-  if (!deleteUserTarget.value) return
-  isDeleting.value = true
-  try {
-    await deleteUser(deleteUserTarget.value.id)
-    ElMessage.success('删除成功')
-    deleteUserDialogVisible.value = false
-    await loadUserList(true)
-  } catch {
-    ElMessage.error('删除失败')
-  } finally {
-    isDeleting.value = false
-  }
+  ElMessageBox.confirm(
+    h('div', [
+      h('p', { class: 'text-sm text-slate-500' }, [
+        '您确定要删除用户 ',
+        h('span', { class: 'font-mono font-bold text-slate-700' }, row.username),
+        ' 吗？',
+      ]),
+    ]),
+    '确认删除用户',
+    {
+      confirmButtonText: '确认删除',
+      cancelButtonText: '取消',
+      type: 'warning',
+      confirmButtonClass: 'el-button--danger',
+      beforeClose: (action, instance, done) => {
+        if (action === 'confirm') {
+          instance.confirmButtonLoading = true
+          const handleConfirm = async () => {
+            try {
+              await deleteUser(row.id)
+              ElMessage.success('删除成功')
+              await loadUserList(true)
+              done()
+            } catch {
+              ElMessage.error('删除失败')
+              instance.confirmButtonLoading = false
+            }
+          }
+          void handleConfirm()
+        } else {
+          done()
+        }
+      },
+    },
+  ).catch(() => {})
 }
 
 /**
@@ -236,48 +246,47 @@ onMounted(async () => {
 <template>
   <div>
     <!-- 筛选栏 -->
-    <div class="mb-6 flex items-center justify-between rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
-      <div
-        class="ring-brand-100 mr-4 flex w-full items-center gap-3 rounded-xl bg-slate-50 px-4 py-2 transition-all focus-within:ring-2 sm:w-96"
+    <div
+      class="mb-6 flex items-center justify-between gap-4 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm"
+    >
+      <el-input
+        v-model="searchKey"
+        name="search_keyword"
+        placeholder="搜索用户名、昵称、邮箱..."
+        class="w-full sm:w-96"
+        autocomplete="off"
+        clearable
+        @keyup.enter="handleSearch"
+        @clear="handleSearch"
+        @blur="handleSearch"
       >
-        <search :size="18" class="text-slate-400" />
-        <input
-          v-model="searchKey"
-          type="text"
-          placeholder="搜索用户名、昵称、邮箱..."
-          class="w-full flex-1 border-none bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-400"
-          @keyup.enter="handleSearch"
-          @blur="handleSearch"
-        />
-      </div>
-      <button
-        class="flex shrink-0 cursor-pointer items-center gap-2 rounded-xl border-none bg-blue-600 px-4 py-2 text-sm font-medium whitespace-nowrap text-white shadow-lg shadow-blue-200 transition-colors hover:bg-blue-700"
-        @click="handleUserAdd"
-      >
-        <plus :size="16" />
-        <span class="hidden sm:inline">添加用户</span>
-      </button>
+        <template #prefix>
+          <search :size="18" class="text-slate-400" />
+        </template>
+      </el-input>
+      <el-button type="primary" class="px-3! sm:px-4!" @click="handleUserAdd">
+        <div class="flex items-center">
+          <plus :size="16" />
+          <span class="ml-1 hidden sm:inline">添加用户</span>
+        </div>
+      </el-button>
     </div>
 
-    <!-- Results Header -->
+    <!-- 查询结果 -->
     <div class="mb-4 flex items-end justify-between px-2">
       <p class="text-sm font-medium text-slate-500">
-        共找到 <span class="font-bold text-blue-600">{{ total }}</span> 位用户
+        共找到 <span class="text-brand-600 font-bold">{{ total }}</span> 位用户
       </p>
     </div>
 
     <div class="min-h-[200px]">
       <div class="grid grid-cols-1 gap-6 py-1 md:grid-cols-2 lg:grid-cols-3">
-        <div
+        <el-card
           v-for="user in userList"
           :key="user.id"
-          class="hover:border-brand-200 group relative overflow-hidden rounded-2xl border border-slate-100 bg-white p-6 shadow-sm transition-all hover:shadow-md"
+          class="hover:border-brand-200! group relative overflow-hidden"
+          shadow="hover"
         >
-          <!-- 装饰背景 -->
-          <div
-            class="pointer-events-none absolute top-0 right-0 -mt-4 -mr-4 h-24 w-24 rounded-bl-full bg-linear-to-bl from-slate-50 to-transparent transition-transform group-hover:scale-150"
-          ></div>
-
           <!-- 卡片头部 -->
           <div class="relative z-10 mb-4 flex items-start justify-between">
             <div class="flex items-center gap-4">
@@ -322,7 +331,7 @@ onMounted(async () => {
                     role.code === 'ADMIN'
                       ? 'border-purple-100 bg-purple-50 text-purple-700'
                       : role.code === 'RESEARCHER'
-                        ? 'border-blue-100 bg-blue-50 text-blue-700'
+                        ? 'border-brand-100 bg-brand-50 text-brand-700'
                         : 'border-emerald-100 bg-emerald-50 text-emerald-700',
                   ]"
                 >
@@ -389,7 +398,7 @@ onMounted(async () => {
               <lock :size="14" /> 重置密码
             </button>
           </div>
-        </div>
+        </el-card>
       </div>
 
       <!-- 加载中 / 结束状态 -->
@@ -413,6 +422,7 @@ onMounted(async () => {
       </div>
     </div>
 
+    <!-- 用户表单对话框 -->
     <user-form-dialog
       v-model="dataDialogVisible"
       :title="dataDialogTitle"
@@ -423,108 +433,40 @@ onMounted(async () => {
     />
 
     <!-- 重置密码对话框 -->
-    <teleport to="body">
-      <transition name="dialog-fade">
-        <div
-          v-if="resetPasswordDialogVisible"
-          class="fixed inset-0 z-60 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm"
-          @click="resetPasswordDialogVisible = false"
-        >
-          <div class="dialog-content w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl" @click.stop>
-            <div class="p-6">
-              <div class="text-center">
-                <div
-                  class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-red-50 text-red-500"
-                >
-                  <lock :size="32" />
-                </div>
-                <h3 class="mb-2 text-xl font-bold text-slate-900">重置密码</h3>
-                <p class="mb-6 text-sm text-slate-500">
-                  确定要重置用户
-                  <span class="font-mono font-bold text-slate-700">{{ resetPasswordForm.username }}</span>
-                  的密码吗？
-                </p>
-              </div>
+    <el-dialog
+      v-model="resetPasswordDialogVisible"
+      title="重置用户密码"
+      width="400px"
+      class="max-w-[calc(100%-2rem)]!"
+      align-center
+      destroy-on-close
+    >
+      <div class="mb-4 flex items-center gap-3">
+        <el-icon class="el-message-box__status el-message-box-icon--warning"><warning-filled /></el-icon>
+        <p class="text-sm text-slate-500">
+          您确定要重置用户
+          <span class="font-mono font-bold text-slate-700">{{ resetPasswordForm.username }}</span>
+          的密码吗？
+        </p>
+      </div>
 
-              <el-form ref="resetPasswordFormRef" :model="resetPasswordForm" :rules="resetPasswordRules" class="mt-4">
-                <el-form-item prop="password">
-                  <el-input
-                    v-model="resetPasswordForm.password"
-                    type="password"
-                    show-password
-                    placeholder="请输入新密码"
-                    autocomplete="new-password"
-                    name="password_input"
-                  />
-                </el-form-item>
-              </el-form>
+      <el-form ref="resetPasswordFormRef" :model="resetPasswordForm" :rules="resetPasswordRules" @submit.prevent>
+        <el-form-item prop="password">
+          <el-input
+            v-model="resetPasswordForm.password"
+            type="password"
+            show-password
+            placeholder="请输入新密码"
+            autocomplete="new-password"
+            @keyup.enter="handleResetPasswordSubmit"
+          />
+        </el-form-item>
+      </el-form>
 
-              <div class="mt-8 flex justify-center gap-3">
-                <button
-                  class="flex-1 cursor-pointer rounded-xl border border-slate-200 bg-white py-2.5 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50"
-                  @click="resetPasswordDialogVisible = false"
-                >
-                  取消
-                </button>
-                <button
-                  class="flex-1 cursor-pointer rounded-xl border-none bg-red-500 py-2.5 text-sm font-medium text-white shadow-lg shadow-red-200 transition-colors hover:bg-red-600"
-                  @click="handleResetPasswordSubmit"
-                >
-                  确认重置
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </transition>
-    </teleport>
-
-    <!-- 删除用户对话框 -->
-    <teleport to="body">
-      <transition name="dialog-fade">
-        <div
-          v-if="deleteUserDialogVisible"
-          class="fixed inset-0 z-60 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm"
-          @click="deleteUserDialogVisible = false"
-        >
-          <div class="dialog-content w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl" @click.stop>
-            <div class="p-6 text-center">
-              <div class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-red-50 text-red-500">
-                <div
-                  v-if="isDeleting"
-                  class="h-6 w-6 animate-spin rounded-full border-2 border-red-200 border-t-red-500"
-                ></div>
-                <alert-triangle v-else :size="32" />
-              </div>
-              <h3 class="mb-2 text-xl font-bold text-slate-900">
-                {{ isDeleting ? '正在删除...' : '删除用户?' }}
-              </h3>
-              <p class="mb-6 text-sm text-slate-500">
-                您确定要删除用户
-                <span class="font-mono font-bold text-slate-700">{{ deleteUserTarget?.username }}</span>
-                吗？<br />
-                此操作将永久删除该账户且无法撤销。
-              </p>
-              <div class="flex gap-3">
-                <button
-                  :disabled="isDeleting"
-                  class="flex-1 cursor-pointer rounded-xl border border-slate-200 bg-white py-2.5 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50 disabled:opacity-50"
-                  @click="deleteUserDialogVisible = false"
-                >
-                  取消
-                </button>
-                <button
-                  :disabled="isDeleting"
-                  class="flex-1 cursor-pointer rounded-xl border-none bg-red-500 py-2.5 text-sm font-medium text-white shadow-lg shadow-red-200 transition-colors hover:bg-red-600 disabled:opacity-50"
-                  @click="handleUserDeleteSubmit"
-                >
-                  {{ isDeleting ? '删除中...' : '确认删除' }}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </transition>
-    </teleport>
+      <template #footer>
+        <el-button @click="resetPasswordDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="handleResetPasswordSubmit">确认重置</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
