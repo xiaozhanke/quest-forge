@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Search, Plus, Mail, Phone, UserCog, Lock, Loader2, Trash2, AlertTriangle } from 'lucide-vue-next'
+import { Search, Plus, Mail, Phone, UserCog, Lock, Loader2, Trash2 } from 'lucide-vue-next'
 import { useInfiniteScroll } from '@vueuse/core'
 import { getUserPage, deleteUser, resetUserPassword } from '@/api/user'
 import { getRoleList } from '@/api/system'
@@ -281,130 +281,170 @@ onMounted(async () => {
     </div>
 
     <div class="min-h-[200px]">
+      <!-- 骨架屏 -->
+      <div v-if="loading && userList.length === 0" class="grid grid-cols-1 gap-6 py-1 md:grid-cols-2 lg:grid-cols-3">
+        <el-card v-for="i in 6" :key="i" shadow="never">
+          <el-skeleton animated>
+            <template #template>
+              <div class="flex flex-col gap-4">
+                <div class="flex items-center gap-4">
+                  <!-- 头像 -->
+                  <el-skeleton-item variant="circle" class="h-12! w-12!" />
+                  <div class="flex flex-col gap-2">
+                    <!-- 昵称 -->
+                    <el-skeleton-item variant="text" class="h-4! w-20!" />
+                    <!-- 用户名-->
+                    <el-skeleton-item variant="text" class="h-3! w-20!" />
+                  </div>
+                </div>
+                <div class="space-y-3">
+                  <!-- 角色 -->
+                  <el-skeleton-item variant="text" class="flex! h-5!" />
+                  <!-- 状态 -->
+                  <el-skeleton-item variant="text" class="flex! h-5!" />
+                  <!-- 联系方式 -->
+                  <div class="space-y-2 border-t border-slate-50 pt-2">
+                    <el-skeleton-item variant="text" class="flex! h-4!" />
+                    <el-skeleton-item variant="text" class="flex! h-4!" />
+                  </div>
+                </div>
+                <!-- 底部按钮 -->
+                <div class="flex gap-2 border-t border-slate-50 pt-4">
+                  <el-skeleton-item variant="button" class="h-8! flex-1 rounded-lg!" />
+                  <el-skeleton-item variant="button" class="h-8! flex-1 rounded-lg!" />
+                </div>
+              </div>
+            </template>
+          </el-skeleton>
+        </el-card>
+      </div>
+
       <div class="grid grid-cols-1 gap-6 py-1 md:grid-cols-2 lg:grid-cols-3">
-        <el-card
-          v-for="user in userList"
-          :key="user.id"
-          class="hover:border-brand-200! group relative overflow-hidden"
-          shadow="hover"
-        >
-          <!-- 卡片头部 -->
-          <div class="relative z-10 mb-4 flex items-start justify-between">
-            <div class="flex items-center gap-4">
-              <img
-                v-if="user.avatar"
-                :src="user.avatar"
-                class="h-12 w-12 rounded-full object-cover shadow-md"
-                alt="avatar"
-              />
-              <div
-                v-else
-                class="flex h-12 w-12 items-center justify-center rounded-full text-lg font-bold text-white shadow-md"
-                :class="getAvatarColorClass(user.nickname)"
+        <el-card v-for="user in userList" :key="user.id" class="hover:border-brand-200!" shadow="hover">
+          <div class="flex flex-col gap-4">
+            <div class="flex items-start justify-between">
+              <div class="flex items-center gap-4">
+                <!-- 头像 -->
+                <img
+                  v-if="user.avatar"
+                  :src="user.avatar"
+                  class="h-12 w-12 rounded-full object-cover shadow-md"
+                  alt="avatar"
+                />
+                <div
+                  v-else
+                  class="flex h-12 w-12 items-center justify-center rounded-full text-lg font-bold text-white shadow-md"
+                  :class="getAvatarColorClass(user.nickname)"
+                >
+                  {{ user.nickname.charAt(0).toUpperCase() }}
+                </div>
+                <div>
+                  <!-- 昵称 -->
+                  <h3 class="font-bold text-slate-800">{{ user.nickname }}</h3>
+                  <!-- 用户名 -->
+                  <p class="font-mono text-xs text-slate-400">@{{ user.username }}</p>
+                </div>
+              </div>
+              <button
+                class="cursor-pointer border-none bg-transparent p-1 text-slate-300 transition-colors hover:text-red-500"
+                title="删除用户"
+                @click.stop="handleUserDelete(user)"
               >
-                {{ user.nickname.charAt(0).toUpperCase() }}
-              </div>
-              <div>
-                <h3 class="font-bold text-slate-800">{{ user.nickname }}</h3>
-                <p class="font-mono text-xs text-slate-400">@{{ user.username }}</p>
-              </div>
-            </div>
-            <button
-              class="cursor-pointer border-none bg-transparent p-1 text-slate-300 transition-colors hover:text-red-500"
-              title="删除用户"
-              @click.stop="handleUserDelete(user)"
-            >
-              <trash-2 :size="18" />
-            </button>
-          </div>
-
-          <!-- 卡片主体 -->
-          <div class="relative z-10 space-y-3">
-            <!-- 角色 -->
-            <div class="flex items-start justify-between text-sm">
-              <span class="mt-1 text-slate-500">角色</span>
-              <div class="flex max-w-[70%] flex-wrap justify-end gap-1">
-                <span
-                  v-for="role in user.roles"
-                  :key="role.code"
-                  class="rounded-md border px-2 py-0.5 text-[10px] font-bold tracking-wider uppercase"
-                  :class="[
-                    role.code === 'ADMIN'
-                      ? 'border-purple-100 bg-purple-50 text-purple-700'
-                      : role.code === 'RESEARCHER'
-                        ? 'border-brand-100 bg-brand-50 text-brand-700'
-                        : 'border-emerald-100 bg-emerald-50 text-emerald-700',
-                  ]"
-                >
-                  {{ role.name }}
-                </span>
-                <span v-if="!user.roles || user.roles.length === 0" class="text-xs text-slate-400">无</span>
-              </div>
+                <trash2 :size="18" />
+              </button>
             </div>
 
-            <!-- 状态 -->
-            <div class="flex items-center justify-between text-sm">
-              <span class="text-slate-500">状态</span>
-              <div class="flex items-center gap-1.5">
-                <span
-                  class="h-2 w-2 rounded-full"
-                  :class="[
-                    user.status === 'ENABLED'
-                      ? 'bg-emerald-500'
-                      : user.status === 'LOCKED'
-                        ? 'bg-orange-500'
-                        : 'bg-slate-300',
-                  ]"
-                ></span>
-                <span
-                  class="text-xs font-medium"
-                  :class="[
-                    user.status === 'ENABLED'
-                      ? 'text-emerald-700'
-                      : user.status === 'LOCKED'
-                        ? 'text-orange-700'
-                        : 'text-slate-500',
-                  ]"
-                >
-                  {{ user.status === 'ENABLED' ? '正常' : user.status === 'LOCKED' ? '锁定' : '停用' }}
-                </span>
+            <div class="space-y-3">
+              <!-- 角色 -->
+              <div class="flex items-center justify-between text-sm">
+                <span class="text-slate-500">角色</span>
+                <div class="flex items-center gap-1.5">
+                  <el-tag
+                    v-for="role in user.roles"
+                    :key="role.code"
+                    :disable-transitions="true"
+                    class="h-auto! rounded-md! border! px-2! py-0.75! text-xs font-medium"
+                    :class="[
+                      role.code === 'ADMIN'
+                        ? 'border-purple-100! bg-purple-50! text-purple-700!'
+                        : role.code === 'RESEARCHER'
+                          ? 'border-brand-100! bg-brand-50! text-brand-700!'
+                          : 'border-emerald-100! bg-emerald-50! text-emerald-700!',
+                    ]"
+                  >
+                    {{ role.name }}
+                  </el-tag>
+                  <span v-if="!user.roles || user.roles.length === 0" class="text-xs text-slate-400">无</span>
+                </div>
+              </div>
+
+              <!-- 状态 -->
+              <div class="flex items-center justify-between text-sm">
+                <span class="text-slate-500">状态</span>
+                <div class="flex items-center gap-1.5">
+                  <span
+                    class="h-2 w-2 rounded-full"
+                    :class="[
+                      user.status === 'ENABLED'
+                        ? 'bg-emerald-500'
+                        : user.status === 'LOCKED'
+                          ? 'bg-orange-500'
+                          : 'bg-slate-300',
+                    ]"
+                  ></span>
+                  <span
+                    class="text-xs font-medium"
+                    :class="[
+                      user.status === 'ENABLED'
+                        ? 'text-emerald-700'
+                        : user.status === 'LOCKED'
+                          ? 'text-orange-700'
+                          : 'text-slate-500',
+                    ]"
+                  >
+                    {{ user.status === 'ENABLED' ? '正常' : user.status === 'LOCKED' ? '锁定' : '停用' }}
+                  </span>
+                </div>
+              </div>
+
+              <!-- 联系信息 -->
+              <div class="space-y-2 border-t border-slate-50 pt-2">
+                <div class="flex items-center gap-2 text-xs text-slate-500">
+                  <mail :size="12" />
+                  <span class="truncate">{{ user.email || '未设置邮箱' }}</span>
+                </div>
+                <div class="flex items-center gap-2 text-xs text-slate-500">
+                  <phone :size="12" />
+                  <span>{{ user.phone || '未设置手机' }}</span>
+                </div>
               </div>
             </div>
 
-            <!-- 联系信息 -->
-            <div class="space-y-2 border-t border-slate-50 pt-2">
-              <div class="flex items-center gap-2 text-xs text-slate-500">
-                <mail :size="12" />
-                <span class="truncate">{{ user.email || '未设置邮箱' }}</span>
-              </div>
-              <div class="flex items-center gap-2 text-xs text-slate-500">
-                <phone :size="12" />
-                <span>{{ user.phone || '未设置手机' }}</span>
-              </div>
+            <!-- 卡片底部 -->
+            <div class="flex gap-2 border-t border-slate-50 pt-4">
+              <button
+                class="hover:bg-brand-50 hover:text-brand-600 flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-lg border-none bg-slate-50 py-2 text-xs font-medium text-slate-600 transition-colors"
+                @click="handleUserEdit(user)"
+              >
+                <user-cog :size="14" /> 编辑
+              </button>
+              <button
+                class="flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-lg border-none bg-slate-50 py-2 text-xs font-medium text-slate-600 transition-colors hover:bg-red-50 hover:text-red-600"
+                @click="handleResetPassword(user)"
+              >
+                <lock :size="14" /> 重置密码
+              </button>
             </div>
-          </div>
-
-          <!-- 卡片底部 -->
-          <div class="mt-6 flex gap-2 border-t border-slate-50 pt-4">
-            <button
-              class="hover:bg-brand-50 hover:text-brand-600 flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-lg border-none bg-slate-50 py-2 text-xs font-medium text-slate-600 transition-colors"
-              @click="handleUserEdit(user)"
-            >
-              <user-cog :size="14" /> 编辑
-            </button>
-            <button
-              class="flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-lg border-none bg-slate-50 py-2 text-xs font-medium text-slate-600 transition-colors hover:bg-red-50 hover:text-red-600"
-              @click="handleResetPassword(user)"
-            >
-              <lock :size="14" /> 重置密码
-            </button>
           </div>
         </el-card>
       </div>
 
       <!-- 加载中 / 结束状态 -->
-      <div v-if="loading" class="flex w-full items-center justify-center gap-2 py-4 text-center text-sm text-slate-400">
-        <loader-2 :size="24" class="animate-spin" />
+      <div
+        v-if="loading && userList.length > 0"
+        class="flex w-full items-center justify-center gap-2 py-4 text-center text-sm text-slate-400"
+      >
+        <loader2 :size="24" class="animate-spin" />
         <span>正在加载更多...</span>
       </div>
       <div
