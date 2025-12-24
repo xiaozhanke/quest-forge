@@ -1,4 +1,13 @@
-import { formatDate, formatTime, formatDateTime, parseDate, parseTime, parseDateTime, formatFileSize } from '@/utils/formatter/formatDateTime'
+import {
+  formatDate,
+  formatTime,
+  formatDateTime,
+  parseDate,
+  parseTime,
+  parseDateTime,
+} from '@/utils/formatter/formatDateTime'
+import { formatFileSize } from '@/utils/formatter/formatFile'
+import { formatEnumLabel } from '@/utils/formatter/formatEnum'
 
 declare module '@vue/runtime-core' {
   export interface ComponentCustomProperties {
@@ -9,5 +18,6 @@ declare module '@vue/runtime-core' {
     $parseTime: typeof parseTime
     $parseDateTime: typeof parseDateTime
     $formatFileSize: typeof formatFileSize
+    $formatEnumLabel: typeof formatEnumLabel
   }
 }
