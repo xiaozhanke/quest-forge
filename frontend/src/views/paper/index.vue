@@ -1,0 +1,723 @@
+<script setup lang="ts">
+import {
+  Trash2,
+  Check,
+  Pencil,
+  FileCheck,
+  Eye,
+  Filter as FilterIcon,
+  Loader2,
+  Search,
+  Plus,
+  FileText,
+  Download,
+  RotateCcw,
+  ArrowUpDown,
+} from 'lucide-vue-next'
+import { getPaperPage, deletePaper, deletePapers, updatePaper } from '@/api/paper'
+import type { Paper, PaperForm } from '@/types/paper'
+import type { PageParams } from '@/types/api'
+import { useInfiniteScroll } from '@vueuse/core'
+import PaperFormDialog from './PaperFormDialog.vue'
+import PaperDetail from './PaperDetail.vue'
+import { downloadFile } from '@/utils/file'
+import PaperUpload from './PaperUpload.vue'
+import { PaperSourceType, PaperType } from '@/enums/modules/paper'
+import { Grade, Subject } from '@/enums/modules/common'
+import type { FormInstance } from 'element-plus'
+
+defineOptions({
+  name: 'PaperManagement',
+})
+
+const loading = ref(false)
+const paperList = ref<Paper[]>([])
+const total = ref(0)
+const pageParams = reactive<PageParams>({
+  page: 0,
+  size: 12,
+  sort: 'createTime,desc',
+})
+const hasMore = ref(true)
+const initialLoadDone = ref(false)
+const selectedPaperIds = ref<Set<string>>(new Set())
+
+const queryFormRef = ref<FormInstance>()
+const queryForm = reactive<Partial<PaperForm>>({
+  title: '',
+  sourceType: '',
+  paperType: '',
+  year: '',
+  subject: '',
+  grade: '',
+})
+
+const sortOptions = [
+  { label: '最新创建', value: 'createTime,desc' },
+  { label: '最早创建', value: 'createTime,asc' },
+  { label: '标题 A-Z', value: 'title,asc' },
+  { label: '标题 Z-A', value: 'title,desc' },
+]
+
+const currentPaper = ref<Paper | null>(null)
+const editModalVisible = ref(false)
+const detailModalVisible = ref(false)
+
+/**
+ * 加载试卷列表
+ * @param reset 是否重置
+ */
+const loadPaperList = async (reset = false) => {
+  if (reset) {
+    pageParams.page = 0
+    hasMore.value = true
+    paperList.value = []
+    selectedPaperIds.value.clear()
+  }
+
+  if (loading.value || !hasMore.value) return
+
+  loading.value = true
+  try {
+    const response = await getPaperPage({ ...pageParams, ...queryForm })
+
+    if (response.content) {
+      paperList.value.push(...response.content)
+      pageParams.page++
+      total.value = response.totalElements
+    }
+    hasMore.value = response.hasNext
+  } catch {
+    ElMessage.error('加载试卷列表失败')
+    hasMore.value = false
+  } finally {
+    loading.value = false
+    initialLoadDone.value = true
+  }
+}
+
+/**
+ * 搜索
+ */
+const handleSearch = async () => {
+  await loadPaperList(true)
+}
+
+/**
+ * 重置搜索
+ */
+const handleReset = async () => {
+  queryFormRef.value?.resetFields()
+  pageParams.sort = 'createTime,desc'
+  await handleSearch()
+}
+
+const isAllSelected = computed({
+  get: () => paperList.value.length > 0 && selectedPaperIds.value.size === paperList.value.length,
+  set: (val) => {
+    handleSelectAll(val)
+  },
+})
+
+/**
+ * 全选
+ */
+const handleSelectAll = (val: boolean) => {
+  if (val) {
+    paperList.value.forEach((paper) => selectedPaperIds.value.add(paper.id))
+  } else {
+    selectedPaperIds.value.clear()
+  }
+}
+
+/**
+ * 切换选中状态
+ */
+const toggleSelectPaper = (id: string) => {
+  const newSet = new Set(selectedPaperIds.value)
+  if (newSet.has(id)) {
+    newSet.delete(id)
+  } else {
+    newSet.add(id)
+  }
+  selectedPaperIds.value = newSet
+}
+
+/**
+ * 删除试卷
+ */
+const handleDeletePaper = (paper: Paper) => {
+  ElMessageBox.confirm('您确定要删除这份试卷吗？', '确认删除试卷', {
+    type: 'warning',
+    confirmButtonText: '确认删除',
+    cancelButtonText: '取消',
+    confirmButtonClass: 'el-button--danger',
+    cancelButtonClass: 'is-text',
+    beforeClose: (action, instance, done) => {
+      if (action === 'confirm') {
+        instance.confirmButtonLoading = true
+        instance.confirmButtonText = '删除中...'
+        deletePaper(paper.id)
+          .then(() => {
+            ElMessage.success('删除成功')
+            done()
+            void loadPaperList(true)
+          })
+          .catch(() => {
+            ElMessage.error('删除失败')
+            instance.confirmButtonLoading = false
+            instance.confirmButtonText = '确认删除'
+          })
+      } else {
+        done()
+      }
+    },
+  }).catch(() => {})
+}
+
+/**
+ * 批量删除试卷
+ */
+const handleBatchDelete = async () => {
+  if (selectedPaperIds.value.size === 0) return
+  await ElMessageBox.confirm(`您确定要删除选中的 ${selectedPaperIds.value.size} 份试卷吗？`, '确认删除试卷', {
+    type: 'warning',
+    confirmButtonText: '确认删除',
+    cancelButtonText: '取消',
+    confirmButtonClass: 'el-button--danger',
+    cancelButtonClass: 'is-text',
+    beforeClose: (action, instance, done) => {
+      if (action === 'confirm') {
+        instance.confirmButtonLoading = true
+        instance.confirmButtonText = '删除中...'
+        deletePapers(Array.from(selectedPaperIds.value))
+          .then(() => {
+            ElMessage.success('删除成功')
+            done()
+            void loadPaperList(true)
+          })
+          .catch(() => {
+            ElMessage.error('删除失败')
+            instance.confirmButtonLoading = false
+            instance.confirmButtonText = '确认删除'
+          })
+      } else {
+        done()
+      }
+    },
+  }).catch(() => {})
+}
+
+/**
+ * 编辑试卷
+ */
+const handleEditPaper = (paper: Paper) => {
+  currentPaper.value = paper
+  editModalVisible.value = true
+}
+
+/**
+ * 查看试卷
+ */
+const handleViewPaper = (paper: Paper) => {
+  currentPaper.value = paper
+  detailModalVisible.value = true
+}
+
+/**
+ * 保存试卷
+ */
+const handleSavePaper = async (form: PaperForm) => {
+  if (currentPaper.value?.id) {
+    try {
+      await updatePaper(currentPaper.value.id, form)
+      ElMessage.success('更新成功')
+      editModalVisible.value = false
+    } catch {
+      ElMessage.error('更新失败')
+    }
+  } else {
+    editModalVisible.value = false
+    await loadPaperList(true)
+  }
+}
+
+/**
+ * 上传试卷
+ */
+const uploadVisible = ref(false)
+const handleImportPaper = () => {
+  uploadVisible.value = true
+}
+
+/**
+ * 下载试卷
+ */
+const handleDownloadPaper = async (paper: Paper) => {
+  if (!paper.fileId) {
+    ElMessage.warning('该试卷暂无文件可下载')
+    return
+  }
+  await downloadFile(paper.fileId, paper.title)
+}
+
+const scrollContainer = inject<Ref<HTMLElement | null>>('SCROLL_CONTAINER')
+useInfiniteScroll(
+  scrollContainer,
+  () => {
+    void loadPaperList()
+  },
+  { distance: 50 },
+)
+
+onMounted(async () => {
+  await loadPaperList(true)
+})
+</script>
+
+<template>
+  <div class="animate-slide-up mx-auto flex max-w-full flex-col gap-3 py-6">
+    <!-- 筛选栏 -->
+    <el-form
+      ref="queryFormRef"
+      :model="queryForm"
+      class="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm"
+      @submit.prevent
+    >
+      <div class="order-1 min-w-[140px] flex-1 transition-all duration-300 ease-in-out lg:w-56 lg:flex-none">
+        <el-form-item prop="title" class="">
+          <el-input
+            v-model="queryForm.title"
+            placeholder="搜索试卷标题..."
+            class="w-full"
+            clearable
+            @keyup.enter="handleSearch"
+            @clear="handleSearch"
+            @blur="handleSearch"
+          >
+            <template #prefix>
+              <Search :size="18" class="text-slate-400" />
+            </template>
+          </el-input>
+        </el-form-item>
+      </div>
+
+      <div class="order-2 flex flex-none gap-3 lg:order-3">
+        <transition name="el-fade-in-linear">
+          <el-button plain class="px-3! sm:px-4!" @click="handleReset">
+            <div class="flex items-center gap-1">
+              <RotateCcw :size="16" />
+              <span class="hidden sm:inline">重置</span>
+            </div>
+          </el-button>
+        </transition>
+
+        <el-button type="primary" class="px-3! sm:px-4!" @click="handleImportPaper">
+          <div class="flex items-center gap-1">
+            <plus :size="16" />
+            <span class="hidden sm:inline">导入试卷</span>
+          </div>
+        </el-button>
+      </div>
+
+      <div
+        class="order-3 grid w-full grid-cols-2 gap-2 border-t border-slate-100 pt-2 lg:order-2 lg:flex lg:w-auto lg:flex-1 lg:flex-wrap lg:items-center lg:gap-3 lg:border-t-0 lg:border-none lg:pt-0"
+      >
+        <div class="mx-1 hidden h-6 w-px bg-slate-200 lg:block"></div>
+
+        <div class="mr-1 hidden shrink-0 items-center gap-2 text-sm whitespace-nowrap text-slate-500 lg:flex">
+          <filter-icon :size="14" />
+          <span>筛选:</span>
+        </div>
+
+        <div
+          class="col-span-2 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:flex lg:w-auto lg:flex-1 lg:flex-wrap lg:items-center lg:gap-3"
+        >
+          <el-form-item prop="sourceType" class="w-full lg:w-32">
+            <el-select
+              v-model="queryForm.sourceType"
+              placeholder="来源"
+              :empty-values="[null, undefined]"
+              :value-on-clear="null"
+              @change="handleSearch"
+            >
+              <el-option label="所有来源" value="" />
+              <el-option
+                v-for="item in PaperSourceType.Options"
+                :key="item.uid"
+                :label="item.label"
+                :value="item.value"
+                :disabled="item.disabled"
+              />
+            </el-select>
+          </el-form-item>
+
+          <el-form-item prop="paperType" class="w-full lg:w-32">
+            <el-select
+              v-model="queryForm.paperType"
+              placeholder="类型"
+              :empty-values="[null, undefined]"
+              :value-on-clear="null"
+              @change="handleSearch"
+            >
+              <el-option label="所有类型" value="" />
+              <el-option
+                v-for="item in PaperType.Options"
+                :key="item.uid"
+                :label="item.label"
+                :value="item.value"
+                :disabled="item.disabled"
+              />
+            </el-select>
+          </el-form-item>
+
+          <el-form-item prop="subject" class="w-full lg:w-32">
+            <el-select
+              v-model="queryForm.subject"
+              placeholder="学科"
+              :empty-values="[null, undefined]"
+              :value-on-clear="null"
+              @change="handleSearch"
+            >
+              <el-option label="所有学科" value="" />
+              <el-option
+                v-for="item in Subject.Options"
+                :key="item.uid"
+                :label="item.label"
+                :value="item.value"
+                :disabled="item.disabled"
+              />
+            </el-select>
+          </el-form-item>
+
+          <el-form-item prop="grade" class="w-full lg:w-32">
+            <el-select
+              v-model="queryForm.grade"
+              placeholder="年级"
+              :empty-values="[null, undefined]"
+              :value-on-clear="null"
+              @change="handleSearch"
+            >
+              <el-option label="所有年级" value="" />
+              <el-option
+                v-for="item in Grade.Options"
+                :key="item.uid"
+                :label="item.label"
+                :value="item.value"
+                :disabled="item.disabled"
+              />
+            </el-select>
+          </el-form-item>
+
+          <el-form-item prop="year" class="w-full lg:w-32">
+            <el-date-picker
+              v-model="queryForm.year"
+              type="year"
+              placeholder="年份"
+              class="w-full!"
+              value-format="YYYY"
+              format="YYYY年"
+              :disabled-date="(time: Date) => time.getTime() > Date.now()"
+              @change="handleSearch"
+            />
+          </el-form-item>
+        </div>
+      </div>
+    </el-form>
+
+    <!-- 操作栏 -->
+    <div class="flex items-center justify-between transition-all duration-300 ease-in-out">
+      <div class="flex items-center gap-2">
+        <button
+          class="group flex cursor-pointer items-center gap-2 rounded-lg border-none bg-transparent p-1.5 transition-colors hover:bg-black/5 active:scale-95"
+          @click="handleSelectAll(!(isAllSelected || selectedPaperIds.size > 0))"
+        >
+          <div
+            class="relative flex h-5 w-5 items-center justify-center rounded transition-colors"
+            :class="
+              isAllSelected || (selectedPaperIds.size > 0 && selectedPaperIds.size < paperList.length)
+                ? 'bg-brand-600 text-white'
+                : 'group-hover:border-brand-400 border-2 border-slate-300 bg-white'
+            "
+          >
+            <check v-if="isAllSelected" :size="14" :stroke-width="3" />
+            <div
+              v-else-if="selectedPaperIds.size > 0 && selectedPaperIds.size < paperList.length"
+              class="h-0.5 w-3 bg-white"
+            ></div>
+          </div>
+          <span
+            class="text-sm font-medium transition-colors"
+            :class="selectedPaperIds.size > 0 ? 'text-brand-600' : 'text-slate-600 group-hover:text-slate-900'"
+          >
+            全选
+          </span>
+        </button>
+
+        <div class="h-4 w-px bg-slate-200"></div>
+
+        <div class="flex items-center gap-2 text-sm font-medium">
+          <span v-if="selectedPaperIds.size > 0" class="text-brand-600">
+            已选择 <span class="font-mono font-bold">{{ selectedPaperIds.size }}</span> 项
+          </span>
+          <span v-else class="text-slate-500">
+            共 <span class="text-brand-600 font-mono font-bold">{{ total }}</span> 份试卷
+          </span>
+        </div>
+
+        <template v-if="selectedPaperIds.size > 0">
+          <el-button type="danger" size="small" plain class="ml-2" @click="handleBatchDelete">
+            <div class="flex items-center gap-1">
+              <trash2 :size="14" />
+              <span>
+                <span class="hidden sm:inline">删除 </span>
+                <span>({{ selectedPaperIds.size }})</span>
+              </span>
+            </div>
+          </el-button>
+        </template>
+      </div>
+
+      <el-select
+        v-model="pageParams.sort"
+        placeholder="排序"
+        size="small"
+        class="order-select"
+        placement="bottom-end"
+        :suffix-icon="''"
+        @change="handleSearch"
+      >
+        <template #prefix>
+          <arrow-up-down :size="14" />
+        </template>
+        <el-option v-for="item in sortOptions" :key="item.value" :label="item.label" :value="item.value" />
+      </el-select>
+    </div>
+
+    <div class="min-h-[200px]">
+      <div class="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+        <el-card
+          v-for="paper in paperList"
+          :key="paper.id"
+          shadow="hover"
+          body-class="p-0!"
+          class="group hover:border-brand-200!"
+          :class="selectedPaperIds.has(paper.id) ? 'border-brand-500! ring-brand-500! ring-2!' : ''"
+        >
+          <!-- 选择复选框 -->
+          <div
+            class="absolute top-3 left-3 z-30 opacity-0 transition-opacity group-hover:opacity-100"
+            :class="{ 'opacity-100': selectedPaperIds.has(paper.id) }"
+          >
+            <button
+              class="flex h-5 w-5 cursor-pointer items-center justify-center rounded border transition-colors"
+              :class="
+                selectedPaperIds.has(paper.id)
+                  ? 'border-brand-500 bg-brand-500 text-white'
+                  : 'hover:border-brand-300 border-slate-300 bg-white/80 text-transparent shadow-sm backdrop-blur'
+              "
+              @click.stop="toggleSelectPaper(paper.id)"
+            >
+              <check :size="14" :stroke-width="3" />
+            </button>
+          </div>
+
+          <!-- 操作按钮 -->
+          <div class="absolute top-3 right-3 z-30 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+            <button
+              v-if="paper.fileId"
+              title="下载试卷"
+              class="cursor-pointer border-none bg-transparent p-1 text-slate-400 transition-colors hover:text-green-600"
+              @click.stop="handleDownloadPaper(paper)"
+            >
+              <download :size="18" />
+            </button>
+
+            <button
+              title="编辑信息"
+              class="hover:text-brand-600 cursor-pointer border-none bg-transparent p-1 text-slate-400 transition-colors"
+              @click.stop="handleEditPaper(paper)"
+            >
+              <pencil :size="18" />
+            </button>
+            <button
+              title="删除试卷"
+              class="cursor-pointer border-none bg-transparent p-1 text-slate-400 transition-colors hover:text-red-500"
+              @click.stop="handleDeletePaper(paper)"
+            >
+              <trash2 :size="18" />
+            </button>
+          </div>
+
+          <!-- 预览/缩略图 -->
+          <div
+            class="relative flex h-40 cursor-pointer items-center justify-center overflow-hidden border-b border-slate-100 bg-slate-100 transition-colors group-hover:bg-slate-50"
+            @click.stop="handleViewPaper(paper)"
+          >
+            <!-- 来源类型 -->
+            <div class="absolute bottom-2 left-2 z-20">
+              <span
+                class="rounded-md px-2 py-0.5 text-[10px] font-bold tracking-wider uppercase shadow-sm backdrop-blur-md"
+                :class="paper.sourceType === 'UPLOAD' ? 'bg-black/30 text-white' : 'text-brand-600 bg-white/90'"
+              >
+                {{ $formatEnumLabel(PaperSourceType.Map, paper.sourceType) }}
+              </span>
+            </div>
+
+            <div
+              v-if="paper.sourceType === 'UPLOAD'"
+              class="group-hover:text-brand-500 flex flex-col items-center gap-2 text-slate-300 transition-colors"
+            >
+              <file-check :size="48" />
+              <span class="text-xs font-medium tracking-wider uppercase">原始文档</span>
+            </div>
+            <div v-else class="relative h-full w-full p-6">
+              <div
+                class="flex h-full w-full scale-90 flex-col items-center gap-2 rounded border border-slate-200 bg-white pt-4 opacity-80 shadow-sm transition-transform group-hover:scale-100"
+              >
+                <div class="h-2 w-16 rounded bg-slate-200"></div>
+                <div class="h-2 w-24 rounded bg-slate-100"></div>
+                <div class="mt-2 w-full space-y-2 px-4">
+                  <div class="h-1 w-full bg-slate-100"></div>
+                  <div class="h-1 w-full bg-slate-100"></div>
+                  <div class="h-1 w-3/4 bg-slate-100"></div>
+                </div>
+              </div>
+              <div
+                class="absolute inset-0 flex items-center justify-center bg-green-50/20 text-green-600 opacity-0 transition-opacity group-hover:opacity-100"
+              >
+                <div
+                  class="flex items-center gap-1 rounded-full border border-green-100 bg-white/90 px-3 py-1 text-xs font-bold shadow-sm backdrop-blur"
+                >
+                  <eye :size="12" /> 预览
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex flex-1 cursor-pointer flex-col p-5" @click="handleViewPaper(paper)">
+            <!-- 试卷标题 -->
+            <h3 class="mb-3 line-clamp-2 text-lg leading-snug font-bold text-slate-900" :title="paper.title">
+              {{ paper.title }}
+            </h3>
+
+            <!-- 试卷元数据 -->
+            <div class="mb-4 flex flex-wrap gap-2">
+              <span
+                v-if="paper.year"
+                class="rounded-md border border-slate-100 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-600"
+              >
+                {{ paper.year }}年
+              </span>
+              <span
+                v-if="paper.region"
+                class="rounded-md border border-slate-100 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-600"
+              >
+                {{ paper.region }}
+              </span>
+              <span
+                v-if="paper.grade"
+                class="rounded-md border border-slate-100 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-600"
+              >
+                {{ $formatEnumLabel(Grade.Map, paper.grade) }}
+              </span>
+              <span
+                v-if="paper.subject"
+                class="rounded-md border border-slate-100 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-600"
+              >
+                {{ $formatEnumLabel(Subject.Map, paper.subject) }}
+              </span>
+              <span
+                v-if="paper.paperType"
+                class="rounded-md border border-slate-100 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-600"
+              >
+                {{ $formatEnumLabel(PaperType.Map, paper.paperType) }}
+              </span>
+            </div>
+
+            <!-- 卡片底部 -->
+            <div class="mt-auto flex items-center justify-between border-t border-slate-50 pt-4 text-xs text-slate-400">
+              <div class="flex items-center gap-4">
+                <span class="flex items-center gap-1" title="题目数量">
+                  <file-text :size="14" /> {{ paper.questionIds?.length || 0 }} 题
+                </span>
+              </div>
+              <div class="flex items-center gap-2">
+                <span v-if="paper.creator" class="font-medium text-slate-500">{{ paper.creator }}</span>
+                <span v-if="paper.creator" class="text-slate-300">•</span>
+                <span>{{ $formatDateTime(paper.createTime) }}</span>
+              </div>
+            </div>
+          </div>
+        </el-card>
+      </div>
+    </div>
+
+    <!-- 加载中 / 结束状态 -->
+    <div
+      v-if="loading && paperList.length > 0"
+      class="flex w-full items-center justify-center gap-2 py-4 text-center text-sm text-slate-400"
+    >
+      <loader2 :size="24" class="animate-spin" />
+      <span>正在加载更多...</span>
+    </div>
+    <div
+      v-if="!hasMore && paperList.length > 0"
+      class="flex w-full items-center justify-center gap-2 py-4 text-center text-sm text-slate-400"
+    >
+      没有更多数据了
+    </div>
+
+    <!-- 空状态 -->
+    <div
+      v-if="!loading && paperList.length === 0"
+      class="flex w-full items-center justify-center gap-2 py-4 text-center text-sm text-slate-400"
+    >
+      暂无试卷数据
+    </div>
+
+    <paper-form-dialog v-model="editModalVisible" :paper="currentPaper" @save="handleSavePaper" />
+
+    <paper-detail v-model="detailModalVisible" :paper="currentPaper" />
+
+    <paper-upload v-model="uploadVisible" />
+  </div>
+</template>
+
+<style lang="scss">
+.order-select {
+  --el-input-icon-color: var(--color-gray-900);
+  --el-input-text-color: var(--color-gray-900);
+  --el-text-color-placeholder: var(--color-gray-900);
+  width: auto;
+
+  .el-select__wrapper {
+    box-shadow: none;
+    color: var(--color-gray-900);
+    min-width: 38px;
+    justify-content: center;
+    &:hover {
+      background-color: var(--color-slate-200);
+      box-shadow: none;
+    }
+    &.is-focused {
+      color: var(--color-gray-900) !important;
+      box-shadow: none;
+    }
+    .el-select__selection,
+    .el-select__suffix {
+      display: none;
+    }
+  }
+
+  @media (min-width: 640px) {
+    .el-select__wrapper {
+      min-width: 5.375rem;
+      .el-select__selection,
+      .el-select__suffix {
+        display: flex;
+      }
+    }
+  }
+}
+</style>

@@ -41,6 +41,14 @@ const router = createRouter({
           },
         },
         {
+          path: 'papers',
+          name: 'PaperManagement',
+          component: () => import('@/views/paper/index.vue'),
+          meta: {
+            title: '试卷管理',
+          },
+        },
+        {
           path: 'system',
           component: () => import('@/views/system/index.vue'),
           redirect: '/system/user',
