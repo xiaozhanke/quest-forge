@@ -10,6 +10,7 @@
 .el-button {
   padding: 0.625rem 1rem;
   height: auto;
+  transition: 0.3s;
 
   &.is-text {
     &:hover,
@@ -165,7 +166,8 @@
   }
 
   &.is-hover-shadow {
-    &:hover {
+    &:hover,
+    &:focus-within {
       transform: translateY(-0.25rem);
       box-shadow:
         0 20px 25px -5px rgba(0, 0, 0, 0.1),
