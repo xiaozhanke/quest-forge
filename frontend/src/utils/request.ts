@@ -17,6 +17,19 @@ const instance = axios.create({
   timeout: 30000,
   withCredentials: true,
   baseURL: import.meta.env.VITE_API_ROOT,
+  // 自定义参数序列化逻辑，处理 GET 请求空参数
+  paramsSerializer: {
+    serialize(params) {
+      const searchParams = new URLSearchParams()
+      Object.entries(params).forEach(([key, value]) => {
+        // 过滤空值
+        if (value !== undefined && value !== null && value !== '') {
+          searchParams.append(key, String(value))
+        }
+      })
+      return searchParams.toString()
+    },
+  },
 })
 
 // 加载状态变量
