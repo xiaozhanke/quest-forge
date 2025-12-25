@@ -165,37 +165,37 @@ const handleFormSuccess = async () => {
 /**
  * 删除用户
  */
-const handleUserDelete = (row: User) => {
+const handleUserDelete = (user: User) => {
   ElMessageBox.confirm(
     h('div', [
       h('p', { class: 'text-sm text-slate-500' }, [
         '您确定要删除用户 ',
-        h('span', { class: 'font-mono font-bold text-slate-700' }, row.username),
+        h('span', { class: 'font-mono font-bold text-slate-700' }, user.username),
         ' 吗？',
       ]),
     ]),
     '确认删除用户',
     {
+      type: 'warning',
       confirmButtonText: '确认删除',
       cancelButtonText: '取消',
-      cancelButtonClass: 'is-text',
-      type: 'warning',
       confirmButtonClass: 'el-button--danger',
+      cancelButtonClass: 'is-text',
       beforeClose: (action, instance, done) => {
         if (action === 'confirm') {
           instance.confirmButtonLoading = true
-          const handleConfirm = async () => {
-            try {
-              await deleteUser(row.id)
+          instance.confirmButtonText = '删除中...'
+          deleteUser(user.id)
+            .then(() => {
               ElMessage.success('删除成功')
-              await loadUserList(true)
               done()
-            } catch {
+              void loadUserList(true)
+            })
+            .catch(() => {
               ElMessage.error('删除失败')
               instance.confirmButtonLoading = false
-            }
-          }
-          void handleConfirm()
+              instance.confirmButtonText = '确认删除'
+            })
         } else {
           done()
         }
@@ -248,7 +248,7 @@ onMounted(async () => {
   <div>
     <!-- 筛选栏 -->
     <div
-      class="mb-6 flex items-center justify-between gap-4 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm"
+      class="mb-6 flex items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm"
     >
       <el-input
         v-model="searchKey"
@@ -276,7 +276,7 @@ onMounted(async () => {
     <!-- 查询结果 -->
     <div class="mb-4 flex items-end justify-between px-2">
       <p class="text-sm font-medium text-slate-500">
-        共找到 <span class="text-brand-600 font-bold">{{ total }}</span> 位用户
+        共 <span class="text-brand-600 font-bold">{{ total }}</span> 位用户
       </p>
     </div>
 
@@ -319,7 +319,7 @@ onMounted(async () => {
         </el-card>
       </div>
 
-      <div class="grid grid-cols-1 gap-6 py-1 md:grid-cols-2 lg:grid-cols-3">
+      <div class="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
         <el-card v-for="user in userList" :key="user.id" class="hover:border-brand-200!" shadow="hover">
           <div class="flex flex-col gap-4">
             <div class="flex items-start justify-between">

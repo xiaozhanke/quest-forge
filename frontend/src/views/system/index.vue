@@ -23,7 +23,7 @@ const isActive = (path: string) => {
 </script>
 
 <template>
-  <div class="animate-slide-up mx-auto max-w-6xl py-6 sm:px-4">
+  <div class="animate-slide-up mx-auto max-w-6xl py-6">
     <!-- Header -->
     <header class="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between sm:gap-0">
       <div>
