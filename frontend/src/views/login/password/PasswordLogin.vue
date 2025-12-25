@@ -59,13 +59,7 @@ const handleLogin = async () => {
         <template #label>
           <span class="text-sm font-bold text-slate-700">用户名</span>
         </template>
-        <el-input
-          v-model="loginForm.username"
-          placeholder="请输入用户名"
-          size="large"
-          class="w-full bg-white!"
-          clearable
-        >
+        <el-input v-model="loginForm.username" placeholder="请输入用户名" size="large" clearable>
           <template #prefix>
             <user :size="18" class="text-slate-400" />
           </template>
@@ -81,7 +75,6 @@ const handleLogin = async () => {
           type="password"
           placeholder="请输入密码"
           size="large"
-          class="w-full bg-white!"
           show-password
           clearable
         >
