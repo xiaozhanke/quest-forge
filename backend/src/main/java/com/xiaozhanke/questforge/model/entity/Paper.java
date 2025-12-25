@@ -10,10 +10,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
-import jakarta.persistence.FetchType;
 import jakarta.persistence.Index;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
@@ -122,15 +119,6 @@ public class Paper extends BaseEntity {
      * 关联文件 ID
      */
     @Comment("关联文件 ID")
-    @Column(name = "file_id", insertable = false, updatable = false)
     private Long fileId;
-
-    /**
-     * 关联文件实体
-     */
-    @OneToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "file_id")
-    @ToString.Exclude
-    private FileRecord file;
 
 }
