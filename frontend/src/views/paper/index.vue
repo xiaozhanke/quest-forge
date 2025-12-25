@@ -618,7 +618,7 @@ onMounted(async () => {
             </div>
           </div>
 
-          <div class="flex flex-1 cursor-pointer flex-col p-5" @click="handleViewPaper(paper)">
+          <div class="flex flex-1 cursor-pointer flex-col p-5" @click.stop="handleViewPaper(paper)">
             <!-- 试卷标题 -->
             <h3 class="mb-3 line-clamp-2 text-lg leading-snug font-bold text-slate-900" :title="paper.title">
               {{ paper.title }}
