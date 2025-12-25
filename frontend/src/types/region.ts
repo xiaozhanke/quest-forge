@@ -11,4 +11,6 @@ export interface RegionOption {
   code: string
   /** 子地区列表 */
   children?: RegionOption[]
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  [key: string]: any
 }

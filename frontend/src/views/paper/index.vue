@@ -14,7 +14,7 @@ import {
   RotateCcw,
   ArrowUpDown,
 } from 'lucide-vue-next'
-import { getPaperPage, deletePaper, deletePapers, updatePaper } from '@/api/paper'
+import { getPaperPage, deletePaper, deletePapers } from '@/api/paper'
 import { getRegionTree } from '@/api/system'
 import type { Paper, PaperForm } from '@/types/paper'
 import type { PageParams } from '@/types/api'
@@ -68,8 +68,8 @@ const sortOptions = [
 ]
 
 const currentPaper = ref<Paper | null>(null)
-const editModalVisible = ref(false)
-const detailModalVisible = ref(false)
+const editVisible = ref(false)
+const detailVisible = ref(false)
 
 /**
  * 加载试卷列表
@@ -237,7 +237,7 @@ const handleBatchDelete = async () => {
  */
 const handleEditPaper = (paper: Paper) => {
   currentPaper.value = paper
-  editModalVisible.value = true
+  editVisible.value = true
 }
 
 /**
@@ -245,25 +245,7 @@ const handleEditPaper = (paper: Paper) => {
  */
 const handleViewPaper = (paper: Paper) => {
   currentPaper.value = paper
-  detailModalVisible.value = true
-}
-
-/**
- * 保存试卷
- */
-const handleSavePaper = async (form: PaperForm) => {
-  if (currentPaper.value?.id) {
-    try {
-      await updatePaper(currentPaper.value.id, form)
-      ElMessage.success('更新成功')
-      editModalVisible.value = false
-    } catch {
-      ElMessage.error('更新失败')
-    }
-  } else {
-    editModalVisible.value = false
-    await loadPaperList(true)
-  }
+  detailVisible.value = true
 }
 
 /**
@@ -454,6 +436,7 @@ onMounted(async () => {
               ref="regionCascaderRef"
               v-model="selectedRegion"
               placeholder="地区"
+              separator="·"
               clearable
               class="w-full"
               :options="regionOptions"
@@ -716,9 +699,14 @@ onMounted(async () => {
       暂无试卷数据
     </div>
 
-    <paper-form-dialog v-model="editModalVisible" :paper="currentPaper" @save="handleSavePaper" />
+    <paper-form-dialog
+      v-model="editVisible"
+      :paper="currentPaper"
+      :region-options="regionOptions"
+      @success="handleSearch"
+    />
 
-    <paper-detail v-model="detailModalVisible" :paper="currentPaper" />
+    <paper-detail v-model="detailVisible" :paper="currentPaper" />
 
     <paper-upload v-model="uploadVisible" />
   </div>
