@@ -15,8 +15,10 @@ import {
   ArrowUpDown,
 } from 'lucide-vue-next'
 import { getPaperPage, deletePaper, deletePapers, updatePaper } from '@/api/paper'
+import { getRegionTree } from '@/api/system'
 import type { Paper, PaperForm } from '@/types/paper'
 import type { PageParams } from '@/types/api'
+import type { RegionOption } from '@/types/region'
 import { useInfiniteScroll } from '@vueuse/core'
 import PaperFormDialog from './PaperFormDialog.vue'
 import PaperDetail from './PaperDetail.vue'
@@ -24,7 +26,7 @@ import { downloadFile } from '@/utils/file'
 import PaperUpload from './PaperUpload.vue'
 import { PaperSourceType, PaperType } from '@/enums/modules/paper'
 import { Grade, Subject } from '@/enums/modules/common'
-import type { FormInstance } from 'element-plus'
+import type { FormInstance, CascaderInstance } from 'element-plus'
 
 defineOptions({
   name: 'PaperManagement',
@@ -50,7 +52,13 @@ const queryForm = reactive<Partial<PaperForm>>({
   year: '',
   subject: '',
   grade: '',
+  region: '',
 })
+
+// 地区级联选择器数据
+const regionOptions = ref<RegionOption[]>([])
+const selectedRegion = ref<number[]>([])
+const regionCascaderRef = ref<CascaderInstance>()
 
 const sortOptions = [
   { label: '最新创建', value: 'createTime,desc' },
@@ -108,7 +116,23 @@ const handleSearch = async () => {
  */
 const handleReset = async () => {
   queryFormRef.value?.resetFields()
+  selectedRegion.value = []
   pageParams.sort = 'createTime,desc'
+  await handleSearch()
+}
+
+/**
+ * 地区选择变化
+ * 将选中的地区 label 拼接为字符串，如 "上海市·黄浦区"
+ */
+const handleRegionChange = async () => {
+  const [firstNode] = regionCascaderRef.value?.getCheckedNodes(false) ?? []
+  if (firstNode) {
+    // 使用中文间隔号拼接完整路径 label
+    queryForm.region = firstNode.pathLabels.join('·')
+  } else {
+    queryForm.region = ''
+  }
   await handleSearch()
 }
 
@@ -271,7 +295,9 @@ useInfiniteScroll(
 )
 
 onMounted(async () => {
-  await loadPaperList(true)
+  // 并行加载试卷列表和地区数据
+  const [, regions] = await Promise.all([loadPaperList(true), getRegionTree()])
+  regionOptions.value = regions
 })
 </script>
 
@@ -417,8 +443,22 @@ onMounted(async () => {
               class="w-full!"
               value-format="YYYY"
               format="YYYY年"
+              placement="bottom-start"
               :disabled-date="(time: Date) => time.getTime() > Date.now()"
               @change="handleSearch"
+            />
+          </el-form-item>
+
+          <el-form-item prop="region" class="w-full lg:w-32">
+            <el-cascader
+              ref="regionCascaderRef"
+              v-model="selectedRegion"
+              placeholder="地区"
+              clearable
+              class="w-full"
+              :options="regionOptions"
+              :props="{ expandTrigger: 'hover' }"
+              @change="handleRegionChange"
             />
           </el-form-item>
         </div>

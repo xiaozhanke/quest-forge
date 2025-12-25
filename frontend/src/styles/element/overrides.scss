@@ -146,6 +146,23 @@
   }
 }
 
+// Cascader 级联选择器
+.el-cascader {
+  // 非禁用状态下的悬停
+  &:not(.is-disabled):hover {
+    .el-input__wrapper {
+      background-color: var(--color-white);
+      box-shadow: 0 0 0 2px var(--el-color-primary-light-9) inset;
+    }
+  }
+
+  // 下拉框展开时的聚焦状态
+  .el-input.is-focus .el-input__wrapper {
+    background-color: var(--color-white);
+    box-shadow: 0 0 0 2px var(--el-color-primary-light-3) inset;
+  }
+}
+
 // ------------------------------------------
 // Data 数据展示
 // ------------------------------------------

@@ -1,6 +1,7 @@
 import request from '@/utils/request'
 import type { Permission } from '@/types/system'
 import type { UserRole } from '@/types/user'
+import type { RegionOption } from '@/types/region'
 
 // ================= 系统权限配置 API =================
 
@@ -30,4 +31,14 @@ export function getPermissionMatrix() {
  */
 export function updateRolePermissions(roleCode: string, permissionCodes: string[]) {
   return request.put<void>(`/system/roles/${roleCode}/permissions`, permissionCodes)
+}
+
+// ================= 地区数据 API =================
+
+/**
+ * 获取地区树形结构
+ * 用于级联选择器
+ */
+export function getRegionTree() {
+  return request.get<Array<RegionOption>>('/system/regions')
 }
