@@ -1,4 +1,4 @@
-import type { SubjectValue, GradeValue } from '@/enums/modules/common'
+import type { SubjectValue, GradeValue, SemesterValue } from '@/enums/modules/common'
 import type { PaperSourceTypeValue, PaperTypeValue } from '@/enums/modules/paper'
 
 /**
@@ -11,6 +11,7 @@ export interface Paper {
   subject?: SubjectValue
   grade?: GradeValue
   year?: string
+  semester?: SemesterValue
   region?: string
   fullScore?: number
   duration?: number
@@ -33,6 +34,7 @@ export interface PaperForm {
   subject?: string
   grade?: string
   year?: string
+  semester?: string
   region?: string
   fullScore?: number
   duration?: number

@@ -4,7 +4,7 @@ import { updatePaper } from '@/api/paper'
 import type { Paper, PaperForm } from '@/types/paper'
 import type { RegionOption } from '@/types/region'
 import type { FormInstance, FormRules, CascaderInstance } from 'element-plus'
-import { Grade, Subject } from '@/enums/modules/common'
+import { Grade, Subject, Semester } from '@/enums/modules/common'
 import { PaperType } from '@/enums/modules/paper'
 
 defineOptions({
@@ -142,9 +142,7 @@ const handleRegionChange = () => {
             />
           </el-select>
         </el-form-item>
-      </div>
 
-      <div class="grid grid-cols-2 gap-4">
         <!-- 年份 -->
         <el-form-item prop="year" label="年份">
           <el-date-picker
@@ -157,6 +155,19 @@ const handleRegionChange = () => {
             clearable
             :disabled-date="(time: Date) => time.getTime() > Date.now()"
           />
+        </el-form-item>
+
+        <!-- 学期 -->
+        <el-form-item prop="semester" label="学期">
+          <el-select v-model="form.semester" placeholder="学期" clearable>
+            <el-option
+              v-for="item in Semester.Options"
+              :key="item.uid"
+              :label="item.label"
+              :value="item.value"
+              :disabled="item.disabled"
+            />
+          </el-select>
         </el-form-item>
 
         <!-- 地区 -->
@@ -173,9 +184,7 @@ const handleRegionChange = () => {
             @change="handleRegionChange"
           />
         </el-form-item>
-      </div>
 
-      <div class="grid grid-cols-2 gap-4 sm:grid-cols-3">
         <!-- 试卷类型 -->
         <el-form-item prop="paperType" label="试卷类型">
           <el-select v-model="form.paperType" placeholder="试卷类型" clearable>

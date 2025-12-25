@@ -577,22 +577,14 @@ onMounted(async () => {
             class="relative flex h-40 cursor-pointer items-center justify-center overflow-hidden border-b border-slate-100 bg-slate-100 transition-colors group-hover:bg-slate-50"
             @click.stop="handleViewPaper(paper)"
           >
-            <!-- 来源类型 -->
-            <div class="absolute bottom-2 left-2 z-20">
-              <span
-                class="rounded-md px-2 py-0.5 text-[10px] font-bold tracking-wider uppercase shadow-sm backdrop-blur-md"
-                :class="paper.sourceType === 'UPLOAD' ? 'bg-black/30 text-white' : 'text-brand-600 bg-white/90'"
-              >
-                {{ $formatEnumLabel(PaperSourceType.Map, paper.sourceType) }}
-              </span>
-            </div>
-
             <div
               v-if="paper.sourceType === 'UPLOAD'"
               class="group-hover:text-brand-500 flex flex-col items-center gap-2 text-slate-300 transition-colors"
             >
               <file-check :size="48" />
-              <span class="text-xs font-medium tracking-wider uppercase">原始文档</span>
+              <span class="text-xs font-medium tracking-wider uppercase">
+                {{ $formatEnumLabel(PaperSourceType.Map, paper.sourceType) }}
+              </span>
             </div>
             <div v-else class="relative h-full w-full p-6">
               <div
@@ -618,57 +610,63 @@ onMounted(async () => {
             </div>
           </div>
 
-          <div class="flex flex-1 cursor-pointer flex-col p-5" @click.stop="handleViewPaper(paper)">
+          <div
+            class="flex flex-1 cursor-pointer flex-col justify-between gap-4 p-4"
+            @click.stop="handleViewPaper(paper)"
+          >
             <!-- 试卷标题 -->
-            <h3 class="mb-3 line-clamp-2 text-lg leading-snug font-bold text-slate-900" :title="paper.title">
+            <h3 class="text-lg leading-snug font-bold text-slate-900" :title="paper.title">
               {{ paper.title }}
             </h3>
 
             <!-- 试卷元数据 -->
-            <div class="mb-4 flex flex-wrap gap-2">
-              <span
-                v-if="paper.year"
-                class="rounded-md border border-slate-100 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-600"
-              >
-                {{ paper.year }}年
-              </span>
-              <span
-                v-if="paper.region"
-                class="rounded-md border border-slate-100 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-600"
-              >
-                {{ paper.region }}
-              </span>
-              <span
-                v-if="paper.grade"
-                class="rounded-md border border-slate-100 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-600"
-              >
-                {{ $formatEnumLabel(Grade.Map, paper.grade) }}
-              </span>
-              <span
-                v-if="paper.subject"
-                class="rounded-md border border-slate-100 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-600"
-              >
-                {{ $formatEnumLabel(Subject.Map, paper.subject) }}
-              </span>
-              <span
-                v-if="paper.paperType"
-                class="rounded-md border border-slate-100 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-600"
-              >
-                {{ $formatEnumLabel(PaperType.Map, paper.paperType) }}
-              </span>
-            </div>
-
-            <!-- 卡片底部 -->
-            <div class="mt-auto flex items-center justify-between border-t border-slate-50 pt-4 text-xs text-slate-400">
-              <div class="flex items-center gap-4">
-                <span class="flex items-center gap-1" title="题目数量">
-                  <file-text :size="14" /> {{ paper.questionIds?.length || 0 }} 题
+            <div class="flex flex-col gap-2">
+              <div class="flex flex-wrap gap-2">
+                <span
+                  v-if="paper.year"
+                  class="rounded-md border border-slate-100 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-600"
+                >
+                  {{ paper.year }}年
+                </span>
+                <span
+                  v-if="paper.region"
+                  class="rounded-md border border-slate-100 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-600"
+                >
+                  {{ paper.region }}
+                </span>
+                <span
+                  v-if="paper.grade"
+                  class="rounded-md border border-slate-100 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-600"
+                >
+                  {{ $formatEnumLabel(Grade.Map, paper.grade) }}
+                </span>
+                <span
+                  v-if="paper.subject"
+                  class="rounded-md border border-slate-100 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-600"
+                >
+                  {{ $formatEnumLabel(Subject.Map, paper.subject) }}
+                </span>
+                <span
+                  v-if="paper.paperType"
+                  class="rounded-md border border-slate-100 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-600"
+                >
+                  {{ $formatEnumLabel(PaperType.Map, paper.paperType) }}
                 </span>
               </div>
-              <div class="flex items-center gap-2">
-                <span v-if="paper.creator" class="font-medium text-slate-500">{{ paper.creator }}</span>
-                <span v-if="paper.creator" class="text-slate-300">•</span>
-                <span>{{ $formatDateTime(paper.createTime) }}</span>
+
+              <!-- 卡片底部 -->
+              <div
+                class="mt-auto flex items-center justify-between border-t border-slate-50 pt-2 text-xs text-slate-400"
+              >
+                <div class="flex items-center gap-4">
+                  <span class="flex items-center gap-1 font-medium text-slate-500" title="题目数量">
+                    <file-text :size="14" /> {{ paper.questionIds?.length || 0 }} 题
+                  </span>
+                </div>
+                <div class="flex items-center gap-2">
+                  <span v-if="paper.creator" class="font-medium">{{ paper.creator }}</span>
+                  <span>{{ $formatDateTime(paper.createTime) }}</span>
+                </div>
               </div>
             </div>
           </div>
@@ -708,7 +706,7 @@ onMounted(async () => {
 
     <paper-detail v-model="detailVisible" :paper="currentPaper" />
 
-    <paper-upload v-model="uploadVisible" />
+    <paper-upload v-model="uploadVisible" @success="handleSearch" />
   </div>
 </template>
 
@@ -740,7 +738,7 @@ onMounted(async () => {
 
   @media (min-width: 640px) {
     .el-select__wrapper {
-      min-width: 5.375rem;
+      min-width: 5.4rem;
       .el-select__selection,
       .el-select__suffix {
         display: flex;
