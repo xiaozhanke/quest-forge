@@ -73,7 +73,6 @@
     padding-top: 0.5rem;
     padding-bottom: 0.5rem;
     line-height: 1.25rem;
-    color: var(--color-slate-900);
 
     // 处理浏览器自动填充背景色问题
     &:-webkit-autofill,
@@ -106,7 +105,6 @@
     padding-top: 0.5rem;
     padding-bottom: 0.5rem;
     line-height: 1.25rem;
-    color: var(--color-slate-900);
     box-shadow: 0 0 0 1px var(--color-slate-200) inset;
     transition: all 0.2s ease-in-out;
 
@@ -129,7 +127,6 @@
     padding-top: 0.5rem;
     padding-bottom: 0.5rem;
     line-height: 1.25rem;
-    color: var(--color-slate-900);
     height: auto;
     min-height: 38px;
     box-shadow: 0 0 0 1px var(--color-slate-200);
@@ -161,6 +158,21 @@
     background-color: var(--color-white);
     box-shadow: 0 0 0 2px var(--el-color-primary-light-3) inset;
   }
+}
+
+// Input Number 数字输入框
+.el-input-number__increase,
+.el-input-number__decrease {
+  top: 2px;
+  bottom: 2px;
+}
+
+.el-input-number__increase {
+  right: 2px;
+}
+
+.el-input-number__decrease {
+  left: 2px;
 }
 
 // ------------------------------------------
