@@ -3,10 +3,13 @@ package com.xiaozhanke.questforge.controller;
 import com.xiaozhanke.questforge.constant.PermissionCode;
 import com.xiaozhanke.questforge.constant.UserRole;
 import com.xiaozhanke.questforge.model.vo.PlatformPermissionVO;
+import com.xiaozhanke.questforge.model.vo.RegionVO;
+import com.xiaozhanke.questforge.service.RegionService;
 import com.xiaozhanke.questforge.service.SystemService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -30,13 +33,11 @@ import java.util.stream.Collectors;
 @Tag(name = "system", description = "系统管理接口")
 @RestController
 @RequestMapping("/api/system")
+@RequiredArgsConstructor
 public class SystemController {
 
     private final SystemService systemService;
-
-    public SystemController(SystemService systemService) {
-        this.systemService = systemService;
-    }
+    private final RegionService regionService;
 
     /**
      * 获取所有权限列表
@@ -93,6 +94,18 @@ public class SystemController {
             @Parameter(description = "角色编码", example = "TEACHER") @PathVariable String roleCode,
             @RequestBody List<String> permissionCodes) {
         systemService.updateRolePermissions(UserRole.valueOf(roleCode), permissionCodes);
+    }
+
+    /**
+     * 获取地区树形结构
+     * 用于前端级联选择器
+     *
+     * @return 地区树形列表
+     */
+    @Operation(summary = "获取地区树形结构", description = "获取地区树形数据，用于级联选择器")
+    @GetMapping("/regions")
+    public List<RegionVO> getRegionTree() {
+        return regionService.getRegionTree();
     }
 
 }
