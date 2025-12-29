@@ -570,7 +570,7 @@ onMounted(async () => {
       >
         <!-- 选择复选框 -->
         <div
-          class="absolute top-3 left-3 z-30 opacity-0 transition-opacity group-hover:opacity-100"
+          class="absolute top-4 left-4 z-30 opacity-100 transition-opacity"
           :class="{ 'opacity-100': selectedQuestionIds.has(question.id) }"
         >
           <button
