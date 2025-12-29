@@ -558,26 +558,13 @@ onMounted(async () => {
       </el-select>
     </div>
 
-    <!-- Question Grid -->
-    <div
-      v-if="!loading && questions.length === 0"
-      class="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-white py-24 text-slate-400"
-    >
-      <div class="mb-4 rounded-full bg-slate-50 p-4">
-        <search :size="32" class="opacity-40" />
-      </div>
-      <p class="text-lg font-medium text-slate-600">未找到匹配试题</p>
-      <p class="mt-1 text-sm">请尝试调整搜索关键字或筛选条件</p>
-    </div>
-
-    <div v-else class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+    <div v-if="questions.length > 0" class="grid grid-cols-1 gap-6 lg:grid-cols-2">
       <el-card
-        v-for="(q, index) in questions"
-        :key="q.id"
+        v-for="(question, index) in questions"
+        :key="question.id"
         shadow="hover"
-        class="group hover:border-brand-200! relative flex h-full flex-col overflow-hidden transition-all"
-        :class="selectedQuestionIds.has(q.id) ? 'border-brand-500! ring-brand-500! ring-2!' : ''"
-        body-class="p-6! flex flex-col h-full"
+        class="group hover:border-brand-200!"
+        :class="selectedQuestionIds.has(question.id) ? 'border-brand-500! ring-brand-500! ring-2!' : ''"
       >
         <!-- 选择复选框 -->
         <div
@@ -594,6 +581,23 @@ onMounted(async () => {
             @click.stop="toggleSelectQuestion(q.id)"
           >
             <check :size="14" :stroke-width="3" />
+          </button>
+        </div>
+
+        <!-- 操作按钮 -->
+        <div class="absolute top-3 right-3 z-30 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+          <button
+            title="编辑"
+            class="hover:text-brand-600 cursor-pointer border-none bg-transparent p-1 text-slate-400 transition-colors"
+          >
+            <pencil :size="18" />
+          </button>
+          <button
+            title="删除"
+            class="cursor-pointer border-none bg-transparent p-1 text-slate-400 transition-colors hover:text-red-500"
+            @click.stop="handleDelete(q)"
+          >
+            <trash2 :size="18" />
           </button>
         </div>
 
@@ -631,40 +635,25 @@ onMounted(async () => {
                 {{ $formatEnumLabel(CognitiveLevel.Map, q.cognitiveLevel) }}
               </span>
             </div>
-            <div class="flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-              <button
-                class="hover:bg-brand-50 hover:text-brand-600 cursor-pointer rounded border-none bg-transparent p-1.5 text-slate-300 transition-colors"
-                title="编辑"
-              >
-                <pencil :size="15" />
-              </button>
-              <button
-                class="cursor-pointer rounded border-none bg-transparent p-1.5 text-slate-300 transition-colors hover:bg-red-50 hover:text-red-600"
-                title="删除"
-                @click.stop="handleDelete(q)"
-              >
-                <trash-2 :size="15" />
-              </button>
-            </div>
           </div>
         </div>
 
         <!-- Main Content -->
-        <div class="relative z-10 flex-1 cursor-pointer px-0 py-2" @click="openDetail(q)">
+        <div class="relative z-10 flex-1 cursor-pointer px-0 py-2" @click="openDetail(question)">
           <div class="text-sm leading-relaxed font-medium text-slate-800">
-            <MarkdownRender :content="q.stem" />
+            <MarkdownRender :content="question.stem" />
           </div>
 
           <!-- Options Preview -->
           <div
             v-if="
-              ['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'TRUE_FALSE', 'NUMBER_SELECTION'].includes(q.questionType) &&
-              q.options
+              ['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'TRUE_FALSE', 'NUMBER_SELECTION'].includes(question.questionType) &&
+              question.options
             "
             class="mt-4 grid grid-cols-2 gap-x-4 gap-y-2"
           >
             <div
-              v-for="(opt, idx) in parseOptions(q.options)"
+              v-for="(opt, idx) in parseOptions(question.options)"
               :key="idx"
               class="flex items-start gap-2 rounded p-1 text-sm text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"
             >
@@ -677,23 +666,23 @@ onMounted(async () => {
         <div class="relative z-10 mt-4 flex items-center justify-between border-t border-slate-50 pt-3">
           <div class="flex max-w-[60%] flex-wrap gap-1.5">
             <span
-              v-if="q.subject"
+              v-if="question.subject"
               class="rounded border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-xs text-slate-500"
             >
-              {{ $formatEnumLabel(Subject.Map, q.subject) }}
+              {{ $formatEnumLabel(Subject.Map, question.subject) }}
             </span>
             <span
-              v-if="q.thinkingLevel"
+              v-if="question.thinkingLevel"
               class="rounded border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-xs text-slate-500"
             >
-              {{ q.thinkingLevel }}
+              {{ question.thinkingLevel }}
             </span>
           </div>
 
           <div class="flex gap-3">
             <button
               class="hover:border-brand-100 hover:bg-brand-50 hover:text-brand-600 cursor-pointer rounded-lg border border-transparent px-3 py-1.5 text-xs font-medium text-slate-500 transition-colors"
-              @click="openDetail(q)"
+              @click="openDetail(question)"
             >
               查看解析
             </button>
@@ -702,19 +691,33 @@ onMounted(async () => {
       </el-card>
     </div>
 
-    <!-- Loading State -->
-    <div v-if="loading" class="flex w-full items-center justify-center gap-2 py-12 text-center text-sm text-slate-400">
-      <loader-2 :size="24" class="animate-spin" />
+    <!-- 加载中 / 结束状态 -->
+    <div
+      v-if="loading && questions.length > 0"
+      class="flex w-full items-center justify-center gap-2 py-4 text-center text-sm text-slate-400"
+    >
+      <loader2 :size="24" class="animate-spin" />
       <span>正在加载更多...</span>
     </div>
     <div
       v-if="!hasMore && questions.length > 0"
-      class="flex w-full items-center justify-center gap-2 py-12 text-center text-sm text-slate-400"
+      class="flex w-full items-center justify-center gap-2 py-4 text-center text-sm text-slate-400"
     >
       没有更多数据了
     </div>
 
-    <!-- Modals -->
+    <!-- 空状态 -->
+    <div
+      v-if="!loading && questions.length === 0"
+      class="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-white py-24 text-slate-400"
+    >
+      <div class="mb-4 rounded-full bg-slate-50 p-4">
+        <search :size="32" class="opacity-40" />
+      </div>
+      <p class="text-lg font-medium text-slate-600">未找到匹配数据</p>
+      <p class="mt-1 text-sm">请尝试调整搜索关键字或筛选条件</p>
+    </div>
+
     <QuestionDetailModal v-model="showDetailModal" :question="currentQuestion" />
   </div>
 </template>
