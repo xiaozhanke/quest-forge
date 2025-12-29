@@ -614,7 +614,10 @@ onMounted(async () => {
                 {{ $formatEnumLabel(QuestionType.Map, question.questionType) }}
               </span>
 
-              <span class="text-xs text-slate-500">
+              <span
+                v-if="[question.paperYear, question.paperRegion, question.paperTitle].some(Boolean)"
+                class="text-xs text-slate-500"
+              >
                 ({{ [question.paperYear, question.paperRegion, question.paperTitle].filter(Boolean).join(' · ') }})
               </span>
 
