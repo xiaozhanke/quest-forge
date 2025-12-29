@@ -563,8 +563,9 @@ onMounted(async () => {
         v-for="(question, index) in questions"
         :key="question.id"
         shadow="hover"
-        class="group hover:border-brand-200!"
+        class="group hover:border-brand-200! relative flex h-full flex-col overflow-hidden transition-all"
         :class="selectedQuestionIds.has(question.id) ? 'border-brand-500! ring-brand-500! ring-2!' : ''"
+        body-class="p-6! flex flex-col h-full"
       >
         <!-- 选择复选框 -->
         <div
