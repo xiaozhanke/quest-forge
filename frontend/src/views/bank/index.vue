@@ -563,9 +563,9 @@ onMounted(async () => {
         v-for="(question, index) in questions"
         :key="question.id"
         shadow="hover"
-        class="group hover:border-brand-200! relative flex h-full flex-col overflow-hidden transition-all"
+        body-class="p-4!"
+        class="group hover:border-brand-200!"
         :class="selectedQuestionIds.has(question.id) ? 'border-brand-500! ring-brand-500! ring-2!' : ''"
-        body-class="p-6! flex flex-col h-full"
       >
         <!-- 选择复选框 -->
         <div
@@ -602,19 +602,16 @@ onMounted(async () => {
           </button>
         </div>
 
-        <!-- 装饰背景 -->
-        <div
-          class="pointer-events-none absolute top-0 right-0 -mt-4 -mr-4 h-24 w-24 rounded-bl-full bg-linear-to-bl from-slate-50 to-transparent transition-transform group-hover:scale-150"
-        ></div>
-
         <!-- Header Info -->
-        <div class="relative z-10 px-0 pt-0 pb-2 pl-7">
-          <div class="mb-2 flex items-start justify-between">
+        <div class="relative z-10 px-0 pt-0 pl-7">
+          <div class="flex items-start justify-between">
             <div class="flex flex-wrap items-center gap-2">
               <span class="mr-1 font-mono text-sm font-bold text-slate-500 select-none">{{ index + 1 }}.</span>
 
-              <span class="text-xs font-bold text-slate-700">
-                [{{ $formatEnumLabel(QuestionType.Map, question.questionType) }}]
+              <span
+                class="rounded-md border bg-blue-100 px-2.5 py-0.5 text-[10px] font-bold tracking-wider text-blue-800 uppercase border-blue-200"
+              >
+                {{ $formatEnumLabel(QuestionType.Map, question.questionType) }}
               </span>
 
               <span class="text-xs text-slate-500">
@@ -664,7 +661,7 @@ onMounted(async () => {
         </div>
 
         <!-- Footer Tags & Actions -->
-        <div class="relative z-10 mt-4 flex items-center justify-between border-t border-slate-50 pt-3">
+        <div class="relative z-10 flex items-center justify-between border-t border-slate-50 pt-2">
           <div class="flex max-w-[60%] flex-wrap gap-1.5">
             <span
               v-if="question.subject"
