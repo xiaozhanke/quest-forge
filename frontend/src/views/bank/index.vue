@@ -57,8 +57,8 @@ const queryForm = reactive<QuestionQuery>({
   difficultyLevel: '',
   cognitiveLevel: '',
   thinkingLevel: '',
-  region: '',
-  year: '',
+  paperRegion: '',
+  paperYear: '',
 })
 
 // 地区级联选择器数据
@@ -129,9 +129,9 @@ const handleRegionChange = async () => {
   const [firstNode] = regionCascaderRef.value?.getCheckedNodes(false) ?? []
   if (firstNode) {
     // 使用中文间隔号拼接完整路径 label
-    queryForm.region = firstNode.pathLabels.join('·')
+    queryForm.paperRegion = firstNode.pathLabels.join('·')
   } else {
-    queryForm.region = ''
+    queryForm.paperRegion = ''
   }
   await handleSearch()
 }
@@ -458,9 +458,9 @@ onMounted(async () => {
             </el-select>
           </el-form-item>
 
-          <el-form-item prop="year" class="w-full lg:w-32">
+          <el-form-item prop="paperYear" class="w-full lg:w-32">
             <el-date-picker
-              v-model="queryForm.year"
+              v-model="queryForm.paperYear"
               type="year"
               placeholder="年份"
               class="w-full!"
@@ -472,7 +472,7 @@ onMounted(async () => {
             />
           </el-form-item>
 
-          <el-form-item prop="region" class="w-full lg:w-32">
+          <el-form-item prop="paperRegion" class="w-full lg:w-32">
             <el-cascader
               ref="regionCascaderRef"
               v-model="selectedRegion"
@@ -615,7 +615,7 @@ onMounted(async () => {
               </span>
 
               <span class="text-xs text-slate-500">
-                ({{ [question.year, question.region, question.source].filter(Boolean).join(' · ') }})
+                ({{ [question.paperYear, question.paperRegion, question.paperTitle].filter(Boolean).join(' · ') }})
               </span>
 
               <span
