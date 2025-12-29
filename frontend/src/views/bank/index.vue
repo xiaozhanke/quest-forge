@@ -569,16 +569,16 @@ onMounted(async () => {
         <!-- 选择复选框 -->
         <div
           class="absolute top-3 left-3 z-30 opacity-0 transition-opacity group-hover:opacity-100"
-          :class="{ 'opacity-100': selectedQuestionIds.has(q.id) }"
+          :class="{ 'opacity-100': selectedQuestionIds.has(question.id) }"
         >
           <button
             class="flex h-5 w-5 cursor-pointer items-center justify-center rounded border transition-colors"
             :class="
-              selectedQuestionIds.has(q.id)
+              selectedQuestionIds.has(question.id)
                 ? 'border-brand-500 bg-brand-500 text-white'
                 : 'hover:border-brand-300 border-slate-300 bg-white/80 text-transparent shadow-sm backdrop-blur'
             "
-            @click.stop="toggleSelectQuestion(q.id)"
+            @click.stop="toggleSelectQuestion(question.id)"
           >
             <check :size="14" :stroke-width="3" />
           </button>
@@ -595,7 +595,7 @@ onMounted(async () => {
           <button
             title="删除"
             class="cursor-pointer border-none bg-transparent p-1 text-slate-400 transition-colors hover:text-red-500"
-            @click.stop="handleDelete(q)"
+            @click.stop="handleDelete(question)"
           >
             <trash2 :size="18" />
           </button>
@@ -613,26 +613,26 @@ onMounted(async () => {
               <span class="mr-1 font-mono text-sm font-bold text-slate-500 select-none">{{ index + 1 }}.</span>
 
               <span class="text-xs font-bold text-slate-700">
-                [{{ $formatEnumLabel(QuestionType.Map, q.questionType) }}]
+                [{{ $formatEnumLabel(QuestionType.Map, question.questionType) }}]
               </span>
 
               <span class="text-xs text-slate-500">
-                ({{ [q.year, q.region, q.source].filter(Boolean).join(' · ') }})
+                ({{ [question.year, question.region, question.source].filter(Boolean).join(' · ') }})
               </span>
 
               <span
-                v-if="q.difficultyLevel"
+                v-if="question.difficultyLevel"
                 class="rounded-md border px-2.5 py-0.5 text-[10px] font-bold tracking-wider uppercase"
-                :class="getDifficultyColor(q.difficultyLevel)"
+                :class="getDifficultyColor(question.difficultyLevel)"
               >
-                {{ $formatEnumLabel(DifficultyLevel.Map, q.difficultyLevel) }}
+                {{ $formatEnumLabel(DifficultyLevel.Map, question.difficultyLevel) }}
               </span>
               <span
-                v-if="q.cognitiveLevel"
+                v-if="question.cognitiveLevel"
                 class="rounded-md border px-2.5 py-0.5 text-[10px] font-bold tracking-wider uppercase"
-                :class="getCognitiveColor(q.cognitiveLevel)"
+                :class="getCognitiveColor(question.cognitiveLevel)"
               >
-                {{ $formatEnumLabel(CognitiveLevel.Map, q.cognitiveLevel) }}
+                {{ $formatEnumLabel(CognitiveLevel.Map, question.cognitiveLevel) }}
               </span>
             </div>
           </div>
