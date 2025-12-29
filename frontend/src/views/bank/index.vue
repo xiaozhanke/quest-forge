@@ -563,9 +563,10 @@ onMounted(async () => {
         v-for="(question, index) in questions"
         :key="question.id"
         shadow="hover"
-        body-class="p-4!"
-        class="group hover:border-brand-200!"
+        class="group hover:border-brand-200! cursor-pointer"
         :class="selectedQuestionIds.has(question.id) ? 'border-brand-500! ring-brand-500! ring-2!' : ''"
+        body-class="p-4! flex flex-col h-full"
+        @click="openDetail(question)"
       >
         <!-- 选择复选框 -->
         <div
@@ -590,6 +591,7 @@ onMounted(async () => {
           <button
             title="编辑"
             class="hover:text-brand-600 cursor-pointer border-none bg-transparent p-1 text-slate-400 transition-colors"
+            @click.stop
           >
             <pencil :size="18" />
           </button>
@@ -609,7 +611,7 @@ onMounted(async () => {
               <span class="mr-1 font-mono text-sm font-bold text-slate-500 select-none">{{ index + 1 }}.</span>
 
               <span
-                class="rounded-md border bg-blue-100 px-2.5 py-0.5 text-[10px] font-bold tracking-wider text-blue-800 uppercase border-blue-200"
+                class="rounded-md border border-blue-200 bg-blue-100 px-2.5 py-0.5 text-[10px] font-bold tracking-wider text-blue-800 uppercase"
               >
                 {{ $formatEnumLabel(QuestionType.Map, question.questionType) }}
               </span>
@@ -640,7 +642,7 @@ onMounted(async () => {
         </div>
 
         <!-- Main Content -->
-        <div class="relative z-10 flex-1 cursor-pointer px-0 py-2" @click="openDetail(question)">
+        <div class="relative z-10 flex-1 px-0 py-2">
           <div class="text-sm leading-relaxed font-medium text-slate-800">
             <MarkdownRender :content="question.stem" />
           </div>
@@ -656,9 +658,11 @@ onMounted(async () => {
             <div
               v-for="(opt, idx) in parseOptions(question.options)"
               :key="idx"
-              class="flex items-start gap-2 rounded p-1 text-sm text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"
+              class="flex items-start gap-2 rounded p-1 text-sm text-slate-600 transition-colors"
             >
-              <span class="block w-full pl-[1.4em] -indent-[1.4em] leading-relaxed break-words">{{ opt.content }}</span>
+              <span class="block w-full pl-[1.4em] -indent-[1.4em] leading-relaxed wrap-break-word">{{
+                opt.content
+              }}</span>
             </div>
           </div>
         </div>
@@ -683,7 +687,7 @@ onMounted(async () => {
           <div class="flex gap-3">
             <button
               class="hover:border-brand-100 hover:bg-brand-50 hover:text-brand-600 cursor-pointer rounded-lg border border-transparent px-3 py-1.5 text-xs font-medium text-slate-500 transition-colors"
-              @click="openDetail(question)"
+              @click.stop="openDetail(question)"
             >
               查看解析
             </button>
