@@ -16,7 +16,6 @@ import { getQuestionPage, deleteQuestion, deleteQuestions } from '@/api/question
 import type { Question, QuestionQuery } from '@/types/question'
 import type { PageParams } from '@/types/api'
 import MarkdownRender from '@/components/markdown/MarkdownRender.vue'
-import QuestionDetailModal from '@/components/QuestionDetailModal.vue'
 import { useInfiniteScroll } from '@vueuse/core'
 import { Grade, Subject } from '@/enums/modules/common'
 import { getRegionTree } from '@/api/system'
@@ -734,8 +733,6 @@ onMounted(async () => {
       <p class="text-lg font-medium text-slate-600">未找到匹配数据</p>
       <p class="mt-1 text-sm">请尝试调整搜索关键字或筛选条件</p>
     </div>
-
-    <QuestionDetailModal v-model="showDetailModal" :question="currentQuestion" />
   </div>
 </template>
 
