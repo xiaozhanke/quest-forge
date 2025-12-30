@@ -56,5 +56,5 @@ export function deletePaper(id: string) {
  * 批量删除试卷
  */
 export function deletePapers(ids: string[]) {
-  return request.delete<void>('/papers/batch', { data: ids })
+  return request.delete<void>('/papers', { data: ids })
 }

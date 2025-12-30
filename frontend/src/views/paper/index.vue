@@ -267,11 +267,12 @@ const handleDownloadPaper = async (paper: Paper) => {
   await downloadFile(paper.fileId, paper.title)
 }
 
+// 监听滚动
 const scrollContainer = inject<Ref<HTMLElement | null>>('SCROLL_CONTAINER')
 useInfiniteScroll(
   scrollContainer,
-  () => {
-    void loadPaperList()
+  async () => {
+    await loadPaperList()
   },
   { distance: 50 },
 )
@@ -293,7 +294,7 @@ onMounted(async () => {
       @submit.prevent
     >
       <div class="order-1 min-w-[140px] flex-1 transition-all duration-300 ease-in-out lg:w-56 lg:flex-none">
-        <el-form-item prop="title" class="">
+        <el-form-item prop="title">
           <el-input
             v-model="queryForm.title"
             placeholder="搜索试卷标题..."
@@ -314,7 +315,7 @@ onMounted(async () => {
         <transition name="el-fade-in-linear">
           <el-button plain class="px-3! sm:px-4!" @click="handleReset">
             <div class="flex items-center gap-1">
-              <RotateCcw :size="16" />
+              <rotate-ccw :size="16" />
               <span class="hidden sm:inline">重置</span>
             </div>
           </el-button>
@@ -517,161 +518,154 @@ onMounted(async () => {
       </el-select>
     </div>
 
-    <div class="min-h-[200px]">
-      <div class="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-        <el-card
-          v-for="paper in paperList"
-          :key="paper.id"
-          shadow="hover"
-          body-class="p-0!"
-          class="group hover:border-brand-200!"
-          :class="selectedPaperIds.has(paper.id) ? 'border-brand-500! ring-brand-500! ring-2!' : ''"
+    <div v-if="paperList.length > 0" class="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+      <el-card
+        v-for="paper in paperList"
+        :key="paper.id"
+        shadow="hover"
+        body-class="p-0!"
+        class="group hover:border-brand-200!"
+        :class="selectedPaperIds.has(paper.id) ? 'border-brand-500! ring-brand-500! ring-2!' : ''"
+      >
+        <!-- 选择复选框 -->
+        <div
+          class="absolute top-3 left-3 z-30 opacity-0 transition-opacity group-hover:opacity-100"
+          :class="{ 'opacity-100': selectedPaperIds.has(paper.id) }"
         >
-          <!-- 选择复选框 -->
-          <div
-            class="absolute top-3 left-3 z-30 opacity-0 transition-opacity group-hover:opacity-100"
-            :class="{ 'opacity-100': selectedPaperIds.has(paper.id) }"
+          <button
+            class="flex h-5 w-5 cursor-pointer items-center justify-center rounded border transition-colors"
+            :class="
+              selectedPaperIds.has(paper.id)
+                ? 'border-brand-500 bg-brand-500 text-white'
+                : 'hover:border-brand-300 border-slate-300 bg-white/80 text-transparent shadow-sm backdrop-blur'
+            "
+            @click.stop="toggleSelectPaper(paper.id)"
           >
-            <button
-              class="flex h-5 w-5 cursor-pointer items-center justify-center rounded border transition-colors"
-              :class="
-                selectedPaperIds.has(paper.id)
-                  ? 'border-brand-500 bg-brand-500 text-white'
-                  : 'hover:border-brand-300 border-slate-300 bg-white/80 text-transparent shadow-sm backdrop-blur'
-              "
-              @click.stop="toggleSelectPaper(paper.id)"
-            >
-              <check :size="14" :stroke-width="3" />
-            </button>
-          </div>
+            <check :size="14" :stroke-width="3" />
+          </button>
+        </div>
 
-          <!-- 操作按钮 -->
-          <div class="absolute top-3 right-3 z-30 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-            <button
-              v-if="paper.fileId"
-              title="下载试卷"
-              class="cursor-pointer border-none bg-transparent p-1 text-slate-400 transition-colors hover:text-green-600"
-              @click.stop="handleDownloadPaper(paper)"
-            >
-              <download :size="18" />
-            </button>
-
-            <button
-              title="编辑信息"
-              class="hover:text-brand-600 cursor-pointer border-none bg-transparent p-1 text-slate-400 transition-colors"
-              @click.stop="handleEditPaper(paper)"
-            >
-              <pencil :size="18" />
-            </button>
-            <button
-              title="删除试卷"
-              class="cursor-pointer border-none bg-transparent p-1 text-slate-400 transition-colors hover:text-red-500"
-              @click.stop="handleDeletePaper(paper)"
-            >
-              <trash2 :size="18" />
-            </button>
-          </div>
-
-          <!-- 预览/缩略图 -->
-          <div
-            class="relative flex h-40 cursor-pointer items-center justify-center overflow-hidden border-b border-slate-100 bg-slate-100 transition-colors group-hover:bg-slate-50"
-            @click.stop="handleViewPaper(paper)"
+        <!-- 操作按钮 -->
+        <div class="absolute top-3 right-3 z-30 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+          <button
+            v-if="paper.fileId"
+            title="下载试卷"
+            class="cursor-pointer border-none bg-transparent p-1 text-slate-400 transition-colors hover:text-green-600"
+            @click.stop="handleDownloadPaper(paper)"
           >
+            <download :size="18" />
+          </button>
+
+          <button
+            title="编辑信息"
+            class="hover:text-brand-600 cursor-pointer border-none bg-transparent p-1 text-slate-400 transition-colors"
+            @click.stop="handleEditPaper(paper)"
+          >
+            <pencil :size="18" />
+          </button>
+          <button
+            title="删除试卷"
+            class="cursor-pointer border-none bg-transparent p-1 text-slate-400 transition-colors hover:text-red-500"
+            @click.stop="handleDeletePaper(paper)"
+          >
+            <trash2 :size="18" />
+          </button>
+        </div>
+
+        <!-- 预览/缩略图 -->
+        <div
+          class="relative flex h-40 cursor-pointer items-center justify-center overflow-hidden border-b border-slate-100 bg-slate-100 transition-colors group-hover:bg-slate-50"
+          @click.stop="handleViewPaper(paper)"
+        >
+          <div
+            v-if="paper.sourceType === 'UPLOAD'"
+            class="group-hover:text-brand-500 flex flex-col items-center gap-2 text-slate-300 transition-colors"
+          >
+            <file-check :size="48" />
+            <span class="text-xs font-medium tracking-wider uppercase">
+              {{ $formatEnumLabel(PaperSourceType.Map, paper.sourceType) }}
+            </span>
+          </div>
+          <div v-else class="relative h-full w-full p-6">
             <div
-              v-if="paper.sourceType === 'UPLOAD'"
-              class="group-hover:text-brand-500 flex flex-col items-center gap-2 text-slate-300 transition-colors"
+              class="flex h-full w-full scale-90 flex-col items-center gap-2 rounded border border-slate-200 bg-white pt-4 opacity-80 shadow-sm transition-transform group-hover:scale-100"
             >
-              <file-check :size="48" />
-              <span class="text-xs font-medium tracking-wider uppercase">
-                {{ $formatEnumLabel(PaperSourceType.Map, paper.sourceType) }}
+              <div class="h-2 w-16 rounded bg-slate-200"></div>
+              <div class="h-2 w-24 rounded bg-slate-100"></div>
+              <div class="mt-2 w-full space-y-2 px-4">
+                <div class="h-1 w-full bg-slate-100"></div>
+                <div class="h-1 w-full bg-slate-100"></div>
+                <div class="h-1 w-3/4 bg-slate-100"></div>
+              </div>
+            </div>
+            <div
+              class="absolute inset-0 flex items-center justify-center bg-green-50/20 text-green-600 opacity-0 transition-opacity group-hover:opacity-100"
+            >
+              <div
+                class="flex items-center gap-1 rounded-full border border-green-100 bg-white/90 px-3 py-1 text-xs font-bold shadow-sm backdrop-blur"
+              >
+                <eye :size="12" /> 预览
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex flex-1 cursor-pointer flex-col justify-between gap-4 p-4" @click.stop="handleViewPaper(paper)">
+          <!-- 试卷标题 -->
+          <h3 class="text-lg leading-snug font-bold text-slate-900" :title="paper.title">
+            {{ paper.title }}
+          </h3>
+
+          <!-- 试卷元数据 -->
+          <div class="flex flex-col gap-2">
+            <div class="flex flex-wrap gap-2">
+              <span
+                v-if="paper.year"
+                class="rounded-md border border-slate-100 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-600"
+              >
+                {{ paper.year }}年
+              </span>
+              <span
+                v-if="paper.region"
+                class="rounded-md border border-slate-100 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-600"
+              >
+                {{ paper.region }}
+              </span>
+              <span
+                v-if="paper.grade"
+                class="rounded-md border border-slate-100 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-600"
+              >
+                {{ $formatEnumLabel(Grade.Map, paper.grade) }}
+              </span>
+              <span
+                v-if="paper.subject"
+                class="rounded-md border border-slate-100 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-600"
+              >
+                {{ $formatEnumLabel(Subject.Map, paper.subject) }}
+              </span>
+              <span
+                v-if="paper.paperType"
+                class="rounded-md border border-slate-100 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-600"
+              >
+                {{ $formatEnumLabel(PaperType.Map, paper.paperType) }}
               </span>
             </div>
-            <div v-else class="relative h-full w-full p-6">
-              <div
-                class="flex h-full w-full scale-90 flex-col items-center gap-2 rounded border border-slate-200 bg-white pt-4 opacity-80 shadow-sm transition-transform group-hover:scale-100"
-              >
-                <div class="h-2 w-16 rounded bg-slate-200"></div>
-                <div class="h-2 w-24 rounded bg-slate-100"></div>
-                <div class="mt-2 w-full space-y-2 px-4">
-                  <div class="h-1 w-full bg-slate-100"></div>
-                  <div class="h-1 w-full bg-slate-100"></div>
-                  <div class="h-1 w-3/4 bg-slate-100"></div>
-                </div>
+
+            <!-- 卡片底部 -->
+            <div class="mt-auto flex items-center justify-between border-t border-slate-50 pt-2 text-xs text-slate-400">
+              <div class="flex items-center gap-4">
+                <span class="flex items-center gap-1 font-medium text-slate-500" title="题目数量">
+                  <file-text :size="14" /> {{ paper.questionIds?.length || 0 }} 题
+                </span>
               </div>
-              <div
-                class="absolute inset-0 flex items-center justify-center bg-green-50/20 text-green-600 opacity-0 transition-opacity group-hover:opacity-100"
-              >
-                <div
-                  class="flex items-center gap-1 rounded-full border border-green-100 bg-white/90 px-3 py-1 text-xs font-bold shadow-sm backdrop-blur"
-                >
-                  <eye :size="12" /> 预览
-                </div>
+              <div class="flex items-center gap-2">
+                <span v-if="paper.creator" class="font-medium">{{ paper.creator }}</span>
+                <span>{{ $formatDateTime(paper.createTime) }}</span>
               </div>
             </div>
           </div>
-
-          <div
-            class="flex flex-1 cursor-pointer flex-col justify-between gap-4 p-4"
-            @click.stop="handleViewPaper(paper)"
-          >
-            <!-- 试卷标题 -->
-            <h3 class="text-lg leading-snug font-bold text-slate-900" :title="paper.title">
-              {{ paper.title }}
-            </h3>
-
-            <!-- 试卷元数据 -->
-            <div class="flex flex-col gap-2">
-              <div class="flex flex-wrap gap-2">
-                <span
-                  v-if="paper.year"
-                  class="rounded-md border border-slate-100 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-600"
-                >
-                  {{ paper.year }}年
-                </span>
-                <span
-                  v-if="paper.region"
-                  class="rounded-md border border-slate-100 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-600"
-                >
-                  {{ paper.region }}
-                </span>
-                <span
-                  v-if="paper.grade"
-                  class="rounded-md border border-slate-100 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-600"
-                >
-                  {{ $formatEnumLabel(Grade.Map, paper.grade) }}
-                </span>
-                <span
-                  v-if="paper.subject"
-                  class="rounded-md border border-slate-100 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-600"
-                >
-                  {{ $formatEnumLabel(Subject.Map, paper.subject) }}
-                </span>
-                <span
-                  v-if="paper.paperType"
-                  class="rounded-md border border-slate-100 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-600"
-                >
-                  {{ $formatEnumLabel(PaperType.Map, paper.paperType) }}
-                </span>
-              </div>
-
-              <!-- 卡片底部 -->
-              <div
-                class="mt-auto flex items-center justify-between border-t border-slate-50 pt-2 text-xs text-slate-400"
-              >
-                <div class="flex items-center gap-4">
-                  <span class="flex items-center gap-1 font-medium text-slate-500" title="题目数量">
-                    <file-text :size="14" /> {{ paper.questionIds?.length || 0 }} 题
-                  </span>
-                </div>
-                <div class="flex items-center gap-2">
-                  <span v-if="paper.creator" class="font-medium">{{ paper.creator }}</span>
-                  <span>{{ $formatDateTime(paper.createTime) }}</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </el-card>
-      </div>
+        </div>
+      </el-card>
     </div>
 
     <!-- 加载中 / 结束状态 -->
@@ -692,9 +686,13 @@ onMounted(async () => {
     <!-- 空状态 -->
     <div
       v-if="!loading && paperList.length === 0"
-      class="flex w-full items-center justify-center gap-2 py-4 text-center text-sm text-slate-400"
+      class="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-white py-24 text-slate-400"
     >
-      暂无试卷数据
+      <div class="mb-4 rounded-full bg-slate-50 p-4">
+        <search :size="32" class="opacity-40" />
+      </div>
+      <p class="text-lg font-medium text-slate-600">未找到匹配数据</p>
+      <p class="mt-1 text-sm">请尝试调整搜索关键字或筛选条件</p>
     </div>
 
     <paper-form-dialog
