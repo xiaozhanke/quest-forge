@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { useAuthStore } from '@/stores/auth'
+import { usePaperStore } from '@/stores/paper'
 import { useRoute, useRouter } from 'vue-router'
-import { LayoutDashboard, Library, FileText, Shield, LogOut, FileCheck } from 'lucide-vue-next'
+import { LayoutDashboard, Library, FileText, Shield, LogOut, FileCheck, ShoppingBag } from 'lucide-vue-next'
 import logoImg from '@/assets/images/logo.jpeg'
 import UserCenter from '@/views/user/index.vue'
 
@@ -91,9 +92,9 @@ const navigateTo = async (path: string) => {
   await router.push(path)
 }
 
-// 模拟试卷计数
-// TODO: 放入全局状态管理
-const paperQuestionsCount = ref(0)
+// 试卷计数
+const paperStore = usePaperStore()
+const paperQuestionsCount = computed(() => paperStore.count)
 
 // 滚动容器 Ref
 const mainContentRef = ref<HTMLElement | null>(null)
@@ -176,7 +177,10 @@ watch(
               title="当前试卷题目数"
               @click="navigateTo('/studio')"
             >
-              {{ paperQuestionsCount }}
+              <transition mode="out-in" enter-active-class="animate-switch-in" leave-active-class="animate-switch-out">
+                <span v-if="paperQuestionsCount > 0" :key="paperQuestionsCount">{{ paperQuestionsCount }}</span>
+                <shopping-bag v-else key="empty" :size="16" />
+              </transition>
             </div>
 
             <!-- 个人中心 -->

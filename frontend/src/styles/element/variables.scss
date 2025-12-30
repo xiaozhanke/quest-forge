@@ -11,6 +11,15 @@
   // 主颜色的深色
   --el-color-primary-dark-2: var(--color-brand-700);
 
+  // 成功颜色 (覆盖默认的绿色，使用 Emerald 色系)
+  --el-color-success: #10b981;
+  --el-color-success-light-3: #34d399;
+  --el-color-success-light-5: #6ee7b7;
+  --el-color-success-light-7: #a7f3d0;
+  --el-color-success-light-8: #d1fae5;
+  --el-color-success-light-9: #ecfdf5;
+  --el-color-success-dark-2: #059669;
+
   // 圆角
   --el-border-radius-base: var(--radius-xl);
   --el-border-radius-small: var(--radius-md);

@@ -3,7 +3,7 @@ export interface Question {
   subject: string
   grade: string
   questionType: string
-  difficultyValue?: number
+  difficultyValue?: string
   difficultyLevel?: string
   cognitiveLevel?: string
   thinkingLevel?: string
@@ -47,7 +47,8 @@ export interface QuestionQuery {
   difficultyLevel?: string
   cognitiveLevel?: string
   thinkingLevel?: string
-  region?: string
-  year?: string
+  paperYear?: string
+  paperRegion?: string
+  paperType?: string
   keyword?: string
 }

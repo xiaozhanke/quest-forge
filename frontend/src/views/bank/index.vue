@@ -9,6 +9,8 @@ import {
   RotateCcw,
   Check,
   ArrowUpDown,
+  ShoppingBag,
+  CheckCircle2,
 } from 'lucide-vue-next'
 import { getQuestionPage, deleteQuestion, deleteQuestions } from '@/api/question'
 import type { Question, QuestionQuery } from '@/types/question'
@@ -21,10 +23,13 @@ import { getRegionTree } from '@/api/system'
 import type { RegionOption } from '@/types/region'
 import { QuestionType, DifficultyLevel, CognitiveLevel, ThinkingLevel } from '@/enums/modules/question'
 import type { FormInstance, CascaderInstance } from 'element-plus'
+import { usePaperStore } from '@/stores/paper'
 
 defineOptions({
   name: 'QuestionManagement',
 })
+
+const paperStore = usePaperStore()
 
 // --- 状态定义 ---
 const loading = ref(false)
@@ -256,6 +261,7 @@ const parseOptions = (optionsJson?: string) => {
   try {
     const opts = JSON.parse(optionsJson)
     if (Array.isArray(opts)) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       return opts.map((opt: any) => {
         if (typeof opt === 'string') {
           return { content: opt }
@@ -569,16 +575,13 @@ onMounted(async () => {
         @click="openDetail(question)"
       >
         <!-- 选择复选框 -->
-        <div
-          class="absolute top-4 left-4 z-30 opacity-100 transition-opacity"
-          :class="{ 'opacity-100': selectedQuestionIds.has(question.id) }"
-        >
+        <div class="absolute top-4 left-4 z-30">
           <button
             class="flex h-5 w-5 cursor-pointer items-center justify-center rounded border transition-colors"
             :class="
               selectedQuestionIds.has(question.id)
                 ? 'border-brand-500 bg-brand-500 text-white'
-                : 'hover:border-brand-300 border-slate-300 bg-white/80 text-transparent shadow-sm backdrop-blur'
+                : 'hover:border-brand-300 border-slate-300 bg-white/80 text-transparent backdrop-blur'
             "
             @click.stop="toggleSelectQuestion(question.id)"
           >
@@ -604,7 +607,7 @@ onMounted(async () => {
           </button>
         </div>
 
-        <!-- Header Info -->
+        <!-- 头部信息 -->
         <div class="relative z-10 px-0 pt-0 pl-7">
           <div class="flex items-start justify-between">
             <div class="flex flex-wrap items-center gap-2">
@@ -641,13 +644,13 @@ onMounted(async () => {
           </div>
         </div>
 
-        <!-- Main Content -->
+        <!-- 主要内容 -->
         <div class="relative z-10 flex-1 px-0 py-2">
           <div class="text-sm leading-relaxed font-medium text-slate-800">
-            <MarkdownRender :content="question.stem" />
+            <markdown-render :content="question.stem" />
           </div>
 
-          <!-- Options Preview -->
+          <!-- 选项预览 -->
           <div
             v-if="
               ['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'TRUE_FALSE', 'NUMBER_SELECTION'].includes(question.questionType) &&
@@ -656,18 +659,18 @@ onMounted(async () => {
             class="mt-4 grid grid-cols-2 gap-x-4 gap-y-2"
           >
             <div
-              v-for="(opt, idx) in parseOptions(question.options)"
-              :key="idx"
+              v-for="(option, optionIndex) in parseOptions(question.options)"
+              :key="optionIndex"
               class="flex items-start gap-2 rounded p-1 text-sm text-slate-600 transition-colors"
             >
-              <span class="block w-full pl-[1.4em] -indent-[1.4em] leading-relaxed wrap-break-word">{{
-                opt.content
-              }}</span>
+              <div class="block w-full pl-[2em] -indent-[2em] leading-relaxed wrap-break-word">
+                <markdown-render :content="option.content" />
+              </div>
             </div>
           </div>
         </div>
 
-        <!-- Footer Tags & Actions -->
+        <!-- 底部标签与操作 -->
         <div class="relative z-10 flex items-center justify-between border-t border-slate-50 pt-2">
           <div class="flex max-w-[60%] flex-wrap gap-1.5">
             <span
@@ -684,14 +687,23 @@ onMounted(async () => {
             </span>
           </div>
 
-          <div class="flex gap-3">
-            <button
-              class="hover:border-brand-100 hover:bg-brand-50 hover:text-brand-600 cursor-pointer rounded-lg border border-transparent px-3 py-1.5 text-xs font-medium text-slate-500 transition-colors"
-              @click.stop="openDetail(question)"
-            >
-              查看解析
-            </button>
-          </div>
+          <el-button
+            size="small"
+            :type="paperStore.hasQuestion(question.id) ? 'success' : 'primary'"
+            :plain="!paperStore.hasQuestion(question.id)"
+            @click.stop="paperStore.toggleQuestion(question)"
+          >
+            <transition mode="out-in" enter-active-class="animate-switch-in" leave-active-class="animate-switch-out">
+              <div v-if="paperStore.hasQuestion(question.id)" class="flex items-center">
+                <check-circle2 :size="14" />
+                <span class="ml-1 hidden sm:inline">已加入</span>
+              </div>
+              <div v-else class="flex items-center">
+                <shopping-bag :size="14" />
+                <span class="ml-1 hidden sm:inline">加入试题篮</span>
+              </div>
+            </transition>
+          </el-button>
         </div>
       </el-card>
     </div>
