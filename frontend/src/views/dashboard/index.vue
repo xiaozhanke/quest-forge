@@ -2,6 +2,7 @@
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { UploadCloud, ChevronRight, Library, FileText, MoreVertical, BrainCircuit, Plus } from 'lucide-vue-next'
+import PaperUpload from '@/views/paper/PaperUpload.vue'
 
 defineOptions({
   name: 'DashboardIndex',
@@ -9,6 +10,7 @@ defineOptions({
 
 const router = useRouter()
 const authStore = useAuthStore()
+const paperUploadVisible = ref(false)
 
 const userNickname = computed(() => authStore.profile?.nickname || '用户')
 
@@ -44,16 +46,29 @@ const navigateTo = async (path: string) => {
 }
 
 const openUploadModal = () => {
-  // TODO: Implement upload modal logic
-  console.log('Open upload modal')
+  paperUploadVisible.value = true
 }
+
+const handleUploadSuccess = () => {
+  // TODO: 处理首页上传试卷成功事件
+  console.log('File uploaded successfully')
+}
+
+// 动态问候语
+const greeting = computed(() => {
+  const hour = new Date().getHours()
+  if (hour >= 5 && hour < 12) return '早上好'
+  if (hour >= 12 && hour < 14) return '中午好'
+  if (hour >= 14 && hour < 19) return '下午好'
+  return '晚上好'
+})
 </script>
 
 <template>
-  <div class="max-w-6xl mx-auto pt-8 px-6 pb-20 animate-slide-up">
+  <div class="animate-slide-up mx-auto max-w-6xl px-6 pt-8 pb-20">
     <header class="mb-12">
-      <h1 class="text-3xl font-bold text-slate-900 mb-2 tracking-tight">
-        早上好, <span class="text-brand-600">{{ userNickname }}</span>
+      <h1 class="mb-2 text-3xl font-bold tracking-tight text-slate-900">
+        {{ greeting }}, <span class="text-brand-600">{{ userNickname }}</span>
       </h1>
       <p class="text-slate-500">
         您的智能备课工作台已就绪。DeepSeek 智脑为您处理了
@@ -62,50 +77,50 @@ const openUploadModal = () => {
     </header>
 
     <!-- 快捷操作网格 -->
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
+    <div class="mb-12 grid grid-cols-1 gap-6 md:grid-cols-3">
       <!-- 操作卡片 1: 上传 -->
       <button
-        class="group relative h-64 bg-gradient-to-br from-brand-600 to-brand-700 rounded-3xl shadow-lg hover:shadow-xl hover:-translate-y-1 transition-all duration-300 text-left overflow-hidden p-8 flex flex-col justify-between border-none cursor-pointer"
+        class="group from-brand-600 to-brand-700 relative flex h-64 cursor-pointer flex-col justify-between overflow-hidden rounded-3xl border-none bg-linear-to-br p-8 text-left shadow-lg transition-all duration-300 hover:-translate-y-1 hover:shadow-xl"
         @click="openUploadModal"
       >
         <div
-          class="absolute top-0 right-0 w-48 h-48 bg-white opacity-10 rounded-full -mr-16 -mt-16 blur-2xl group-hover:scale-150 transition-transform duration-700"
+          class="absolute top-0 right-0 -mt-16 -mr-16 h-48 w-48 rounded-full bg-white opacity-10 blur-2xl transition-transform duration-700 group-hover:scale-150"
         ></div>
         <div class="relative z-10">
           <div
-            class="w-12 h-12 bg-white/20 backdrop-blur-md rounded-2xl flex items-center justify-center text-white mb-4 shadow-inner"
+            class="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-white/20 text-white shadow-inner backdrop-blur-md"
           >
             <upload-cloud :size="24" />
           </div>
-          <h3 class="text-2xl font-bold text-white mb-2">智能导入</h3>
-          <p class="text-brand-100 text-sm font-medium leading-relaxed">
-            拖拽上传整卷 PDF 或图片。<br />OCR + DeepSeek 批量解析。
+          <h3 class="mb-2 text-2xl font-bold text-white">智能导入</h3>
+          <p class="text-brand-100 text-sm leading-relaxed font-medium">
+            拖拽上传 Word (.docx) 试卷。<br />AI 自动解析试题结构。
           </p>
         </div>
-        <div class="relative z-10 flex items-center text-white text-sm font-semibold group-hover:gap-2 transition-all">
+        <div class="relative z-10 flex items-center text-sm font-semibold text-white transition-all group-hover:gap-2">
           开始导入 <chevron-right :size="16" />
         </div>
       </button>
 
       <!-- 操作卡片 2: 题库 -->
       <button
-        class="group relative h-64 bg-white rounded-3xl shadow-sm border border-slate-200 hover:border-blue-200 hover:shadow-xl hover:-translate-y-1 transition-all duration-300 text-left overflow-hidden p-8 flex flex-col justify-between cursor-pointer"
+        class="group hover:border-brand-200 relative flex h-64 cursor-pointer flex-col justify-between overflow-hidden rounded-3xl border border-slate-200 bg-white p-8 text-left shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-xl"
         @click="navigateTo('/bank')"
       >
         <div
-          class="absolute top-0 right-0 w-32 h-32 bg-blue-50 rounded-full -mr-10 -mt-10 group-hover:scale-150 transition-transform duration-500 opacity-60"
+          class="bg-brand-50 absolute top-0 right-0 -mt-10 -mr-10 h-32 w-32 rounded-full opacity-60 transition-transform duration-500 group-hover:scale-150"
         ></div>
         <div class="relative z-10">
-          <div class="w-12 h-12 bg-blue-100 rounded-2xl flex items-center justify-center text-blue-600 mb-4">
+          <div class="bg-brand-100 text-brand-600 mb-4 flex h-12 w-12 items-center justify-center rounded-2xl">
             <library :size="24" />
           </div>
-          <h3 class="text-2xl font-bold text-slate-900 mb-2">资源题库</h3>
-          <p class="text-slate-500 text-sm leading-relaxed">
+          <h3 class="mb-2 text-2xl font-bold text-slate-900">资源题库</h3>
+          <p class="text-sm leading-relaxed text-slate-500">
             管理您的 2,450+ 精选试题资源。<br />支持编辑、打标、查重。
           </p>
         </div>
         <div
-          class="relative z-10 flex items-center text-blue-600 text-sm font-semibold group-hover:gap-2 transition-all"
+          class="text-brand-600 relative z-10 flex items-center text-sm font-semibold transition-all group-hover:gap-2"
         >
           进入题库 <chevron-right :size="16" />
         </div>
@@ -113,21 +128,21 @@ const openUploadModal = () => {
 
       <!-- 操作卡片 3: 组卷 -->
       <button
-        class="group relative h-64 bg-white rounded-3xl shadow-sm border border-slate-200 hover:border-green-200 hover:shadow-xl hover:-translate-y-1 transition-all duration-300 text-left overflow-hidden p-8 flex flex-col justify-between cursor-pointer"
+        class="group relative flex h-64 cursor-pointer flex-col justify-between overflow-hidden rounded-3xl border border-slate-200 bg-white p-8 text-left shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-green-200 hover:shadow-xl"
         @click="navigateTo('/studio')"
       >
         <div
-          class="absolute top-0 right-0 w-32 h-32 bg-green-50 rounded-full -mr-10 -mt-10 group-hover:scale-150 transition-transform duration-500 opacity-60"
+          class="absolute top-0 right-0 -mt-10 -mr-10 h-32 w-32 rounded-full bg-green-50 opacity-60 transition-transform duration-500 group-hover:scale-150"
         ></div>
         <div class="relative z-10">
-          <div class="w-12 h-12 bg-green-100 rounded-2xl flex items-center justify-center text-green-600 mb-4">
+          <div class="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-green-100 text-green-600">
             <file-text :size="24" />
           </div>
-          <h3 class="text-2xl font-bold text-slate-900 mb-2">试卷工坊</h3>
-          <p class="text-slate-500 text-sm leading-relaxed">可视化组卷。<br />拖拽排版，一键导出 Word/PDF。</p>
+          <h3 class="mb-2 text-2xl font-bold text-slate-900">试卷工坊</h3>
+          <p class="text-sm leading-relaxed text-slate-500">可视化组卷。<br />拖拽排版，一键导出 Word/PDF。</p>
         </div>
         <div
-          class="relative z-10 flex items-center text-green-600 text-sm font-semibold group-hover:gap-2 transition-all"
+          class="relative z-10 flex items-center text-sm font-semibold text-green-600 transition-all group-hover:gap-2"
         >
           新建试卷 <chevron-right :size="16" />
         </div>
@@ -135,12 +150,12 @@ const openUploadModal = () => {
     </div>
 
     <!-- 分析 / 动态区域 -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
-      <div class="lg:col-span-2 bg-white rounded-3xl p-8 border border-slate-100 shadow-sm">
-        <div class="flex items-center justify-between mb-6">
+    <div class="grid grid-cols-1 gap-8 lg:grid-cols-3">
+      <div class="rounded-3xl border border-slate-100 bg-white p-8 shadow-sm lg:col-span-2">
+        <div class="mb-6 flex items-center justify-between">
           <h3 class="text-lg font-bold text-slate-800">最近动态</h3>
           <button
-            class="text-slate-400 hover:text-brand-600 transition-colors bg-transparent border-none cursor-pointer"
+            class="hover:text-brand-600 cursor-pointer border-none bg-transparent text-slate-400 transition-colors"
           >
             <more-vertical :size="20" />
           </button>
@@ -149,10 +164,10 @@ const openUploadModal = () => {
           <div
             v-for="(item, i) in recentActivities"
             :key="i"
-            class="flex items-start p-4 rounded-2xl hover:bg-slate-50 transition-colors cursor-pointer border border-transparent hover:border-slate-100"
+            class="flex cursor-pointer items-start rounded-2xl border border-transparent p-4 transition-colors hover:border-slate-100 hover:bg-slate-50"
           >
             <div
-              class="w-10 h-10 rounded-xl flex items-center justify-center mr-4 shrink-0"
+              class="mr-4 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
               :class="[item.bg, item.color]"
             >
               <component :is="item.icon" :size="20" />
@@ -161,45 +176,47 @@ const openUploadModal = () => {
               <h4 class="text-sm font-bold text-slate-900">{{ item.title }}</h4>
               <p class="text-sm text-slate-500">{{ item.desc }}</p>
             </div>
-            <span class="text-xs text-slate-400 font-medium">{{ item.time }}</span>
+            <span class="text-xs font-medium text-slate-400">{{ item.time }}</span>
           </div>
         </div>
       </div>
 
-      <div class="bg-slate-900 rounded-3xl p-8 text-white flex flex-col justify-between relative overflow-hidden">
-        <div class="absolute top-0 right-0 w-64 h-64 bg-brand-500 opacity-20 rounded-full blur-3xl -mr-16 -mt-16"></div>
+      <div class="relative flex flex-col justify-between overflow-hidden rounded-3xl bg-slate-900 p-8 text-white">
+        <div class="bg-brand-500 absolute top-0 right-0 -mt-16 -mr-16 h-64 w-64 rounded-full opacity-20 blur-3xl"></div>
         <div class="relative z-10">
-          <h3 class="text-lg font-bold mb-1">系统状态</h3>
-          <p class="text-slate-400 text-sm mb-6">所有服务运行正常</p>
+          <h3 class="mb-1 text-lg font-bold">系统状态</h3>
+          <p class="mb-6 text-sm text-slate-400">所有服务运行正常</p>
 
           <div class="space-y-5">
             <div>
-              <div class="flex justify-between text-xs mb-2 text-slate-300">
+              <div class="mb-2 flex justify-between text-xs text-slate-300">
                 <span class="flex items-center gap-1"><library :size="12" /> 存储空间</span>
                 <span>75%</span>
               </div>
-              <div class="w-full bg-slate-700 rounded-full h-1.5">
+              <div class="h-1.5 w-full rounded-full bg-slate-700">
                 <div class="bg-brand-400 h-1.5 rounded-full transition-all duration-1000" style="width: 75%"></div>
               </div>
             </div>
             <div>
-              <div class="flex justify-between text-xs mb-2 text-slate-300">
+              <div class="mb-2 flex justify-between text-xs text-slate-300">
                 <span class="flex items-center gap-1"><brain-circuit :size="12" /> AI 算力配额</span>
                 <span>90%</span>
               </div>
-              <div class="w-full bg-slate-700 rounded-full h-1.5">
-                <div class="bg-green-400 h-1.5 rounded-full transition-all duration-1000" style="width: 90%"></div>
+              <div class="h-1.5 w-full rounded-full bg-slate-700">
+                <div class="h-1.5 rounded-full bg-green-400 transition-all duration-1000" style="width: 90%"></div>
               </div>
             </div>
           </div>
         </div>
 
         <button
-          class="mt-8 w-full py-3 bg-white/10 hover:bg-white/20 backdrop-blur-md rounded-xl text-sm font-medium transition-colors border border-white/10 relative z-10 cursor-pointer text-white"
+          class="relative z-10 mt-8 w-full cursor-pointer rounded-xl border border-white/10 bg-white/10 py-3 text-sm font-medium text-white backdrop-blur-md transition-colors hover:bg-white/20"
         >
           系统设置
         </button>
       </div>
     </div>
+
+    <paper-upload v-model="paperUploadVisible" @success="handleUploadSuccess" />
   </div>
 </template>
