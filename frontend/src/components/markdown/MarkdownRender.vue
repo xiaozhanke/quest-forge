@@ -40,7 +40,7 @@ const htmlContent = computed(() => {
 
 <template>
   <article
-    class="prose prose-slate prose-p:my-2 prose-p:leading-relaxed prose-img:rounded-lg prose-img:shadow-sm prose-img:max-h-80 prose-img:inline-block prose-table:border prose-table:border-collapse prose-table:text-sm prose-th:bg-gray-100 prose-th:p-2 prose-th:border prose-th:border-gray-300 prose-td:p-2 prose-td:border prose-td:border-gray-300 max-w-none"
+    class="prose prose-slate prose-p:my-2 prose-p:leading-relaxed prose-img:max-h-80 prose-img:inline-block prose-table:border prose-table:border-collapse prose-table:text-sm prose-th:bg-gray-100 prose-th:p-2 prose-th:border prose-th:border-gray-300 prose-td:p-2 prose-td:border prose-td:border-gray-300 max-w-none"
     v-html="htmlContent"
   ></article>
 </template>
