@@ -8,11 +8,11 @@ import {
   Filter as FilterIcon,
   Loader2,
   Search,
-  Plus,
   FileText,
   Download,
   RotateCcw,
   ArrowUpDown,
+  UploadCloud,
 } from 'lucide-vue-next'
 import { getPaperPage, deletePaper, deletePapers } from '@/api/paper'
 import { getRegionTree } from '@/api/system'
@@ -183,12 +183,10 @@ const handleDeletePaper = (paper: Paper) => {
         instance.confirmButtonText = '删除中...'
         deletePaper(paper.id)
           .then(() => {
-            ElMessage.success('删除成功')
             done()
             void loadPaperList(true)
           })
           .catch(() => {
-            ElMessage.error('删除失败')
             instance.confirmButtonLoading = false
             instance.confirmButtonText = '确认删除'
           })
@@ -216,12 +214,10 @@ const handleBatchDelete = async () => {
         instance.confirmButtonText = '删除中...'
         deletePapers(Array.from(selectedPaperIds.value))
           .then(() => {
-            ElMessage.success('删除成功')
             done()
             void loadPaperList(true)
           })
           .catch(() => {
-            ElMessage.error('删除失败')
             instance.confirmButtonLoading = false
             instance.confirmButtonText = '确认删除'
           })
@@ -323,7 +319,7 @@ onMounted(async () => {
 
         <el-button type="primary" class="px-3! sm:px-4!" @click="handleImportPaper">
           <div class="flex items-center gap-1">
-            <plus :size="16" />
+            <upload-cloud :size="16" />
             <span class="hidden sm:inline">导入试卷</span>
           </div>
         </el-button>

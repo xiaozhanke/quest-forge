@@ -15,7 +15,6 @@ export const usePaperStore = defineStore('paper', {
     addQuestion(question: Question) {
       if (!this.hasQuestion(question.id)) {
         this.basket.push(question)
-        ElMessage.success('已加入试题篮')
       } else {
         ElMessage.warning('试题已在篮中')
       }
@@ -25,7 +24,6 @@ export const usePaperStore = defineStore('paper', {
       const index = this.basket.findIndex((question) => question.id === questionId)
       if (index > -1) {
         this.basket.splice(index, 1)
-        ElMessage.info('已移除试题')
       }
     },
 

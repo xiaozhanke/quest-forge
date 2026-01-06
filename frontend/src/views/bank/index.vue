@@ -100,8 +100,7 @@ const loadQuestionList = async (reset = false) => {
     }
 
     hasMore.value = !res.last
-  } catch (error) {
-    console.error(error)
+  } catch {
     ElMessage.error('加载题库失败')
     hasMore.value = false
   } finally {
@@ -180,12 +179,10 @@ const handleDelete = (question: Question) => {
         instance.confirmButtonText = '删除中...'
         deleteQuestion(question.id)
           .then(() => {
-            ElMessage.success('删除成功')
             done()
             void loadQuestionList(true)
           })
           .catch(() => {
-            ElMessage.error('删除失败')
             instance.confirmButtonLoading = false
             instance.confirmButtonText = '确认删除'
           })
@@ -213,12 +210,10 @@ const handleBatchDelete = async () => {
         instance.confirmButtonText = '删除中...'
         deleteQuestions(Array.from(selectedQuestionIds.value))
           .then(() => {
-            ElMessage.success('删除成功')
             done()
             void loadQuestionList(true)
           })
           .catch(() => {
-            ElMessage.error('删除失败')
             instance.confirmButtonLoading = false
             instance.confirmButtonText = '确认删除'
           })
@@ -308,8 +303,7 @@ onMounted(async () => {
             class="w-full"
             clearable
             @keyup.enter="handleSearch"
-            @clear="handleSearch"
-            @blur="handleSearch"
+            @change="handleSearch"
           >
             <template #prefix>
               <search :size="18" class="text-slate-400" />
@@ -565,7 +559,7 @@ onMounted(async () => {
 
     <div v-if="questions.length > 0" class="grid grid-cols-1 gap-6 lg:grid-cols-2">
       <el-card
-        v-for="(question, index) in questions"
+        v-for="(question, questionIndex) in questions"
         :key="question.id"
         shadow="hover"
         class="group hover:border-brand-200! cursor-pointer"
@@ -573,50 +567,28 @@ onMounted(async () => {
         body-class="p-4! flex flex-col h-full"
         @click="openDetail(question)"
       >
-        <!-- 选择复选框 -->
-        <div class="absolute top-4 left-4 z-30">
-          <button
-            class="flex h-5 w-5 cursor-pointer items-center justify-center rounded border transition-colors"
-            :class="
-              selectedQuestionIds.has(question.id)
-                ? 'border-brand-500 bg-brand-500 text-white'
-                : 'hover:border-brand-300 border-slate-300 bg-white/80 text-transparent backdrop-blur'
-            "
-            @click.stop="toggleSelectQuestion(question.id)"
-          >
-            <check :size="14" :stroke-width="3" />
-          </button>
-        </div>
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <!-- 选择复选框 -->
+            <button
+              class="flex h-5 w-5 cursor-pointer items-center justify-center rounded border transition-colors"
+              :class="
+                selectedQuestionIds.has(question.id)
+                  ? 'border-brand-500 bg-brand-500 text-white'
+                  : 'hover:border-brand-300 border-slate-300 bg-white/80 text-transparent'
+              "
+              @click.stop="toggleSelectQuestion(question.id)"
+            >
+              <check :size="14" :stroke-width="3" />
+            </button>
 
-        <!-- 操作按钮 -->
-        <div class="absolute top-3 right-3 z-30 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-          <button
-            title="编辑"
-            class="hover:text-brand-600 cursor-pointer border-none bg-transparent p-1 text-slate-400 transition-colors"
-            @click.stop
-          >
-            <pencil :size="18" />
-          </button>
-          <button
-            title="删除"
-            class="cursor-pointer border-none bg-transparent p-1 text-slate-400 transition-colors hover:text-red-500"
-            @click.stop="handleDelete(question)"
-          >
-            <trash2 :size="18" />
-          </button>
-        </div>
-
-        <!-- 头部信息 -->
-        <div class="relative z-10 px-0 pt-0 pl-7">
-          <div class="flex items-start justify-between">
+            <!-- 头部信息 -->
             <div class="flex flex-wrap items-center gap-2">
-              <span class="mr-1 font-mono text-sm font-bold text-slate-500 select-none">{{ index + 1 }}.</span>
+              <span class="font-mono text-sm font-bold text-slate-500 select-none">{{ questionIndex + 1 }}.</span>
 
-              <span
-                class="rounded-md border border-blue-200 bg-blue-100 px-2.5 py-0.5 text-[10px] font-bold tracking-wider text-blue-800 uppercase"
-              >
+              <el-tag size="small" round disable-transitions>
                 {{ $formatEnumLabel(QuestionType.Map, question.questionType) }}
-              </span>
+              </el-tag>
 
               <span
                 v-if="[question.paperYear, question.paperRegion, question.paperTitle].some(Boolean)"
@@ -641,11 +613,29 @@ onMounted(async () => {
               </span>
             </div>
           </div>
+
+          <!-- 操作按钮 -->
+          <div class="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+            <button
+              title="编辑"
+              class="hover:text-brand-600 cursor-pointer border-none bg-transparent p-1 text-slate-400 transition-colors"
+              @click.stop
+            >
+              <pencil :size="18" />
+            </button>
+            <button
+              title="删除"
+              class="cursor-pointer border-none bg-transparent p-1 text-slate-400 transition-colors hover:text-red-500"
+              @click.stop="handleDelete(question)"
+            >
+              <trash2 :size="18" />
+            </button>
+          </div>
         </div>
 
         <!-- 主要内容 -->
-        <div class="relative z-10 flex-1 px-0 py-2">
-          <div class="text-sm leading-relaxed font-medium text-slate-800">
+        <div class="flex-1 py-2">
+          <div class="text-sm text-slate-800">
             <markdown-render :content="question.stem" />
           </div>
 
@@ -655,22 +645,18 @@ onMounted(async () => {
               ['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'TRUE_FALSE', 'NUMBER_SELECTION'].includes(question.questionType) &&
               question.options
             "
-            class="mt-4 grid grid-cols-2 gap-x-4 gap-y-2"
+            class="grid grid-cols-2 gap-2"
           >
-            <div
-              v-for="(option, optionIndex) in parseOptions(question.options)"
-              :key="optionIndex"
-              class="flex items-start gap-2 rounded p-1 text-sm text-slate-600 transition-colors"
-            >
-              <div class="block w-full pl-[2em] -indent-[2em] leading-relaxed wrap-break-word">
-                <markdown-render :content="option.content" />
+            <div v-for="(option, optionIndex) in parseOptions(question.options)" :key="optionIndex">
+              <div class="block w-full pl-[1.25em] -indent-[1.25em] wrap-break-word">
+                <markdown-render :content="option.key ? `${option.key}. ${option.content}` : option.content" />
               </div>
             </div>
           </div>
         </div>
 
         <!-- 底部标签与操作 -->
-        <div class="relative z-10 flex items-center justify-between border-t border-slate-50 pt-2">
+        <div class="flex items-center justify-between border-t border-slate-50 pt-2">
           <div class="flex max-w-[60%] flex-wrap gap-1.5">
             <span
               v-if="question.subject"
