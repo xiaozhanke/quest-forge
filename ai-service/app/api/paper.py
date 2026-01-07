@@ -5,6 +5,7 @@ import uuid
 import logging
 
 from app.services.pandoc_service import PandocService
+from app.services.mineru_service import MineruService
 from app.services.llm_service import LLMService
 
 # 从环境变量读取配置
@@ -18,6 +19,7 @@ logger = logging.getLogger(__name__)
 
 # 实例化服务
 pandoc_service = PandocService(upload_api_url=UPLOAD_API_URL)
+mineru_service = MineruService(upload_api_url=UPLOAD_API_URL)
 llm_service = LLMService(api_key=DEEPSEEK_API_KEY, base_url=DEEPSEEK_BASE_URL)
 
 class AnalyzeRequest(BaseModel):
@@ -50,22 +52,47 @@ async def process_paper_task(file_path: str, callback_url: str):
     
     # 使用 ai-service 目录下的 .tmp 作为临时目录
     ai_service_root = Path(__file__).resolve().parent.parent.parent
-    temp_media_dir = str(ai_service_root / ".tmp" / "pandoc-media" / task_id)
+    
+    # 根据文件扩展名选择处理服务
+    file_ext = Path(file_path).suffix.lower()
+    
+    # 临时目录（根据处理类型不同）
+    temp_output_dir = str(ai_service_root / ".tmp" / f"output-{task_id}")
     
     try:
-        # 1. Pandoc 转换
-        logger.info(f"[{task_id}] 正在将 docx 转换为 markdown...")
-        markdown = await pandoc_service.convert_docx_to_markdown(file_path, temp_media_dir)
-        
-        # 调试：将原始 Markdown 写入临时文件
-        raw_md_path = ai_service_root / ".tmp" / f"{task_id}_raw.md"
-        raw_md_path.parent.mkdir(parents=True, exist_ok=True)
-        raw_md_path.write_text(markdown, encoding="utf-8")
-        logger.info(f"[{task_id}] 原始 Markdown 已保存到: {raw_md_path}")
-        
-        # 2. 图片处理
-        logger.info(f"[{task_id}] 正在处理图片...")
-        processed_markdown = await pandoc_service.process_images_in_markdown(markdown, temp_media_dir)
+        # 1. 文档转换（根据文件类型选择服务）
+        if file_ext == '.pdf':
+            # 使用 MinerU 处理 PDF
+            logger.info(f"[{task_id}] 检测到 PDF 文件，使用 MinerU 处理...")
+            markdown = await mineru_service.convert_pdf_to_markdown(file_path, temp_output_dir)
+            
+            # 调试：将原始 Markdown 写入临时文件
+            raw_md_path = ai_service_root / ".tmp" / f"{task_id}_raw.md"
+            raw_md_path.parent.mkdir(parents=True, exist_ok=True)
+            raw_md_path.write_text(markdown, encoding="utf-8")
+            logger.info(f"[{task_id}] 原始 Markdown 已保存到: {raw_md_path}")
+            
+            # 图片处理
+            logger.info(f"[{task_id}] 正在处理图片...")
+            processed_markdown = await mineru_service.process_images_in_markdown(markdown, temp_output_dir)
+            
+        elif file_ext in ['.docx', '.doc']:
+            # 使用 Pandoc 处理 Word
+            logger.info(f"[{task_id}] 检测到 Word 文件，使用 Pandoc 处理...")
+            markdown = await pandoc_service.convert_docx_to_markdown(file_path, temp_output_dir)
+            
+            # 调试：将原始 Markdown 写入临时文件
+            raw_md_path = ai_service_root / ".tmp" / f"{task_id}_raw.md"
+            raw_md_path.parent.mkdir(parents=True, exist_ok=True)
+            raw_md_path.write_text(markdown, encoding="utf-8")
+            logger.info(f"[{task_id}] 原始 Markdown 已保存到: {raw_md_path}")
+            
+            # 图片处理
+            logger.info(f"[{task_id}] 正在处理图片...")
+            processed_markdown = await pandoc_service.process_images_in_markdown(markdown, temp_output_dir)
+            
+        else:
+            raise ValueError(f"不支持的文件类型: {file_ext}")
         
         # 调试：将处理后的 Markdown 写入临时文件
         processed_md_path = ai_service_root / ".tmp" / f"{task_id}_processed.md"
@@ -117,4 +144,7 @@ async def process_paper_task(file_path: str, callback_url: str):
         # 也可以回调一个错误状态给 Java
     finally:
         # 清理临时文件
-        pandoc_service.cleanup(temp_media_dir)
+        if file_ext == '.pdf':
+            mineru_service.cleanup(temp_output_dir)
+        else:
+            pandoc_service.cleanup(temp_output_dir)
