@@ -64,6 +64,10 @@ class PandocService:
             # 例如: ×10^3^J/hm^2^·a -> $\times 10^{3}\text{J/hm}^{2}\cdot\text{a}$
             output = self._convert_pseudo_formulas_to_latex(output)
             
+            # 后处理：清除图片 alt 文本（如 "AI 生成的内容可能不正确。"）
+            # 例如: ![图示 AI 生成的内容可能不正确。](path) -> ![](path)
+            output = re.sub(r'!\[[^\]]*\]\(', r'![](', output)
+            
             return output
         except Exception as e:
             logger.error(f"Pandoc 转换失败: {e}")
