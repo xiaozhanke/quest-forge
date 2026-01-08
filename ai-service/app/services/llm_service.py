@@ -15,13 +15,34 @@ class LLMService:
         """
         调用 DeepSeek 分析试卷 Markdown 内容 (分块处理版)
         """
-        # 1. 提取元数据 (只看前 500 字符，试卷元数据通常在开头几行)
-        logger.info("正在提取元数据...")
-        metadata = await self._analyze_metadata(markdown_content[:500])
+        # 1. 智能分块
+        logger.info("正在智能分块...")
+        chunks = self._smart_chunk_content(markdown_content)
+        logger.info(f"分块完成，共 {len(chunks)} 个块")
         
-        # 2. 提取内容流 (分块处理)
+        # 保存分块内容到文件 (调试用)
+        import os
+        from pathlib import Path
+        tmp_dir = Path(__file__).resolve().parent.parent / ".tmp"
+        tmp_dir.mkdir(exist_ok=True)
+        for i, chunk in enumerate(chunks):
+            chunk_file = tmp_dir / f"chunk_{i}.md"
+            with open(chunk_file, "w", encoding="utf-8") as f:
+                f.write(chunk)
+            logger.info(f"分块 {i} 已保存到: {chunk_file}")
+        
+        # 2. 提取元数据（块0：试卷头部）
+        logger.info("正在提取元数据...")
+        metadata = await self._analyze_metadata(chunks[0] if chunks else markdown_content[:500])
+        
+        # 3. 提取内容流（块1-N：章节内容）
         logger.info("正在提取内容流...")
-        content_stream = await self._extract_content_in_chunks(markdown_content)
+        content_chunks = chunks[1:] if len(chunks) > 1 else []
+        if not content_chunks:
+            logger.warning("没有内容块可处理！")
+            return PaperAnalysisResult(metadata=metadata, content_stream=[])
+        
+        content_stream = await self._process_content_chunks(content_chunks)
         
         return PaperAnalysisResult(metadata=metadata, content_stream=content_stream)
 
@@ -64,26 +85,91 @@ class LLMService:
             # 返回一个默认的元数据
             return PaperMetadata(title="未命名试卷 (解析失败)", subject="OTHER")
 
-    async def _extract_content_in_chunks(self, content: str) -> List[ContentItem]:
-        # 分块策略：每 2000 字符一块，重叠 500 字符
-        chunk_size = 2000
-        overlap = 500
-        chunks = []
-        start = 0
+    def _smart_chunk_content(self, content: str) -> list:
+        """
+        智能分块策略：优先按章节划分，章节内超长则再细分
+        返回分块列表
+        """
+        import re
         
-        if len(content) <= chunk_size:
-            chunks.append(content)
+        # 识别章节标记的正则（支持多种格式）
+        # - 一、二、三、...
+        # - **一、xxx**（加粗格式）
+        # - 二 、（数字和顿号之间有空格）
+        # - # 一、xxx（Markdown 标题格式）
+        # - 第一部分、第二部分 等
+        section_pattern = r'(?:^|\n)\s*(?:#\s*)?(?:\*\*)?([一二三四五六七八九十百]+\s*[、．.]|第[一二三四五六七八九十百]+[部分章节题])'
+        
+        chunks = []
+        max_chunk_size = 10000  # 单个块的最大字符数 (DeepSeek-chat 支持 64K tokens 输入)
+        overlap = 500  # 重叠字符数
+        
+        # 1. 尝试按章节切分
+        section_matches = list(re.finditer(section_pattern, content))
+        
+        if section_matches:
+            logger.info(f"检测到 {len(section_matches)} 个章节标记")
+            
+            # 提取试卷头部（第一个章节之前的内容）
+            first_section_start = section_matches[0].start()
+            if first_section_start > 0:
+                header = content[:first_section_start].strip()
+                if header:
+                    chunks.append(header)
+            
+            # 按章节切分
+            for i, match in enumerate(section_matches):
+                section_start = match.start()
+                # 章节结束位置 = 下一个章节的起始位置（或内容末尾）
+                section_end = section_matches[i + 1].start() if i + 1 < len(section_matches) else len(content)
+                section_content = content[section_start:section_end].strip()
+                
+                # 如果某个章节内容超长，再按字符切分
+                if len(section_content) > max_chunk_size:
+                    logger.info(f"章节 {i+1} 内容超长 ({len(section_content)} 字符)，进行细分")
+                    # 保留章节标题在每个子块中
+                    section_title_end = section_content.find('\n')
+                    if section_title_end == -1:
+                        section_title_end = min(100, len(section_content))
+                    section_title = section_content[:section_title_end]
+                    section_body = section_content[section_title_end:]
+                    
+                    # 对正文进行字符切分
+                    sub_start = 0
+                    while sub_start < len(section_body):
+                        sub_end = min(sub_start + max_chunk_size - len(section_title), len(section_body))
+                        sub_chunk = section_title + section_body[sub_start:sub_end]
+                        chunks.append(sub_chunk)
+                        
+                        if sub_end == len(section_body):
+                            break
+                        sub_start += (max_chunk_size - len(section_title) - overlap)
+                else:
+                    chunks.append(section_content)
         else:
+            # 如果没有检测到章节，回退到字符切分
+            logger.info("未检测到章节标记，使用字符切分")
+            start = 0
             while start < len(content):
-                end = min(start + chunk_size, len(content))
+                end = min(start + max_chunk_size, len(content))
                 chunks.append(content[start:end])
                 if end == len(content):
                     break
-                start += chunk_size - overlap
-
-        logger.info(f"将内容分成了 {len(chunks)} 个块进行处理。")
+                start += max_chunk_size - overlap
         
-        # 并发处理
+        logger.info(f"智能分块完成，共 {len(chunks)} 个块")
+        for i, chunk in enumerate(chunks):
+            logger.info(f"块 {i}: {len(chunk)} 字符，前50字: {chunk[:50].replace(chr(10), ' ')}")
+        return chunks
+    
+    async def _process_content_chunks(self, chunks: list) -> List[ContentItem]:
+        """
+        并发处理内容块
+        """
+        if not chunks:
+            return []
+        
+        # 并发处理所有块
         tasks = [self._analyze_content_chunk(chunk, i) for i, chunk in enumerate(chunks)]
         results = await asyncio.gather(*tasks)
         
