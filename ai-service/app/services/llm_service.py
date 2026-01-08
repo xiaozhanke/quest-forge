@@ -196,29 +196,45 @@ class LLMService:
 
     async def _analyze_content_chunk(self, chunk: str, index: int) -> List[ContentItem]:
         system_prompt = """
-        你是一个试卷结构分析助手。请将输入的试卷文本流解析为一个有序的【内容节点列表】。
+        你是一名经验丰富的试卷结构分析专家。你的任务是深入理解并精准解析试卷内容。
         
-        节点类型(type)分为两种：
+        【分析步骤】
+        1. **全文通读**：首先仔细阅读提供的文本块，理解试卷的整体结构、题号顺序和上下文逻辑。
+        2. **结构识别**：识别大题（如"一、选择题"）、背景材料（如阅读文章）和具体题目。
+        3. **数据抽取**：在理解的基础上，将内容转换为结构化的 JSON 数据。
+        4. **完整性检查**：确保没有遗漏任何一道题目，特别是紧密排列或格式不规范的题目。
+        
+        【输出目标】
+        请将解析结果输出为包含 `items` 的 JSON 对象。
+        
+        【节点定义】
         1. "SECTION" (材料/大题)：
-           - 当遇到大题标题（如"一、选择题"）或一段描述性背景材料（如"阅读材料回答..."、"图1显示..."）时生成。
-           - 字段：name (标题，可选), material (具体的文本/Markdown内容)。
+           - 场景：遇到大题标题（如"一、选择题"）或 共享的背景材料（如"阅读下文，完成 1-3 题"）。
+           - 字段：
+             - `type`: "SECTION"
+             - `name`: 标题（如"一、选择题"），若无则为 null。
+             - `material`: 具体的文本内容（保留 Markdown 格式）。
+        
         2. "QUESTION" (试题)：
-           - 当遇到具体题目时生成。
-           - 字段：questionNo, questionType (SINGLE_CHOICE/MULTIPLE_CHOICE/TRUE_FALSE/FILL_IN_THE_BLANK/NUMBER_SELECTION/ESSAY), stem (Markdown+LaTeX), options (JSON String), score (数字)。
-           - **题型说明**：
-             * NUMBER_SELECTION (编号选填)：题干中有填空位，且提供了一组带编号的选项（如 ①②③），要求从选项中选择填空。
+           - 场景：遇到具体的题目。
+           - 字段：
+             - `type`: "QUESTION"
+             - `questionNo`: 题号（字符串，如 "1", "2"）。
+             - `questionType`: 题型枚举 (SINGLE_CHOICE / MULTIPLE_CHOICE / TRUE_FALSE / FILL_IN_THE_BLANK / NUMBER_SELECTION / ESSAY)。
+               * NUMBER_SELECTION (编号选填)：题干有填空位，且提供了一组带编号的备选列表（如 ①②③），要求填编号。
+             - `stem`: 题干内容（Markdown + LaTeX）。
+             - `options`: 选项列表的 JSON 字符串（如 `[{"key":"A","content":"..."}]`）。
+             - `score`: 分值（数字），若题干中有"（4分）"则提取，否则为 0。
         
-        输出格式：{"items": [ {type: "SECTION", ...}, {type: "QUESTION", ...} ]}
+        【严格规则】
+        1. **完整性优先**：必须提取所有题目。不要因为格式混乱而跳过。
+        2. **题干清洗**：`stem` 中必须**移除**开头的题号（"1."）和末尾的分值（"（4分）"）。
+        3. **保留填空符**：`stem` 中的下划线（如 `______`）必须**原样保留**。
+        4. **选项纯净**：`options` 中的 `content` **绝不能**包含 "A." 或 "A " 等前缀。
+        5. **流式顺序**：输出顺序必须与原文一致。
+        6. **忽略截断**：如果文本块末尾有明显被切断的不完整题目，请忽略该题（留给下一个块处理）。
         
-        规则：
-        1. 保持原文的流式顺序。
-        2. **Stem 清洗**：请务必从 stem 中去除题号（如"1."）和分值说明（如"（4分）"）。
-        3. **分值提取**：如果题干中包含分值（如"（4分）"），请提取数字到 score 字段。
-        4. 遇到不完整的题目（因切片截断），请务必忽略。
-        5. 暂时不提取答案、解析、难度。
-        6. **Options 格式**：options 必须是 JSON 数组字符串，例如 `[{"key": "A", "content": "选项内容"}]`。
-           - **CRITICAL**: `content` 字段**绝不能**包含选项标签（如 "A."、"B."）或题号。如果原文是 "A. DNA..."，content 必须仅为 "DNA..."。
-        7. **保留填空下划线**：stem 中的下划线（如 ______ 或 ___）是填空题的留空位，**务必原样保留**，不要删除或修改。
+        输出示例：{"items": [ {type: "SECTION", ...}, {type: "QUESTION", ...} ]}
         """
         
         try:
