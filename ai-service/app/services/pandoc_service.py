@@ -602,7 +602,25 @@ class PandocService:
                 logger.warning(f"无法定位浮动图片位置，追加到末尾: {image_name}")
         
         return '\n'.join(lines)
-
+    
+    def _normalize_question_numbers(self, markdown: str) -> str:
+        """
+        规范化题号格式：
+        - 6\\. → 6. 
+        - 22． → 22.
+        - 1 . → 1.
+        """
+        # 移除反斜杠转义
+        markdown = re.sub(r'(\d+)\\\.', r'\1.', markdown)
+        
+        # 中文句号替换为英文点号
+        markdown = re.sub(r'(\d+)．', r'\1.', markdown)
+        
+        # 移除数字与点号之间的空格
+        markdown = re.sub(r'(\d+)\s+\.', r'\1.', markdown)
+        
+        return markdown
+    
     async def convert_docx_to_markdown(self, file_path: str, media_dir: str) -> str:
         """
         将 docx 转换为 markdown，并提取图片到指定目录
@@ -669,11 +687,14 @@ class PandocService:
             # 例如: ![](image.png){width="5.5in" height="2.1in"} -> ![](image.png)
             output = re.sub(r'(!\[.*?\]\(.*?\))\s*\{.*?\}', r'\1', output)
             
-            # 后处理 4：将伪公式转换为 LaTeX 格式
+            # 后处理 4：规范化题号格式
+            output = self._normalize_question_numbers(output)
+            
+            # 后处理 5：将伪公式转换为 LaTeX 格式
             # 例如: ×10^3^J/hm^2^·a -> $\times 10^{3}\text{J/hm}^{2}\cdot\text{a}$
             output = self._convert_pseudo_formulas_to_latex(output)
             
-            # 后处理 5：清除图片 alt 文本（如 "AI 生成的内容可能不正确。"）
+            # 后处理 6：清除图片 alt 文本（如 "AI 生成的内容可能不正确。"）
             # 例如: ![图示 AI 生成的内容可能不正确。](path) -> ![](path)
             output = re.sub(r'!\[[^\]]*\]\(', r'![](', output)
             
