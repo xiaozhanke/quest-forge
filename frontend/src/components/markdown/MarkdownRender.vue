@@ -11,6 +11,8 @@ defineOptions({
 const props = defineProps<{
   // Markdown 文本
   content: string
+  // 是否禁用列表渲染（慎用，会导致所有 - point, 1. list 都失效）
+  disableList?: boolean
 }>()
 
 // 初始化 Markdown 解析器
@@ -23,6 +25,11 @@ const md = new MarkdownIt({
 
 // 加载 KaTeX 插件
 md.use(mk)
+
+// 根据 prop 禁用列表渲染
+if (props.disableList) {
+  md.disable(['list'])
+}
 
 const htmlContent = computed(() => {
   // 先把 Markdown 转为 原始 HTML (此时包含潜在危险代码)

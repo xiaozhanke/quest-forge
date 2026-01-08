@@ -645,11 +645,14 @@ onMounted(async () => {
               ['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'TRUE_FALSE', 'NUMBER_SELECTION'].includes(question.questionType) &&
               question.options
             "
-            class="grid grid-cols-2 gap-2"
+            class="grid grid-cols-2 gap-x-4"
           >
             <div v-for="(option, optionIndex) in parseOptions(question.options)" :key="optionIndex">
               <div class="block w-full pl-[1.25em] -indent-[1.25em] wrap-break-word">
-                <markdown-render :content="option.key ? `${option.key}. ${option.content}` : option.content" />
+                <markdown-render
+                  :content="option.key ? `${option.key}. ${option.content}` : option.content"
+                  disable-list
+                />
               </div>
             </div>
           </div>
