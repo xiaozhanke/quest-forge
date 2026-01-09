@@ -15,6 +15,7 @@ export interface Question {
   ocrRawText?: string
   questionNo?: string
   score?: number
+  sectionId?: string
   paperId?: string
   paperTitle?: string
   paperYear?: string

@@ -1,6 +1,6 @@
 import request from '@/utils/request'
 import type { PageParams, PageResult } from '@/types/api'
-import type { Paper, PaperForm } from '@/types/paper'
+import type { Paper, PaperForm, PaperStructure } from '@/types/paper'
 
 // ================= 试卷管理 API =================
 
@@ -36,6 +36,13 @@ export function uploadPaper(file: File) {
  */
 export function getPaper(id: string) {
   return request.get<Paper>(`/papers/${id}`)
+}
+
+/**
+ * 获取试卷结构详情
+ */
+export function getPaperStructure(id: string) {
+  return request.get<PaperStructure>(`/papers/${id}/structure`)
 }
 
 /**
