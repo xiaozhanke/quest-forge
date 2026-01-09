@@ -10,18 +10,18 @@ import com.xiaozhanke.questforge.model.dto.AiAnalysisResultDTO;
 import com.xiaozhanke.questforge.model.dto.PaperDTO;
 import com.xiaozhanke.questforge.model.entity.FileRecord;
 import com.xiaozhanke.questforge.model.entity.Paper;
+import com.xiaozhanke.questforge.model.entity.PaperQuestion;
 import com.xiaozhanke.questforge.model.entity.PaperSection;
-import com.xiaozhanke.questforge.model.entity.Question;
 import com.xiaozhanke.questforge.model.mapper.PaperMapper;
+import com.xiaozhanke.questforge.model.mapper.PaperQuestionMapper;
 import com.xiaozhanke.questforge.model.mapper.PaperSectionMapper;
-import com.xiaozhanke.questforge.model.mapper.QuestionMapper;
 import com.xiaozhanke.questforge.model.response.PageResult;
+import com.xiaozhanke.questforge.model.vo.PaperQuestionVO;
 import com.xiaozhanke.questforge.model.vo.PaperSectionVO;
 import com.xiaozhanke.questforge.model.vo.PaperVO;
-import com.xiaozhanke.questforge.model.vo.QuestionVO;
+import com.xiaozhanke.questforge.repository.PaperQuestionRepository;
 import com.xiaozhanke.questforge.repository.PaperRepository;
 import com.xiaozhanke.questforge.repository.PaperSectionRepository;
-import com.xiaozhanke.questforge.repository.QuestionRepository;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -51,10 +51,10 @@ import java.util.stream.Collectors;
 public class PaperService {
 
     private final PaperRepository paperRepository;
-    private final QuestionRepository questionRepository;
+    private final PaperQuestionRepository paperQuestionRepository;
     private final PaperSectionRepository paperSectionRepository;
     private final PaperMapper paperMapper;
-    private final QuestionMapper questionMapper;
+    private final PaperQuestionMapper paperQuestionMapper;
     private final PaperSectionMapper paperSectionMapper;
     private final FileStorageService fileStorageService;
     private final AiClient aiClient;
@@ -110,7 +110,7 @@ public class PaperService {
         }
 
         // 2. 清理旧数据 (如果有)
-        questionRepository.deleteByPaperId(paperId);
+        paperQuestionRepository.deleteByPaperId(paperId);
         paperSectionRepository.deleteByPaperId(paperId);
 
         // 3. 处理内容流
@@ -133,7 +133,7 @@ public class PaperService {
 
                 } else if ("QUESTION".equalsIgnoreCase(item.getType())) {
                     // 处理题目
-                    Question question = new Question();
+                    PaperQuestion question = new PaperQuestion();
                     // 填充题目字段
                     question.setSubject(paper.getSubject());
                     question.setGrade(paper.getGrade());
@@ -168,7 +168,7 @@ public class PaperService {
                         }
                     }
 
-                    questionRepository.save(question);
+                    paperQuestionRepository.save(question);
                 }
             }
         }
@@ -227,11 +227,11 @@ public class PaperService {
         if (!paperList.isEmpty()) {
             List<Long> paperIds = paperList.stream().map(PaperVO::getId).toList();
             // 查询所有相关的题目
-            List<Question> questions = questionRepository.findAllByPaperIdIn(paperIds);
+            List<PaperQuestion> questions = paperQuestionRepository.findAllByPaperIdIn(paperIds);
             // 按试卷 ID 统计数量
             Map<Long, Long> questionCountMap = questions.stream()
                     .collect(Collectors.groupingBy(
-                            Question::getPaperId,
+                            PaperQuestion::getPaperId,
                             Collectors.counting()
                     ));
 
@@ -260,8 +260,8 @@ public class PaperService {
                 paperSectionMapper.entityListToVoList(paperSectionRepository.findByPaperIdOrderBySortOrderAsc(id));
 
         // 获取试题
-        List<QuestionVO> questions =
-                questionMapper.entityListToVoList(questionRepository.findByPaperIdOrderBySortOrderAsc(id));
+        List<PaperQuestionVO> questions =
+                paperQuestionMapper.entityListToVoList(paperQuestionRepository.findByPaperIdOrderBySortOrderAsc(id));
 
         // 设置详情字段
         vo.setQuestionCount(questions.size());
@@ -293,7 +293,7 @@ public class PaperService {
     public void deletePaper(Long id) {
         getPaper(id);
         // 先删除关联数据
-        questionRepository.deleteByPaperId(id);
+        paperQuestionRepository.deleteByPaperId(id);
         paperSectionRepository.deleteByPaperId(id);
         // 最后删除试卷本身
         paperRepository.deleteById(id);

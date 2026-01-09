@@ -110,7 +110,7 @@ public class PaperVO extends BaseVO {
      * 试题列表
      */
     @Schema(description = "试题列表")
-    private List<QuestionVO> questions;
+    private List<PaperQuestionVO> questions;
 
 
     /**

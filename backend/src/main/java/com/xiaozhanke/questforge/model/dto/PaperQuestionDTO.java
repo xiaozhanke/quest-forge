@@ -1,7 +1,5 @@
-package com.xiaozhanke.questforge.model.vo;
+package com.xiaozhanke.questforge.model.dto;
 
-import com.fasterxml.jackson.databind.annotation.JsonSerialize;
-import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
 import com.xiaozhanke.questforge.constant.enums.CognitiveLevel;
 import com.xiaozhanke.questforge.constant.enums.DifficultyLevel;
 import com.xiaozhanke.questforge.constant.enums.Grade;
@@ -10,8 +8,12 @@ import com.xiaozhanke.questforge.constant.enums.QuestionStatus;
 import com.xiaozhanke.questforge.constant.enums.QuestionType;
 import com.xiaozhanke.questforge.constant.enums.Subject;
 import com.xiaozhanke.questforge.constant.enums.ThinkingLevel;
-import com.xiaozhanke.questforge.model.base.BaseVO;
+import com.xiaozhanke.questforge.model.base.BaseDTO;
+import com.xiaozhanke.questforge.model.validation.ValidationGroups;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.ToString;
@@ -19,15 +21,15 @@ import lombok.ToString;
 import java.math.BigDecimal;
 
 /**
- * 试题视图对象
+ * 试题数据传输对象
  *
  * @author xiaozhanke
  */
 @Data
 @ToString(callSuper = true)
 @EqualsAndHashCode(callSuper = true)
-@Schema(description = "试题")
-public class QuestionVO extends BaseVO {
+@Schema(description = "试题数据传输对象")
+public class PaperQuestionDTO extends BaseDTO {
 
     /**
      * 学科
@@ -45,12 +47,15 @@ public class QuestionVO extends BaseVO {
      * 题型
      */
     @Schema(description = "题型")
+    @NotNull(message = "题型不能为空", groups = {ValidationGroups.Create.class, ValidationGroups.Update.class})
     private QuestionType questionType;
 
     /**
      * 难度系数 (P值)
      */
     @Schema(description = "难度系数 (P值)")
+    @DecimalMin(value = "0.0", message = "P值不能小于0")
+    @DecimalMax(value = "1.0", message = "P值不能大于1")
     private BigDecimal difficultyValue;
 
     /**
@@ -124,7 +129,6 @@ public class QuestionVO extends BaseVO {
      * 关联试卷 ID
      */
     @Schema(description = "关联试卷 ID")
-    @JsonSerialize(using = ToStringSerializer.class)
     private Long paperId;
 
     /**
@@ -155,7 +159,6 @@ public class QuestionVO extends BaseVO {
      * 关联章节 ID
      */
     @Schema(description = "关联章节 ID")
-    @JsonSerialize(using = ToStringSerializer.class)
     private Long sectionId;
 
 }

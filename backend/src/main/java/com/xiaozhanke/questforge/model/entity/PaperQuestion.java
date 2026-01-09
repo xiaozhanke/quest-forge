@@ -37,7 +37,7 @@ import java.math.BigDecimal;
 @ToString(callSuper = true)
 @EqualsAndHashCode(callSuper = true)
 @Entity
-@Table(name = "question", indexes = {
+@Table(name = "paper_question", indexes = {
         @Index(name = "idx_question_subject", columnList = "subject"),
         @Index(name = "idx_question_grade", columnList = "grade"),
         @Index(name = "idx_question_type", columnList = "question_type"),
@@ -50,7 +50,7 @@ import java.math.BigDecimal;
         @Index(name = "idx_question_paper_type", columnList = "paper_type")
 })
 @Comment("试题信息表")
-public class Question extends BaseEntity {
+public class PaperQuestion extends BaseEntity {
 
     /**
      * 学科

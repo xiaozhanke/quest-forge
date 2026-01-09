@@ -1,12 +1,12 @@
 package com.xiaozhanke.questforge.service;
 
 import com.xiaozhanke.questforge.exception.ResourceNotFoundException;
-import com.xiaozhanke.questforge.model.dto.QuestionDTO;
-import com.xiaozhanke.questforge.model.entity.Question;
-import com.xiaozhanke.questforge.model.mapper.QuestionMapper;
+import com.xiaozhanke.questforge.model.dto.PaperQuestionDTO;
+import com.xiaozhanke.questforge.model.entity.PaperQuestion;
+import com.xiaozhanke.questforge.model.mapper.PaperQuestionMapper;
 import com.xiaozhanke.questforge.model.response.PageResult;
-import com.xiaozhanke.questforge.model.vo.QuestionVO;
-import com.xiaozhanke.questforge.repository.QuestionRepository;
+import com.xiaozhanke.questforge.model.vo.PaperQuestionVO;
+import com.xiaozhanke.questforge.repository.PaperQuestionRepository;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -28,10 +28,10 @@ import java.util.List;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class QuestionService {
+public class PaperQuestionService {
 
-    private final QuestionRepository questionRepository;
-    private final QuestionMapper questionMapper;
+    private final PaperQuestionRepository paperQuestionRepository;
+    private final PaperQuestionMapper paperQuestionMapper;
 
     /**
      * 创建试题
@@ -40,10 +40,10 @@ public class QuestionService {
      * @return 试题信息
      */
     @Transactional(rollbackFor = Exception.class)
-    public QuestionVO createQuestion(QuestionDTO dto) {
-        Question question = questionMapper.dtoToEntity(dto);
-        Question saved = questionRepository.save(question);
-        return questionMapper.entityToVo(saved);
+    public PaperQuestionVO createQuestion(PaperQuestionDTO dto) {
+        PaperQuestion question = paperQuestionMapper.dtoToEntity(dto);
+        PaperQuestion saved = paperQuestionRepository.save(question);
+        return paperQuestionMapper.entityToVo(saved);
     }
 
     /**
@@ -54,11 +54,11 @@ public class QuestionService {
      * @return 分页结果
      */
     @Transactional(readOnly = true)
-    public PageResult<QuestionVO> queryPage(QuestionDTO dto, Pageable pageable) {
-        Specification<Question> specification = buildSpecification(dto);
-        Page<Question> page = questionRepository.findAll(specification, pageable);
-        List<QuestionVO> questionList = questionMapper.entityListToVoList(page.getContent());
-        return new PageResult<>(questionList, pageable, page.getTotalElements());
+    public PageResult<PaperQuestionVO> queryPage(PaperQuestionDTO dto, Pageable pageable) {
+        Specification<PaperQuestion> specification = buildSpecification(dto);
+        Page<PaperQuestion> page = paperQuestionRepository.findAll(specification, pageable);
+        List<PaperQuestionVO> questions = paperQuestionMapper.entityListToVoList(page.getContent());
+        return new PageResult<>(questions, pageable, page.getTotalElements());
     }
 
     /**
@@ -68,9 +68,9 @@ public class QuestionService {
      * @return 试题信息
      */
     @Transactional(readOnly = true)
-    public QuestionVO queryQuestion(Long id) {
-        Question question = getQuestion(id);
-        return questionMapper.entityToVo(question);
+    public PaperQuestionVO queryQuestion(Long id) {
+        PaperQuestion question = getQuestion(id);
+        return paperQuestionMapper.entityToVo(question);
     }
 
     /**
@@ -81,11 +81,11 @@ public class QuestionService {
      * @return 更新后的试题信息
      */
     @Transactional(rollbackFor = Exception.class)
-    public QuestionVO updateQuestion(Long id, QuestionDTO dto) {
-        Question question = getQuestion(id);
-        questionMapper.replaceEntityFromDto(dto, question);
-        Question updated = questionRepository.save(question);
-        return questionMapper.entityToVo(updated);
+    public PaperQuestionVO updateQuestion(Long id, PaperQuestionDTO dto) {
+        PaperQuestion question = getQuestion(id);
+        paperQuestionMapper.replaceEntityFromDto(dto, question);
+        PaperQuestion updated = paperQuestionRepository.save(question);
+        return paperQuestionMapper.entityToVo(updated);
     }
 
     /**
@@ -95,8 +95,7 @@ public class QuestionService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void deleteQuestion(Long id) {
-        getQuestion(id);
-        questionRepository.deleteById(id);
+        paperQuestionRepository.deleteById(id);
     }
 
     /**
@@ -106,9 +105,7 @@ public class QuestionService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void deleteQuestions(List<Long> ids) {
-        for (Long id : ids) {
-            deleteQuestion(id);
-        }
+        paperQuestionRepository.deleteAllById(ids);
     }
 
     /**
@@ -117,8 +114,8 @@ public class QuestionService {
      * @param id 试题 ID
      * @return 试题
      */
-    private Question getQuestion(Long id) {
-        return questionRepository.findById(id)
+    private PaperQuestion getQuestion(Long id) {
+        return paperQuestionRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("试题不存在"));
     }
 
@@ -128,7 +125,7 @@ public class QuestionService {
      * @param params 查询参数
      * @return 复杂查询参数
      */
-    private Specification<Question> buildSpecification(QuestionDTO params) {
+    private Specification<PaperQuestion> buildSpecification(PaperQuestionDTO params) {
         return (root, query, criteriaBuilder) -> {
             List<Predicate> predicateList = new ArrayList<>();
 

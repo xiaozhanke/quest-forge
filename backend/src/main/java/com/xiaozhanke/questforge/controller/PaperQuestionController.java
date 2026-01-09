@@ -1,10 +1,10 @@
 package com.xiaozhanke.questforge.controller;
 
-import com.xiaozhanke.questforge.model.dto.QuestionDTO;
+import com.xiaozhanke.questforge.model.dto.PaperQuestionDTO;
 import com.xiaozhanke.questforge.model.response.PageResult;
 import com.xiaozhanke.questforge.model.validation.ValidationGroups;
-import com.xiaozhanke.questforge.model.vo.QuestionVO;
-import com.xiaozhanke.questforge.service.QuestionService;
+import com.xiaozhanke.questforge.model.vo.PaperQuestionVO;
+import com.xiaozhanke.questforge.service.PaperQuestionService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -38,9 +38,9 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/questions")
 @RequiredArgsConstructor
-public class QuestionController {
+public class PaperQuestionController {
 
-    private final QuestionService questionService;
+    private final PaperQuestionService paperQuestionService;
 
     /**
      * 创建试题
@@ -50,9 +50,9 @@ public class QuestionController {
      */
     @Operation(summary = "创建试题")
     @PostMapping
-    public ResponseEntity<QuestionVO> createQuestion(
-            @Validated(ValidationGroups.Create.class) @RequestBody QuestionDTO dto) {
-        QuestionVO created = questionService.createQuestion(dto);
+    public ResponseEntity<PaperQuestionVO> createQuestion(
+            @Validated(ValidationGroups.Create.class) @RequestBody PaperQuestionDTO dto) {
+        PaperQuestionVO created = paperQuestionService.createQuestion(dto);
         URI location = ServletUriComponentsBuilder.fromCurrentRequest()
                 .path("/{id}")
                 .buildAndExpand(created.getId())
@@ -69,18 +69,14 @@ public class QuestionController {
      */
     @Operation(summary = "分页查询试题列表")
     @GetMapping("/page")
-    public PageResult<QuestionVO> queryPage(@Validated(ValidationGroups.Query.class) QuestionDTO dto,
-                                            @Parameter(
-                                                    description = "分页参数",
-                                                    example = "{\"page\": 0, \"size\": 20, \"sort\": \"createTime," +
-                                                            "desc\"}"
-                                            )
-                                            @PageableDefault(
-                                                    size = 20,
-                                                    sort = "createTime",
-                                                    direction = Sort.Direction.DESC
-                                            ) Pageable pageable) {
-        return questionService.queryPage(dto, pageable);
+    public PageResult<PaperQuestionVO> queryPage(
+            @Validated(ValidationGroups.Query.class) PaperQuestionDTO dto,
+            @Parameter(
+                    description = "分页参数",
+                    example = "{\"page\": 0, \"size\": 20, \"sort\": \"createTime," + "desc\"}"
+            )
+            @PageableDefault(size = 20, sort = "createTime", direction = Sort.Direction.DESC) Pageable pageable) {
+        return paperQuestionService.queryPage(dto, pageable);
     }
 
     /**
@@ -91,8 +87,8 @@ public class QuestionController {
      */
     @Operation(summary = "获取试题")
     @GetMapping("/{id}")
-    public QuestionVO getQuestion(@Parameter(description = "试题 Id", required = true) @PathVariable Long id) {
-        return questionService.queryQuestion(id);
+    public PaperQuestionVO getQuestion(@Parameter(description = "试题 ID", required = true) @PathVariable Long id) {
+        return paperQuestionService.queryQuestion(id);
     }
 
     /**
@@ -104,9 +100,9 @@ public class QuestionController {
      */
     @Operation(summary = "更新试题")
     @PutMapping("/{id}")
-    public QuestionVO updateQuestion(@Parameter(description = "试题 Id", required = true) @PathVariable Long id,
-                                     @Validated(ValidationGroups.Update.class) @RequestBody QuestionDTO dto) {
-        return questionService.updateQuestion(id, dto);
+    public PaperQuestionVO updateQuestion(@Parameter(description = "试题 ID", required = true) @PathVariable Long id,
+                                          @Validated(ValidationGroups.Update.class) @RequestBody PaperQuestionDTO dto) {
+        return paperQuestionService.updateQuestion(id, dto);
     }
 
     /**
@@ -117,8 +113,8 @@ public class QuestionController {
     @Operation(summary = "删除试题")
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void deleteQuestion(@Parameter(description = "试题 Id", required = true) @PathVariable Long id) {
-        questionService.deleteQuestion(id);
+    public void deleteQuestion(@Parameter(description = "试题 ID", required = true) @PathVariable Long id) {
+        paperQuestionService.deleteQuestion(id);
     }
 
     /**
@@ -129,8 +125,8 @@ public class QuestionController {
     @Operation(summary = "批量删除试题")
     @DeleteMapping
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void deleteQuestions(@RequestBody List<Long> ids) {
-        questionService.deleteQuestions(ids);
+    public void deleteQuestions(@Parameter(description = "试题 ID 列表", required = true) @RequestBody List<Long> ids) {
+        paperQuestionService.deleteQuestions(ids);
     }
 
 }
