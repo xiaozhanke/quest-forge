@@ -13,7 +13,12 @@ const props = defineProps<{
   content: string
   // 是否禁用列表渲染（慎用，会导致所有 - point, 1. list 都失效）
   disableList?: boolean
+  // 主题配色，默认 slate
+  theme?: 'slate' | 'black'
 }>()
+
+// 计算主题类名
+const themeClass = computed(() => (props.theme === 'black' ? 'prose-black' : 'prose-slate'))
 
 // 初始化 Markdown 解析器
 const md = new MarkdownIt({
@@ -47,7 +52,10 @@ const htmlContent = computed(() => {
 
 <template>
   <article
-    class="prose prose-slate prose-p:my-2 prose-p:leading-relaxed prose-img:max-h-80 prose-img:inline-block prose-table:border prose-table:border-collapse prose-table:text-sm prose-th:bg-gray-100 prose-th:p-2 prose-th:border prose-th:border-gray-300 prose-td:p-2 prose-td:border prose-td:border-gray-300 max-w-none"
+    :class="[
+      'prose prose-p:leading-relaxed prose-img:max-h-80 prose-img:inline-block prose-table:border prose-table:border-collapse prose-table:text-sm prose-th:bg-gray-100 prose-th:border prose-th:border-gray-300 prose-td:border prose-td:border-gray-300 max-w-none',
+      themeClass,
+    ]"
     v-html="htmlContent"
   ></article>
 </template>

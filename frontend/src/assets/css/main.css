@@ -85,6 +85,42 @@
   }
 }
 
+/* 自定义 Tailwind CSS Typography 插件黑色主题 */
+@utility prose-black {
+  --tw-prose-body: var(--color-black);
+  --tw-prose-headings: var(--color-black);
+  --tw-prose-lead: var(--color-black);
+  --tw-prose-links: var(--color-black);
+  --tw-prose-bold: var(--color-black);
+  --tw-prose-counters: var(--color-black);
+  --tw-prose-bullets: var(--color-black);
+  --tw-prose-hr: var(--color-black);
+  --tw-prose-quotes: var(--color-black);
+  --tw-prose-quote-borders: var(--color-black);
+  --tw-prose-captions: var(--color-black);
+  --tw-prose-code: var(--color-black);
+  /* --tw-prose-pre-code: var(--color-black-100); */
+  /* --tw-prose-pre-bg: var(--color-black); */
+  --tw-prose-th-borders: var(--color-black);
+  --tw-prose-td-borders: var(--color-black);
+  --tw-prose-invert-body: var(--color-black);
+  --tw-prose-invert-headings: var(--color-white);
+  --tw-prose-invert-lead: var(--color-black);
+  --tw-prose-invert-links: var(--color-white);
+  --tw-prose-invert-bold: var(--color-white);
+  --tw-prose-invert-counters: var(--color-black);
+  --tw-prose-invert-bullets: var(--color-black);
+  --tw-prose-invert-hr: var(--color-black);
+  --tw-prose-invert-quotes: var(--color-black);
+  --tw-prose-invert-quote-borders: var(--color-black);
+  --tw-prose-invert-captions: var(--color-black);
+  --tw-prose-invert-code: var(--color-white);
+  --tw-prose-invert-pre-code: var(--color-black);
+  --tw-prose-invert-pre-bg: rgb(0 0 0 / 50%);
+  --tw-prose-invert-th-borders: var(--color-black);
+  --tw-prose-invert-td-borders: var(--color-black);
+}
+
 #app {
   margin: 0 auto;
   font-weight: normal;
