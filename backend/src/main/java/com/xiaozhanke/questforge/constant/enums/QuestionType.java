@@ -38,7 +38,12 @@ public enum QuestionType {
     /**
      * 问答题
      */
-    ESSAY("ESSAY", "问答题");
+    ESSAY("ESSAY", "问答题"),
+
+    /**
+     * 复合题
+     */
+    COMPOSITE("COMPOSITE", "复合题");
 
     private final String code;
     private final String description;
