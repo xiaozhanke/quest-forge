@@ -189,7 +189,8 @@ public class SecurityConfig {
         http
                 .securityMatcher("/api/**", "/actuator/**")
                 .authorizeHttpRequests(authorize -> authorize
-                        .requestMatchers("/api/auth/login", "/api/auth/logout").permitAll()
+                        .requestMatchers("/api/auth/login", "/api/auth/logout", "/api/papers/**", "/api/webhook/**",
+                                "/api/files/**").permitAll()
                         // 仅管理员可访问 actuator
                         .requestMatchers("/actuator/**").hasRole("ADMIN")
                         .anyRequest().authenticated()
@@ -202,8 +203,6 @@ public class SecurityConfig {
                 .logout(AbstractHttpConfigurer::disable)
                 // 关闭 CSRF 防护
                 .csrf(AbstractHttpConfigurer::disable)
-                // 禁用匿名身份访问
-                .anonymous(AbstractHttpConfigurer::disable)
                 // 会话管理, 创建策略设为无状态
                 .sessionManagement(session -> session
                         .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
