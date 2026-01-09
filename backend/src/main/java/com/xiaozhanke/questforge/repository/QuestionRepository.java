@@ -27,4 +27,11 @@ public interface QuestionRepository extends BaseRepository<Question, Long> {
      * @return 试题列表
      */
     List<Question> findAllByPaperId(Long fromPaperId);
+
+    /**
+     * 根据试卷 ID 删除所有关联的试题
+     *
+     * @param paperId 试卷 ID
+     */
+    void deleteByPaperId(Long paperId);
 }

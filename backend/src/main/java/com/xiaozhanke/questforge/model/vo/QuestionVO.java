@@ -1,5 +1,7 @@
 package com.xiaozhanke.questforge.model.vo;
 
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
+import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
 import com.xiaozhanke.questforge.constant.enums.CognitiveLevel;
 import com.xiaozhanke.questforge.constant.enums.DifficultyLevel;
 import com.xiaozhanke.questforge.constant.enums.Grade;
@@ -128,6 +130,7 @@ public class QuestionVO extends BaseVO {
      * 关联试卷 ID
      */
     @Schema(description = "关联试卷 ID")
+    @JsonSerialize(using = ToStringSerializer.class)
     private Long paperId;
 
     /**
@@ -158,6 +161,7 @@ public class QuestionVO extends BaseVO {
      * 关联章节 ID
      */
     @Schema(description = "关联章节 ID")
+    @JsonSerialize(using = ToStringSerializer.class)
     private Long sectionId;
 
 }
