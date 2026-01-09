@@ -130,7 +130,7 @@ public class PaperController {
      * @param ids 试卷 ID 列表
      */
     @Operation(summary = "批量删除试卷")
-    @DeleteMapping("/batch")
+    @DeleteMapping
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deletePapers(@RequestBody List<Long> ids) {
         paperService.deletePapers(ids);

@@ -127,7 +127,7 @@ public class QuestionController {
      * @param ids 试题 ID 列表
      */
     @Operation(summary = "批量删除试题")
-    @DeleteMapping("/batch")
+    @DeleteMapping
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteQuestions(@RequestBody List<Long> ids) {
         questionService.deleteQuestions(ids);
