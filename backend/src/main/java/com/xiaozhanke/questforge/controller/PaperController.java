@@ -3,7 +3,6 @@ package com.xiaozhanke.questforge.controller;
 import com.xiaozhanke.questforge.model.dto.PaperDTO;
 import com.xiaozhanke.questforge.model.response.PageResult;
 import com.xiaozhanke.questforge.model.validation.ValidationGroups;
-import com.xiaozhanke.questforge.model.vo.PaperStructureVO;
 import com.xiaozhanke.questforge.model.vo.PaperVO;
 import com.xiaozhanke.questforge.service.PaperService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -97,18 +96,6 @@ public class PaperController {
     @GetMapping("/{id}")
     public PaperVO getPaper(@Parameter(description = "试卷 ID", required = true) @PathVariable Long id) {
         return paperService.queryPaper(id);
-    }
-
-    /**
-     * 获取试卷结构详情
-     *
-     * @param id 试卷 ID
-     * @return 试卷结构详情
-     */
-    @Operation(summary = "获取试卷结构详情", description = "获取试卷的完整结构，包括元数据、章节和试题")
-    @GetMapping("/{id}/structure")
-    public PaperStructureVO getPaperStructure(@Parameter(description = "试卷 ID", required = true) @PathVariable Long id) {
-        return paperService.getPaperStructure(id);
     }
 
     /**

@@ -34,4 +34,20 @@ public interface QuestionRepository extends BaseRepository<Question, Long> {
      * @param paperId 试卷 ID
      */
     void deleteByPaperId(Long paperId);
+
+    /**
+     * 根据试卷 ID 查询关联的试题，按排序字段升序排列
+     *
+     * @param paperId 试卷 ID
+     * @return 试题列表
+     */
+    List<Question> findByPaperIdOrderBySortOrderAsc(Long paperId);
+
+    /**
+     * 统计指定试卷的试题数量
+     *
+     * @param paperId 试卷 ID
+     * @return 试题数量
+     */
+    int countByPaperId(Long paperId);
 }

@@ -109,12 +109,6 @@ public class QuestionVO extends BaseVO {
     private String analysis;
 
     /**
-     * OCR 原始文本
-     */
-    @Schema(description = "OCR 原始文本")
-    private String ocrRawText;
-
-    /**
      * 题号
      */
     @Schema(description = "题号")

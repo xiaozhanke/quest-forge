@@ -95,11 +95,23 @@ public class PaperVO extends BaseVO {
     private Long fileId;
 
     /**
-     * 包含的试题 ID 列表
+     * 包含的试题数量
      */
-    @Schema(description = "包含的试题 ID 列表")
-    @JsonSerialize(contentUsing = ToStringSerializer.class)
-    private List<Long> questionIds;
+    @Schema(description = "试题数量")
+    private Integer questionCount;
+
+    /**
+     * 章节列表
+     */
+    @Schema(description = "章节列表")
+    private List<PaperSectionVO> sections;
+
+    /**
+     * 试题列表
+     */
+    @Schema(description = "试题列表")
+    private List<QuestionVO> questions;
+
 
     /**
      * 创建者

@@ -151,13 +151,6 @@ public class Question extends BaseEntity {
     private String analysis;
 
     /**
-     * OCR 原始文本
-     */
-    @Comment("OCR 原始文本")
-    @Lob
-    private String ocrRawText;
-
-    /**
      * 题号
      */
     @Comment("题号")
@@ -227,5 +220,12 @@ public class Question extends BaseEntity {
     @JoinColumn(name = "section_id")
     @ToString.Exclude
     private PaperSection section;
+
+    /**
+     * 排序顺序
+     */
+    @Comment("排序顺序")
+    @Column(name = "sort_order")
+    private Integer sortOrder = 0;
 
 }

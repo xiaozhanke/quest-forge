@@ -10,7 +10,6 @@ import com.xiaozhanke.questforge.model.dto.AiAnalysisResultDTO;
 import com.xiaozhanke.questforge.model.dto.PaperDTO;
 import com.xiaozhanke.questforge.model.entity.FileRecord;
 import com.xiaozhanke.questforge.model.entity.Paper;
-import com.xiaozhanke.questforge.model.entity.PaperQuestion;
 import com.xiaozhanke.questforge.model.entity.PaperSection;
 import com.xiaozhanke.questforge.model.entity.Question;
 import com.xiaozhanke.questforge.model.mapper.PaperMapper;
@@ -18,10 +17,8 @@ import com.xiaozhanke.questforge.model.mapper.PaperSectionMapper;
 import com.xiaozhanke.questforge.model.mapper.QuestionMapper;
 import com.xiaozhanke.questforge.model.response.PageResult;
 import com.xiaozhanke.questforge.model.vo.PaperSectionVO;
-import com.xiaozhanke.questforge.model.vo.PaperStructureVO;
 import com.xiaozhanke.questforge.model.vo.PaperVO;
 import com.xiaozhanke.questforge.model.vo.QuestionVO;
-import com.xiaozhanke.questforge.repository.PaperQuestionRepository;
 import com.xiaozhanke.questforge.repository.PaperRepository;
 import com.xiaozhanke.questforge.repository.PaperSectionRepository;
 import com.xiaozhanke.questforge.repository.QuestionRepository;
@@ -55,7 +52,6 @@ public class PaperService {
 
     private final PaperRepository paperRepository;
     private final QuestionRepository questionRepository;
-    private final PaperQuestionRepository paperQuestionRepository;
     private final PaperSectionRepository paperSectionRepository;
     private final PaperMapper paperMapper;
     private final QuestionMapper questionMapper;
@@ -64,58 +60,9 @@ public class PaperService {
     private final AiClient aiClient;
 
     /**
-     * 获取试卷完整结构
-     *
-     * @param id 试卷 ID
-     * @return 试卷结构
-     */
-    @Transactional(readOnly = true)
-    public PaperStructureVO getPaperStructure(Long id) {
-        Paper paper = getPaper(id);
-        PaperVO paperVO = paperMapper.entityToVo(paper);
-
-        // Fetch sections
-        List<PaperSection> sections = paperSectionRepository.findByPaperIdOrderBySortOrderAsc(id);
-        List<PaperSectionVO> sectionVOs = paperSectionMapper.entityListToVoList(sections);
-
-        // Fetch questions (associated with paper)
-        // Use PaperQuestion to ensure correct order
-        List<PaperQuestion> paperQuestions = paperQuestionRepository.findByPaperIdOrderBySortOrderAsc(id);
-        List<Long> questionIds = paperQuestions.stream().map(PaperQuestion::getQuestionId).toList();
-
-        List<Question> questions = questionRepository.findAllById(questionIds);
-        Map<Long, Question> questionMap = questions.stream().collect(Collectors.toMap(Question::getId, q -> q));
-
-        // 创建 PaperQuestion 映射，用于获取 score
-        Map<Long, PaperQuestion> pqMap = paperQuestions.stream()
-                .collect(Collectors.toMap(PaperQuestion::getQuestionId, pq -> pq));
-
-        List<QuestionVO> questionVOs = questionIds.stream()
-                .map(questionMap::get)
-                .filter(java.util.Objects::nonNull)
-                .map(q -> {
-                    QuestionVO vo = questionMapper.entityToVo(q);
-                    // 从 PaperQuestion 中获取 score
-                    PaperQuestion pq = pqMap.get(q.getId());
-                    if (pq != null && pq.getScore() != null) {
-                        vo.setScore(pq.getScore());
-                    }
-                    return vo;
-                })
-                .toList();
-
-        PaperStructureVO structure = new PaperStructureVO();
-        structure.setPaper(paperVO);
-        structure.setSections(sectionVOs);
-        structure.setQuestions(questionVOs);
-
-        return structure;
-    }
-
-    /**
      * 处理 AI 分析结果回调
      *
-     * @param paperId 试卷ID
+     * @param paperId 试卷 ID
      * @param result  分析结果
      */
     @Transactional(rollbackFor = Exception.class)
@@ -163,7 +110,7 @@ public class PaperService {
         }
 
         // 2. 清理旧数据 (如果有)
-        paperQuestionRepository.deleteByPaperId(paperId);
+        questionRepository.deleteByPaperId(paperId);
         paperSectionRepository.deleteByPaperId(paperId);
 
         // 3. 处理内容流
@@ -190,17 +137,27 @@ public class PaperService {
                     // 填充题目字段
                     question.setSubject(paper.getSubject());
                     question.setGrade(paper.getGrade());
-                    // 建立关联：使用 setPaper 而不是 setPaperId (因为 paperId 是 insertable=false)
+                    // 建立关联：使用 setPaper 而不是 setPaperId
                     question.setPaper(paper);
                     // 关联当前章节：使用 setSection 而不是 setSectionId
                     question.setSection(currentSection);
+                    // 设置试卷冗余字段
+                    question.setPaperTitle(paper.getTitle());
+                    question.setPaperYear(paper.getYear());
+                    question.setPaperRegion(paper.getRegion());
+                    question.setPaperType(paper.getPaperType());
 
-                    question.setQuestionNo(item.getQuestionNo()); // Set questionNo
+                    question.setQuestionNo(item.getQuestionNo());
                     question.setStem(item.getStem());
                     question.setOptions(item.getOptions());
                     question.setAnswer(item.getAnswer());
                     question.setAnalysis(item.getAnalysis());
                     question.setDifficultyValue(item.getDifficultyValue());
+                    // 直接在 Question 上设置 sortOrder 和 score
+                    question.setSortOrder(questionSortOrder++);
+                    if (item.getScore() != null) {
+                        question.setScore(item.getScore());
+                    }
 
                     // 转换枚举类型
                     if (StringUtils.hasText(item.getQuestionType())) {
@@ -211,18 +168,7 @@ public class PaperService {
                         }
                     }
 
-                    Question savedQuestion = questionRepository.save(question);
-
-                    // 建立关联
-                    PaperQuestion pq = new PaperQuestion();
-                    pq.setPaperId(paperId);
-                    pq.setQuestionId(savedQuestion.getId());
-                    pq.setQuestionNo(item.getQuestionNo());
-                    pq.setSortOrder(questionSortOrder++);
-                    if (item.getScore() != null) {
-                        pq.setScore(item.getScore());
-                    }
-                    paperQuestionRepository.save(pq);
+                    questionRepository.save(question);
                 }
             }
         }
@@ -280,18 +226,18 @@ public class PaperService {
 
         if (!paperList.isEmpty()) {
             List<Long> paperIds = paperList.stream().map(PaperVO::getId).toList();
-            // 查询所有相关的题目关联 (从 PaperQuestion 表查)
-            List<PaperQuestion> paperQuestions = paperQuestionRepository.findAllByPaperIdIn(paperIds);
-            // 按试卷 ID 分组
-            Map<Long, List<Long>> paperQuestionMap = paperQuestions.stream()
+            // 查询所有相关的题目
+            List<Question> questions = questionRepository.findAllByPaperIdIn(paperIds);
+            // 按试卷 ID 统计数量
+            Map<Long, Long> questionCountMap = questions.stream()
                     .collect(Collectors.groupingBy(
-                            PaperQuestion::getPaperId,
-                            Collectors.mapping(PaperQuestion::getQuestionId, Collectors.toList())
+                            Question::getPaperId,
+                            Collectors.counting()
                     ));
 
             // 填充数据
             for (PaperVO vo : paperList) {
-                vo.setQuestionIds(paperQuestionMap.getOrDefault(vo.getId(), new ArrayList<>()));
+                vo.setQuestionCount(questionCountMap.getOrDefault(vo.getId(), 0L).intValue());
             }
         }
 
@@ -309,9 +255,18 @@ public class PaperService {
         Paper paper = getPaper(id);
         PaperVO vo = paperMapper.entityToVo(paper);
 
-        List<PaperQuestion> paperQuestions = paperQuestionRepository.findByPaperIdOrderBySortOrderAsc(id);
-        List<Long> questionIds = paperQuestions.stream().map(PaperQuestion::getQuestionId).toList();
-        vo.setQuestionIds(questionIds);
+        // 获取章节
+        List<PaperSectionVO> sections =
+                paperSectionMapper.entityListToVoList(paperSectionRepository.findByPaperIdOrderBySortOrderAsc(id));
+
+        // 获取试题
+        List<QuestionVO> questions =
+                questionMapper.entityListToVoList(questionRepository.findByPaperIdOrderBySortOrderAsc(id));
+
+        // 设置详情字段
+        vo.setQuestionCount(questions.size());
+        vo.setSections(sections);
+        vo.setQuestions(questions);
 
         return vo;
     }
@@ -338,9 +293,8 @@ public class PaperService {
     public void deletePaper(Long id) {
         getPaper(id);
         // 先删除关联数据
-        paperQuestionRepository.deleteByPaperId(id);
-        paperSectionRepository.deleteByPaperId(id);
         questionRepository.deleteByPaperId(id);
+        paperSectionRepository.deleteByPaperId(id);
         // 最后删除试卷本身
         paperRepository.deleteById(id);
     }
