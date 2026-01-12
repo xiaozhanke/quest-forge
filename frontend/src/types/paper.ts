@@ -19,10 +19,12 @@ export interface Paper {
   paperType?: PaperTypeValue
   fileId?: string
   sourceType: PaperSourceTypeValue
-  questionIds?: string[]
+  questionCount?: number
   creator?: string
   createTime: string
   updateTime: string
+  sections?: PaperSection[]
+  questions?: Question[]
 }
 
 /**
@@ -41,7 +43,7 @@ export interface PaperForm {
   duration?: number
   paperType?: string
   sourceType?: string
-  questionIds?: string[]
+  questionCount?: number
 }
 
 /**
@@ -54,13 +56,4 @@ export interface PaperSection {
   name?: string
   material?: string
   sortOrder: number
-}
-
-/**
- * 试卷结构 (完整详情)
- */
-export interface PaperStructure {
-  paper: Paper
-  sections: PaperSection[]
-  questions: Question[]
 }

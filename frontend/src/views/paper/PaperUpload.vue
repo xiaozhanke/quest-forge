@@ -35,11 +35,14 @@ const resetState = () => {
 }
 
 const beforeUpload = (file: UploadRawFile) => {
+  // 支持的文件类型
   const isDocx =
     file.name.endsWith('.docx') ||
     file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-  if (!isDocx) {
-    ElMessage.error('不支持的文件格式，请上传 Word (.docx) 文件')
+  const isPdf = file.name.endsWith('.pdf') || file.type === 'application/pdf'
+
+  if (!isDocx && !isPdf) {
+    ElMessage.error('不支持的文件格式，请上传 Word (.docx) 或 PDF (.pdf) 文件')
     return false
   }
 
@@ -116,7 +119,7 @@ const handleUploadSuccess = (response: any, uploadFile: UploadFile, uploadFiles:
           :http-request="handleUpload"
           :before-upload="beforeUpload"
           :on-success="handleUploadSuccess"
-          accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          accept=".docx,.pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/pdf"
           :show-file-list="true"
         >
           <div class="flex flex-col items-center justify-center py-4">
@@ -126,7 +129,7 @@ const handleUploadSuccess = (response: any, uploadFile: UploadFile, uploadFiles:
               <upload-cloud :size="32" class="text-brand-500" />
             </div>
             <h4 class="mb-1 font-bold text-slate-700">点击或拖拽上传</h4>
-            <p class="text-xs text-slate-400">支持 Word (.docx) (最大 100MB)</p>
+            <p class="text-xs text-slate-400">支持 Word (.docx) 和 PDF (.pdf) (最大 100MB)</p>
           </div>
         </el-upload>
       </div>

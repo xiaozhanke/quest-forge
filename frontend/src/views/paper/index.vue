@@ -651,7 +651,7 @@ onMounted(async () => {
             <div class="mt-auto flex items-center justify-between border-t border-slate-50 pt-2 text-xs text-slate-400">
               <div class="flex items-center gap-4">
                 <span class="flex items-center gap-1 font-medium text-slate-500" title="题目数量">
-                  <file-text :size="14" /> {{ paper.questionIds?.length || 0 }} 题
+                  <file-text :size="14" /> {{ paper.questionCount || 0 }} 题
                 </span>
               </div>
               <div class="flex items-center gap-2">

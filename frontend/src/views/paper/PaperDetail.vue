@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { X, Loader2 } from 'lucide-vue-next'
-import type { Paper, PaperStructure } from '@/types/paper'
-import { getPaperStructure } from '@/api/paper'
+import type { Paper } from '@/types/paper'
+import { getPaper } from '@/api/paper'
 import MarkdownRender from '@/components/markdown/MarkdownRender.vue'
 import { Grade, Subject } from '@/enums/modules/common'
 import { PaperType } from '@/enums/modules/paper'
@@ -19,7 +19,7 @@ const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void
 }>()
 
-const structure = ref<PaperStructure | null>(null)
+const structure = ref<Paper | null>(null)
 const loading = ref(false)
 const error = ref(false)
 
@@ -57,8 +57,8 @@ watch(
       error.value = false
       structure.value = null
       try {
-        const res = await getPaperStructure(val.id)
-        structure.value = res as unknown as PaperStructure
+        const res = await getPaper(val.id)
+        structure.value = res
       } catch (err) {
         console.error(err)
         error.value = true
@@ -90,15 +90,11 @@ watch(
         <div>
           <h3 class="text-lg font-bold text-slate-800">{{ paper?.title }}</h3>
           <p class="text-xs text-slate-500">
-            <span v-if="structure?.paper?.year">{{ structure.paper.year }}年</span>
-            <span v-if="structure?.paper?.region"> · {{ structure.paper.region }}</span>
-            <span v-if="structure?.paper?.grade"> · {{ $formatEnumLabel(Grade.Map, structure.paper.grade) }}</span>
-            <span v-if="structure?.paper?.subject">
-              · {{ $formatEnumLabel(Subject.Map, structure.paper.subject) }}
-            </span>
-            <span v-if="structure?.paper?.paperType">
-              · {{ $formatEnumLabel(PaperType.Map, structure.paper.paperType) }}
-            </span>
+            <span v-if="structure?.year">{{ structure.year }}年</span>
+            <span v-if="structure?.region"> · {{ structure.region }}</span>
+            <span v-if="structure?.grade"> · {{ $formatEnumLabel(Grade.Map, structure.grade) }}</span>
+            <span v-if="structure?.subject"> · {{ $formatEnumLabel(Subject.Map, structure.subject) }} </span>
+            <span v-if="structure?.paperType"> · {{ $formatEnumLabel(PaperType.Map, structure.paperType) }} </span>
           </p>
         </div>
         <button
@@ -138,13 +134,13 @@ watch(
           <!-- 试卷头部信息 -->
           <div class="flex flex-col gap-4">
             <!-- 试卷主标题 -->
-            <h1 class="text-center font-sans text-2xl font-bold">{{ structure.paper.title }}</h1>
+            <h1 class="text-center font-sans text-2xl font-bold">{{ structure.title }}</h1>
 
             <!-- 试卷副标题/信息 -->
-            <div v-if="structure.paper.duration || structure.paper.fullScore" class="text-center">
-              （<span v-if="structure.paper.duration">考试时间 {{ structure.paper.duration }} 分钟</span>
-              <span v-if="structure.paper.duration && structure.paper.fullScore">&nbsp;&nbsp;</span>
-              <span v-if="structure.paper.fullScore">满分 {{ structure.paper.fullScore }} 分</span>）
+            <div v-if="structure.duration || structure.fullScore" class="text-center">
+              （<span v-if="structure.duration">考试时间 {{ structure.duration }} 分钟</span>
+              <span v-if="structure.duration && structure.fullScore">&nbsp;&nbsp;</span>
+              <span v-if="structure.fullScore">满分 {{ structure.fullScore }} 分</span>）
             </div>
           </div>
 
@@ -158,7 +154,7 @@ watch(
               <markdown-render
                 :content="section.material"
                 theme="black"
-                class="prose-p:my-0 prose-table:my-0 prose-img:my-0 indent-8"
+                class="prose-p:my-0 prose-p:indent-8 prose-table:my-0 prose-img:my-0"
               />
             </div>
 
@@ -170,7 +166,7 @@ watch(
                   <span v-if="question.questionNo" class="shrink-0 text-base leading-relaxed">
                     {{ question.questionNo }}.
                   </span>
-                  <div class="flex grow flex-col">
+                  <div class="flex min-w-0 grow flex-col overflow-hidden">
                     <!-- 题干（分值拼在前面） -->
                     <markdown-render
                       :content="question.score ? `（${question.score}分）${question.stem}` : question.stem"
@@ -178,7 +174,7 @@ watch(
                       class="prose-p:my-0 prose-table:my-0 prose-img:my-0"
                     />
                     <!-- 选项 -->
-                    <div v-if="question.options" class="grid grid-cols-1 gap-x-8 sm:grid-cols-2 lg:grid-cols-4">
+                    <div v-if="question.options" class="grid grid-cols-1 gap-x-8 sm:grid-cols-2">
                       <div v-for="(opt, optIndex) in parseOptions(question.options)" :key="optIndex">
                         <div class="block w-full pl-[1.25em] -indent-[1.25em] wrap-break-word">
                           <markdown-render

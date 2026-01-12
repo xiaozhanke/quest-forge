@@ -23,6 +23,7 @@ import type { RegionOption } from '@/types/region'
 import { QuestionType, DifficultyLevel, CognitiveLevel, ThinkingLevel } from '@/enums/modules/question'
 import type { FormInstance, CascaderInstance } from 'element-plus'
 import { usePaperStore } from '@/stores/paper'
+import { PaperType } from '@/enums/modules/paper'
 
 defineOptions({
   name: 'QuestionManagement',
@@ -591,10 +592,14 @@ onMounted(async () => {
               </el-tag>
 
               <span
-                v-if="[question.paperYear, question.paperRegion, question.paperTitle].some(Boolean)"
+                v-if="[question.paperYear, question.paperRegion, question.paperType].some(Boolean)"
                 class="text-xs text-slate-500"
               >
-                ({{ [question.paperYear, question.paperRegion, question.paperTitle].filter(Boolean).join(' · ') }})
+                ({{
+                  [question.paperYear, question.paperRegion, $formatEnumLabel(PaperType.Map, question.paperType)]
+                    .filter(Boolean)
+                    .join(' · ')
+                }})
               </span>
 
               <span
@@ -634,7 +639,8 @@ onMounted(async () => {
         </div>
 
         <!-- 主要内容 -->
-        <div class="flex-1 py-2">
+        <div class="flex flex-1 flex-col gap-4 py-4">
+          <!-- 题干 -->
           <div class="text-sm text-slate-800">
             <markdown-render :content="question.stem" />
           </div>
@@ -645,7 +651,7 @@ onMounted(async () => {
               ['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'TRUE_FALSE', 'NUMBER_SELECTION'].includes(question.questionType) &&
               question.options
             "
-            class="grid grid-cols-2 gap-x-4"
+            class="grid grid-cols-2 gap-4"
           >
             <div v-for="(option, optionIndex) in parseOptions(question.options)" :key="optionIndex">
               <div class="block w-full pl-[1.25em] -indent-[1.25em] wrap-break-word">
