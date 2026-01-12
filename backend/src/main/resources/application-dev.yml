@@ -20,6 +20,9 @@ spring:
     show-sql: true
     open-in-view: false
     defer-datasource-initialization: true
+    properties:
+      hibernate:
+        default_batch_fetch_size: 100
   security:
     oauth2:
       authorizationserver:
@@ -44,3 +47,12 @@ spring:
   h2:
     console:
       enabled: false
+#  sql:
+#    init:
+#      mode: always
+#      data-locations: classpath:/sql/data.sql
+
+# AI 微服务配置
+ai-service:
+  url: http://localhost:6061
+  callback-url: http://127.0.0.1:6060/api/webhook/paper-analysis
