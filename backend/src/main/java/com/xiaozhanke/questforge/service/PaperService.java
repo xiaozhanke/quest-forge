@@ -307,6 +307,18 @@ public class PaperService {
         Paper paper = getPaper(id);
         paperMapper.replaceEntityFromDto(dto, paper);
         Paper updated = paperRepository.save(paper);
+
+        // 同步更新关联试题的冗余字段
+        paperQuestionRepository.updateRedundantFieldsByPaperId(
+                id,
+                updated.getTitle(),
+                updated.getYear(),
+                updated.getRegion(),
+                updated.getPaperType(),
+                updated.getSubject(),
+                updated.getGrade()
+        );
+
         log.info("试卷信息更新成功: [paperId={}, title={}]", id, updated.getTitle());
         return paperMapper.entityToVo(updated);
     }
