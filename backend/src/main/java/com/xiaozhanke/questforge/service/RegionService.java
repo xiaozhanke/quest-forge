@@ -4,6 +4,7 @@ import com.xiaozhanke.questforge.model.entity.Region;
 import com.xiaozhanke.questforge.model.vo.RegionVO;
 import com.xiaozhanke.questforge.repository.RegionRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,6 +30,7 @@ public class RegionService {
      *
      * @return 地区树形列表
      */
+    @Cacheable(value = "regions", key = "'tree'", unless = "#result == null")
     @Transactional(readOnly = true)
     public List<RegionVO> getRegionTree() {
         // 查询所有地区

@@ -7,6 +7,9 @@ import com.xiaozhanke.questforge.model.mapper.PlatformPermissionMapper;
 import com.xiaozhanke.questforge.model.vo.PlatformPermissionVO;
 import com.xiaozhanke.questforge.repository.PlatformPermissionRepository;
 import com.xiaozhanke.questforge.repository.PlatformRolePermissionRepository;
+import com.xiaozhanke.questforge.util.AuthenticationHelper;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,20 +27,15 @@ import java.util.stream.Collectors;
  *
  * @author xiaozhanke
  */
+@Slf4j
 @Service
+@RequiredArgsConstructor
 public class SystemService {
 
     private final PlatformPermissionRepository permissionRepository;
     private final PlatformRolePermissionRepository rolePermissionRepository;
     private final PlatformPermissionMapper permissionMapper;
-
-    public SystemService(PlatformPermissionRepository permissionRepository,
-                         PlatformRolePermissionRepository rolePermissionRepository,
-                         PlatformPermissionMapper permissionMapper) {
-        this.permissionRepository = permissionRepository;
-        this.rolePermissionRepository = rolePermissionRepository;
-        this.permissionMapper = permissionMapper;
-    }
+    private final AuthenticationHelper authenticationHelper;
 
     /**
      * 获取所有系统定义的权限
@@ -58,7 +56,7 @@ public class SystemService {
     public Map<String, List<String>> getRolePermissionMatrix() {
         List<PlatformRolePermission> rolePermissionList = rolePermissionRepository.findAll();
 
-        // Group by Role
+        // 按角色分组
         return Arrays.stream(UserRole.values())
                 .collect(Collectors.toMap(
                         UserRole::name,
@@ -74,6 +72,9 @@ public class SystemService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void updateRolePermissions(UserRole role, List<String> permissionCodes) {
+        String operator = authenticationHelper.getCurrentUserName().orElse("system");
+        log.info("开始更新角色权限配置: [operator={}, role={}, requestCodesCount={}]",
+                operator, role, permissionCodes == null ? 0 : permissionCodes.size());
         // 获取角色现有的权限关联
         List<PlatformRolePermission> existingLinks = rolePermissionRepository.findByRole(role);
         Set<String> existingCodes = existingLinks.stream()
@@ -97,6 +98,14 @@ public class SystemService {
         if (!codesToAdd.isEmpty()) {
             // 批量查出需要新增的 Permission 实体
             List<PlatformPermission> permissionsToAdd = permissionRepository.findByCodeIn(codesToAdd);
+            if (permissionsToAdd.size() != codesToAdd.size()) {
+                Set<String> foundCodes = permissionsToAdd.stream()
+                        .map(PlatformPermission::getCode)
+                        .collect(Collectors.toSet());
+                codesToAdd.stream()
+                        .filter(code -> !foundCodes.contains(code))
+                        .forEach(invalidCode -> log.warn("忽略无效的权限编码: [role={}, invalidCode={}]", role, invalidCode));
+            }
             toAdd = permissionsToAdd.stream()
                     .map(permission -> {
                         PlatformRolePermission link = new PlatformRolePermission();
@@ -113,6 +122,20 @@ public class SystemService {
         }
         if (!toAdd.isEmpty()) {
             rolePermissionRepository.saveAll(toAdd);
+        }
+
+        List<String> removedCodes = toRemove.stream()
+                .map(link -> link.getPermission().getCode())
+                .toList();
+        List<String> addedCodes = toAdd.stream()
+                .map(link -> link.getPermission().getCode())
+                .toList();
+        // 仅当发生实际变更时才打印详情
+        if (!removedCodes.isEmpty() || !addedCodes.isEmpty()) {
+            log.info("角色权限更新完成: [operator={}, role={}, addedCount={}, removedCount={}, added={}, removed={}]",
+                    operator, role, addedCodes.size(), removedCodes.size(), addedCodes, removedCodes);
+        } else {
+            log.info("角色权限更新完成: [operator={}, role={}]", operator, role);
         }
     }
 

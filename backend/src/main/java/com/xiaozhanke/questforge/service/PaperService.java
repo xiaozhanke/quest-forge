@@ -67,22 +67,31 @@ public class PaperService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void handleAiAnalysisResult(Long paperId, AiAnalysisResultDTO result) {
-        log.info("Processing AI analysis result for paper {}", paperId);
+        log.info("开始处理 AI 分析回调: [paperId={}]", paperId);
         Paper paper = getPaper(paperId);
 
-        // 1. 更新试卷元数据
+        // 更新试卷元数据
         if (result.getMetadata() != null) {
             AiAnalysisResultDTO.AiPaperMetadataDTO meta = result.getMetadata();
-            if (StringUtils.hasText(meta.getTitle())) paper.setTitle(meta.getTitle());
-            if (StringUtils.hasText(meta.getYear())) paper.setYear(meta.getYear());
-            if (StringUtils.hasText(meta.getRegion())) paper.setRegion(meta.getRegion());
+            log.info("AI 识别元数据: [paperId={}, title={}, subject={}, grade={}]",
+                    paperId, meta.getTitle(), meta.getSubject(), meta.getGrade());
+
+            if (StringUtils.hasText(meta.getTitle())) {
+                paper.setTitle(meta.getTitle());
+            }
+            if (StringUtils.hasText(meta.getYear())) {
+                paper.setYear(meta.getYear());
+            }
+            if (StringUtils.hasText(meta.getRegion())) {
+                paper.setRegion(meta.getRegion());
+            }
 
             // 手动转换枚举: Subject
             if (StringUtils.hasText(meta.getSubject())) {
                 try {
                     paper.setSubject(Subject.valueOf(meta.getSubject()));
                 } catch (IllegalArgumentException e) {
-                    log.warn("Invalid subject value from AI: {}", meta.getSubject());
+                    log.warn("AI 返回无效的学科枚举: [paperId={}, value={}]", paperId, meta.getSubject());
                 }
             }
 
@@ -91,7 +100,7 @@ public class PaperService {
                 try {
                     paper.setGrade(Grade.valueOf(meta.getGrade()));
                 } catch (IllegalArgumentException e) {
-                    log.warn("Invalid grade value from AI: {}", meta.getGrade());
+                    log.warn("AI 返回无效的年级枚举: [paperId={}, value={}]", paperId, meta.getGrade());
                 }
             }
 
@@ -100,20 +109,26 @@ public class PaperService {
                 try {
                     paper.setSemester(Semester.valueOf(meta.getSemester()));
                 } catch (IllegalArgumentException e) {
-                    log.warn("Invalid semester value from AI: {}", meta.getSemester());
+                    log.warn("AI 返回无效的学期枚举: [paperId={}, value={}]", paperId, meta.getSemester());
                 }
             }
 
-            if (meta.getFullScore() != null) paper.setFullScore(meta.getFullScore());
-            if (meta.getDuration() != null) paper.setDuration(meta.getDuration());
+            if (meta.getFullScore() != null) {
+                paper.setFullScore(meta.getFullScore());
+            }
+            if (meta.getDuration() != null) {
+                paper.setDuration(meta.getDuration());
+            }
             paperRepository.save(paper);
         }
 
-        // 2. 清理旧数据 (如果有)
+        // 清理旧数据
         paperQuestionRepository.deleteByPaperId(paperId);
         paperSectionRepository.deleteByPaperId(paperId);
 
-        // 3. 处理内容流
+        // 处理内容流
+        int addedSectionCount = 0;
+        int addedQuestionCount = 0;
         if (result.getContentStream() != null) {
             int questionSortOrder = 1;
             int sectionSortOrder = 1;
@@ -130,7 +145,7 @@ public class PaperService {
                     // 暂时不处理 parentId (嵌套)，默认都是一级章节
                     PaperSection savedSection = paperSectionRepository.save(section);
                     currentSection = savedSection;
-
+                    addedSectionCount++;
                 } else if ("QUESTION".equalsIgnoreCase(item.getType())) {
                     // 处理题目
                     PaperQuestion question = new PaperQuestion();
@@ -169,10 +184,12 @@ public class PaperService {
                     }
 
                     paperQuestionRepository.save(question);
+                    addedQuestionCount++;
                 }
             }
         }
-        log.info("AI analysis result processed successfully.");
+        log.info("AI分析处理完成: [paperId={}, addedSections={}, addedQuestions={}]",
+                paperId, addedSectionCount, addedQuestionCount);
     }
 
     /**
@@ -183,10 +200,13 @@ public class PaperService {
      */
     @Transactional(rollbackFor = Exception.class)
     public PaperVO uploadPaper(MultipartFile file) {
+        // 获取原始文件名
+        String originalFilename = file.getOriginalFilename();
+        log.info("接收试卷上传请求: [filename={}]", originalFilename);
         Long fileId = fileStorageService.storeFile(file);
 
         // 获取文件记录以得到真实路径
-        FileRecord fileRecord = fileStorageService.getFileRecord(String.valueOf(fileId));
+        FileRecord fileRecord = fileStorageService.getFileRecord(fileId);
 
         String title =
                 StringUtils.cleanPath(file.getOriginalFilename() != null ?
@@ -204,8 +224,12 @@ public class PaperService {
             // 获取绝对路径
             // 注意：这里假设 fileStorageService 存储在本地，并且 Python 服务能访问到该路径
             // 在 Docker 部署中，需要挂载同一个 volume
-            Path absolutePath = fileStorageService.getFileStorageLocation().resolve(fileRecord.getStoredName());
-            aiClient.analyzePaper(saved.getId(), absolutePath.toString());
+            try {
+                Path absolutePath = fileStorageService.getFileStorageLocation().resolve(fileRecord.getStoredName());
+                aiClient.analyzePaper(saved.getId(), absolutePath.toString());
+            } catch (Exception e) {
+                log.error("触发AI分析失败: [paperId={}, path={}]", saved.getId(), fileRecord.getStoredName(), e);
+            }
         }
 
         return paperMapper.entityToVo(saved);
@@ -283,6 +307,7 @@ public class PaperService {
         Paper paper = getPaper(id);
         paperMapper.replaceEntityFromDto(dto, paper);
         Paper updated = paperRepository.save(paper);
+        log.info("试卷信息更新成功: [paperId={}, title={}]", id, updated.getTitle());
         return paperMapper.entityToVo(updated);
     }
 
@@ -291,22 +316,23 @@ public class PaperService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void deletePaper(Long id) {
-        getPaper(id);
         // 先删除关联数据
         paperQuestionRepository.deleteByPaperId(id);
         paperSectionRepository.deleteByPaperId(id);
         // 最后删除试卷本身
         paperRepository.deleteById(id);
+        log.info("删除试卷成功: [paperId={}]", id);
     }
 
     /**
      * 批量删除试卷
      */
     @Transactional(rollbackFor = Exception.class)
-    public void deletePapers(List<Long> idList) {
-        for (Long id : idList) {
-            deletePaper(id);
-        }
+    public void deletePapers(List<Long> ids) {
+        paperQuestionRepository.deleteByPaperIdIn(ids);
+        paperSectionRepository.deleteByPaperIdIn(ids);
+        paperRepository.deleteAllById(ids);
+        log.info("批量删除试卷成功: [count={}, ids={}]", ids.size(), ids);
     }
 
     /**
@@ -317,7 +343,10 @@ public class PaperService {
      */
     private Paper getPaper(Long id) {
         return paperRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("试卷不存在"));
+                .orElseThrow(() -> {
+                    log.warn("查询试卷失败，ID 不存在: [paperId={}]", id);
+                    return new ResourceNotFoundException("试卷不存在或已被删除");
+                });
     }
 
     /**

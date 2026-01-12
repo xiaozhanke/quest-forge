@@ -36,11 +36,13 @@ public class FileController {
 
     /**
      * 下载文件
+     *
+     * @param id 文件 ID
      */
     @Operation(summary = "下载文件", description = "下载文件资源")
     @GetMapping(value = "/{id}", produces = MediaType.APPLICATION_OCTET_STREAM_VALUE)
     public ResponseEntity<Resource> downloadFile(
-            @Parameter(description = "文件 Id", required = true) @PathVariable String id) {
+            @Parameter(description = "文件 ID", required = true) @PathVariable Long id) {
         return fileStorageService.loadFile(id);
     }
 

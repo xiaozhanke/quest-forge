@@ -13,9 +13,9 @@ import java.util.List;
  */
 public interface PaperQuestionRepository extends BaseRepository<PaperQuestion, Long> {
     /**
-     * 根据试卷 ID 列表查询所有关联的试题
+     * 根据试卷 ID 集合查询所有关联的试题
      *
-     * @param fromPaperIds 试卷 ID 列表
+     * @param fromPaperIds 试卷 ID 集合
      * @return 试题列表
      */
     List<PaperQuestion> findAllByPaperIdIn(Collection<Long> fromPaperIds);
@@ -34,5 +34,12 @@ public interface PaperQuestionRepository extends BaseRepository<PaperQuestion, L
      * @param paperId 试卷 ID
      */
     void deleteByPaperId(Long paperId);
+
+    /**
+     * 根据试卷 ID 集合批量删除所有关联的试题
+     *
+     * @param paperIds 试卷 ID 集合
+     */
+    void deleteByPaperIdIn(Collection<Long> paperIds);
 
 }

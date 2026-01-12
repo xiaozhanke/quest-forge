@@ -12,7 +12,6 @@ import org.mapstruct.MappingConstants;
 import org.mapstruct.Named;
 import org.mapstruct.ReportingPolicy;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.cache.annotation.CacheConfig;
 import org.springframework.cache.annotation.Cacheable;
 
 import java.util.Optional;
@@ -25,7 +24,6 @@ import java.util.Optional;
 @Mapper(componentModel = MappingConstants.ComponentModel.SPRING,
         unmappedTargetPolicy = ReportingPolicy.IGNORE,
         uses = {FileRecordMapper.class})
-@CacheConfig(cacheNames = "userNickname")
 public abstract class PaperMapper implements BaseMapper<Paper, PaperDTO, PaperVO> {
 
     @Autowired
@@ -42,7 +40,7 @@ public abstract class PaperMapper implements BaseMapper<Paper, PaperDTO, PaperVO
      * @return 用户昵称
      */
     @Named("usernameToNickname")
-    @Cacheable(key = "#username", unless = "#result == null")
+    @Cacheable(value = "users", key = "#username + ':nickname'", unless = "#result == null")
     public String getNickname(String username) {
         if (username == null) {
             return null;

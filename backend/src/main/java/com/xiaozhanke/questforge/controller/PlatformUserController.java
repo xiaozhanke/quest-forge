@@ -31,6 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.net.URI;
+import java.util.List;
 
 /**
  * 用户信息接口
@@ -129,6 +130,19 @@ public class PlatformUserController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteUser(@Parameter(description = "用户 ID", required = true) @PathVariable Long id) {
         platformUserService.deleteUser(id);
+    }
+
+    /**
+     * 批量删除用户
+     *
+     * @param ids 用户 ID 列表
+     */
+    @Operation(summary = "删除用户", description = "删除用户")
+    @PreAuthorize("hasAuthority('" + PermissionCode.USER_MANAGE + "')")
+    @DeleteMapping
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteUsers(@Parameter(description = "用户 ID 列表", required = true) @RequestBody List<Long> ids) {
+        platformUserService.deleteUsers(ids);
     }
 
     /**

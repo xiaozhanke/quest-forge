@@ -43,6 +43,7 @@ public class PaperQuestionService {
     public PaperQuestionVO createQuestion(PaperQuestionDTO dto) {
         PaperQuestion question = paperQuestionMapper.dtoToEntity(dto);
         PaperQuestion saved = paperQuestionRepository.save(question);
+        log.info("创建试题成功: [id={}]", saved.getId());
         return paperQuestionMapper.entityToVo(saved);
     }
 
@@ -85,6 +86,7 @@ public class PaperQuestionService {
         PaperQuestion question = getQuestion(id);
         paperQuestionMapper.replaceEntityFromDto(dto, question);
         PaperQuestion updated = paperQuestionRepository.save(question);
+        log.info("更新试题成功: [id={}]", id);
         return paperQuestionMapper.entityToVo(updated);
     }
 
@@ -96,6 +98,7 @@ public class PaperQuestionService {
     @Transactional(rollbackFor = Exception.class)
     public void deleteQuestion(Long id) {
         paperQuestionRepository.deleteById(id);
+        log.info("删除试题成功: [id={}]", id);
     }
 
     /**
@@ -106,6 +109,7 @@ public class PaperQuestionService {
     @Transactional(rollbackFor = Exception.class)
     public void deleteQuestions(List<Long> ids) {
         paperQuestionRepository.deleteAllById(ids);
+        log.info("批量删除试题成功: [count={}, ids={}]", ids.size(), ids);
     }
 
     /**
@@ -116,7 +120,10 @@ public class PaperQuestionService {
      */
     private PaperQuestion getQuestion(Long id) {
         return paperQuestionRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("试题不存在"));
+                .orElseThrow(() -> {
+                    log.warn("查询试题失败，ID 不存在: [questionId={}]", id);
+                    return new ResourceNotFoundException("试题不存在或已被删除");
+                });
     }
 
     /**

@@ -13,6 +13,7 @@ import com.xiaozhanke.questforge.model.vo.PlatformUserVO;
 import com.xiaozhanke.questforge.repository.PlatformUserRepository;
 import com.xiaozhanke.questforge.util.AuthenticationHelper;
 import jakarta.persistence.criteria.Predicate;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -33,20 +34,13 @@ import java.util.List;
  */
 @Slf4j
 @Service
+@RequiredArgsConstructor
 public class PlatformUserService {
 
     private final PlatformUserRepository userRepository;
     private final PlatformUserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
     private final AuthenticationHelper authenticationHelper;
-
-    public PlatformUserService(PlatformUserRepository userRepository, PlatformUserMapper userMapper,
-                               PasswordEncoder passwordEncoder, AuthenticationHelper authenticationHelper) {
-        this.userRepository = userRepository;
-        this.userMapper = userMapper;
-        this.passwordEncoder = passwordEncoder;
-        this.authenticationHelper = authenticationHelper;
-    }
 
     /**
      * 创建用户
@@ -58,11 +52,13 @@ public class PlatformUserService {
     public PlatformUserVO createUser(PlatformUserDTO dto) {
         String username = dto.getUsername();
         userRepository.findByUsername(username).ifPresent(user -> {
-            throw new DuplicateResourceException(String.format("用户名 [%s] 已存在", username));
+            log.warn("创建用户失败，用户名已存在: [username={}]", username);
+            throw new DuplicateResourceException("该用户名已被占用");
         });
         PlatformUser user = userMapper.dtoToEntity(dto);
         user.setPassword(passwordEncoder.encode(dto.getPassword()));
         PlatformUser saved = userRepository.save(user);
+        log.info("创建用户成功: [userId={}, username={}, roles={}]", saved.getId(), saved.getUsername(), saved.getRoles());
         return userMapper.entityToVo(saved);
     }
 
@@ -103,7 +99,10 @@ public class PlatformUserService {
     public PlatformUserVO queryUserByUsername(String username) {
         return userRepository.findByUsername(username)
                 .map(userMapper::entityToVo)
-                .orElseThrow(() -> new ResourceNotFoundException(String.format("用户 [%s] 不存在", username)));
+                .orElseThrow(() -> {
+                    log.warn("根据用户名查询用户失败: [username={}]", username);
+                    return new ResourceNotFoundException("用户不存在或已被删除");
+                });
     }
 
     /**
@@ -116,6 +115,7 @@ public class PlatformUserService {
     @Transactional(rollbackFor = Exception.class)
     public PlatformUserVO updateUserById(Long id, PlatformUserDTO dto) {
         PlatformUser user = getUser(id);
+        log.info("管理员更新用户信息: [userId={}, username={}]", id, user.getUsername());
         return updateUser(dto, user);
     }
 
@@ -128,15 +128,40 @@ public class PlatformUserService {
     public void deleteUser(Long id) {
         PlatformUser user = getUser(id);
         String deleteUserName = user.getUsername();
+        String currentUserName = authenticationHelper.getCurrentUserName().orElse("system");
         if ("admin".equals(deleteUserName)) {
+            log.warn("非法删除操作，尝试删除管理员: [operator={}, userId={}]", currentUserName, id);
             throw new InvalidOperationException("不能删除管理员用户");
         }
-        authenticationHelper.getCurrentUserName().ifPresent(currentUserName -> {
-            if (currentUserName.equals(deleteUserName)) {
+        if (currentUserName.equals(deleteUserName)) {
+            log.warn("非法删除操作，尝试删除自己: [operator={}]", currentUserName);
+            throw new InvalidOperationException("不能删除当前登录用户");
+        }
+        userRepository.delete(user);
+        log.info("删除用户成功: [operator={}, userId={}, username={}]", currentUserName, id, deleteUserName);
+    }
+
+    /**
+     * 批量删除用户
+     *
+     * @param ids 用户 ID 列表
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteUsers(List<Long> ids) {
+        List<PlatformUser> users = userRepository.findAllById(ids);
+        String currentUserName = authenticationHelper.getCurrentUserName().orElse("system");
+        for (PlatformUser user : users) {
+            if ("admin".equals(user.getUsername())) {
+                log.warn("批量删除被拒绝，包含管理员: [operator={}]", currentUserName);
+                throw new InvalidOperationException("不能删除管理员用户");
+            }
+            if (currentUserName.equals(user.getUsername())) {
+                log.warn("批量删除被拒绝，包含当前用户: [operator={}]", currentUserName);
                 throw new InvalidOperationException("不能删除当前登录用户");
             }
-        });
-        userRepository.delete(user);
+        }
+        userRepository.deleteAll(users);
+        log.info("批量删除用户成功: [operator={}, count={}, ids={}]", currentUserName, users.size(), ids);
     }
 
     /**
@@ -147,7 +172,10 @@ public class PlatformUserService {
      */
     private PlatformUser getUser(Long id) {
         return userRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException(String.format("用户 [%s] 不存在", id)));
+                .orElseThrow(() -> {
+                    log.warn("查询用户失败，ID 不存在: [userId={}]", id);
+                    return new ResourceNotFoundException("用户不存在或已被删除");
+                });
     }
 
     /**
@@ -161,7 +189,8 @@ public class PlatformUserService {
         String username = dto.getUsername();
         if (!user.getUsername().equals(username)) {
             userRepository.findByUsername(username).ifPresent(exist -> {
-                throw new DuplicateResourceException(String.format("用户名 [%s] 已存在", username));
+                log.warn("更新用户失败，用户名已存在: [userId={}, newUsername={}]", user.getId(), username);
+                throw new DuplicateResourceException("该用户名已被占用");
             });
         }
         String password = user.getPassword();
@@ -215,7 +244,11 @@ public class PlatformUserService {
         String currentUserName = authenticationHelper.getCurrentUserName()
                 .orElseThrow(() -> new IllegalStateException("用户未认证"));
         PlatformUser user = userRepository.findByUsername(currentUserName)
-                .orElseThrow(() -> new ResourceNotFoundException(String.format("当前用户 [%s] 不存在", currentUserName)));
+                .orElseThrow(() -> {
+                    log.error("严重数据一致性错误: 当前登录用户在库中不存在 [username={}]", currentUserName);
+                    return new ResourceNotFoundException("当前账号状态异常，请重新登录");
+                });
+        log.info("用户自助更新信息: [username={}]", currentUserName);
         return updateUser(dto, user);
     }
 
@@ -231,11 +264,12 @@ public class PlatformUserService {
 
         // 获取当前用户
         PlatformUser user = userRepository.findByUsername(currentUserName)
-                .orElseThrow(() -> new ResourceNotFoundException(String.format("当前用户 [%s] 不存在", currentUserName)));
+                .orElseThrow(() -> new ResourceNotFoundException("当前账号状态异常，请重新登录"));
 
         // 验证旧密码
         if (!passwordEncoder.matches(params.getOldPassword(), user.getPassword())) {
-            throw new InvalidOperationException("旧密码错误");
+            log.warn("修改密码失败，旧密码错误: [username={}]", currentUserName);
+            throw new InvalidOperationException("旧密码输入错误");
         }
 
         // 确保新密码和确认密码一致
@@ -247,6 +281,7 @@ public class PlatformUserService {
         user.setPassword(passwordEncoder.encode(params.getNewPassword()));
 
         userRepository.save(user);
+        log.info("用户密码修改成功: [username={}]", currentUserName);
     }
 
     /**
@@ -259,9 +294,11 @@ public class PlatformUserService {
         userRepository.findByUsername(username).ifPresent(user -> {
             int attempts = user.getFailedLoginAttempts() == null ? 0 : user.getFailedLoginAttempts();
             user.setFailedLoginAttempts(attempts + 1);
+            log.warn("用户登录失败记录: [username={}, failedLoginAttempts={}]", username, user.getFailedLoginAttempts());
             if (user.getFailedLoginAttempts() >= 5) {
                 user.setStatus(UserStatus.LOCKED);
                 user.setLockExpireTime(LocalDateTime.now().plusMinutes(30));
+                log.warn("用户触发安全锁定机制: [username={}, lockTime=30m]", username);
             }
             userRepository.save(user);
         });
@@ -275,6 +312,9 @@ public class PlatformUserService {
     @Transactional(rollbackFor = Exception.class)
     public void recordLoginSuccess(String username) {
         userRepository.findByUsername(username).ifPresent(user -> {
+            if (user.getFailedLoginAttempts() > 0 || user.getStatus() == UserStatus.LOCKED) {
+                log.info("用户登录成功，状态重置: [username={}, failedLoginAttempts={}]", username, user.getFailedLoginAttempts());
+            }
             user.setFailedLoginAttempts(0);
             user.setLockExpireTime(null);
             user.setLastLoginTime(LocalDateTime.now());
@@ -303,6 +343,8 @@ public class PlatformUserService {
             user.setStatus(UserStatus.ENABLED);
         }
         userRepository.save(user);
+        String currentUsername = authenticationHelper.getCurrentUserName().orElse("system");
+        log.info("管理员重置用户密码: [operator={}, userId={}, username={}]", currentUsername, userId, user.getUsername());
     }
 
 }

@@ -27,7 +27,7 @@ public interface PlatformPermissionRepository extends BaseRepository<PlatformPer
     /**
      * 根据权限编码列表查询权限
      *
-     * @param codes 权限编码列表
+     * @param codes 权限编码集合
      * @return 权限列表
      */
     List<PlatformPermission> findByCodeIn(Collection<String> codes);
