@@ -53,7 +53,7 @@ const htmlContent = computed(() => {
 <template>
   <article
     :class="[
-      'prose prose-p:leading-relaxed prose-img:max-h-80 prose-img:inline-block prose-table:border prose-table:border-collapse prose-table:text-sm prose-th:bg-gray-100 prose-th:border prose-th:border-gray-300 prose-td:border prose-td:border-gray-300 max-w-none',
+      'prose prose-p:leading-relaxed prose-img:max-h-80 prose-table:border prose-table:border-collapse prose-table:text-base prose-th:border prose-td:border max-w-none',
       themeClass,
     ]"
     v-html="htmlContent"
