@@ -8,6 +8,15 @@ defineOptions({
   name: 'UserCenter',
 })
 
+const props = withDefaults(
+  defineProps<{
+    initialTab?: 'profile' | 'security' | 'api'
+  }>(),
+  {
+    initialTab: 'profile',
+  },
+)
+
 const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void
 }>()
@@ -23,6 +32,15 @@ const tabs = [
 const handleClose = () => {
   emit('update:modelValue', false)
 }
+
+// 监听 initialTab 变化，在打开时设置初始页签
+watch(
+  () => props.initialTab,
+  (newTab) => {
+    activeTab.value = newTab
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
@@ -31,6 +49,7 @@ const handleClose = () => {
     header-class="p-0!"
     body-class="p-0!"
     align-center
+    destroy-on-close
     :show-close="false"
     @close="handleClose"
   >
