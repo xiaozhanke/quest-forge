@@ -7,6 +7,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
+import jakarta.persistence.ForeignKey;
 import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
@@ -32,14 +33,15 @@ import org.hibernate.annotations.Comment;
                 @UniqueConstraint(name = "uk_role_permission", columnNames = {"role", "permission_id"})
         },
         indexes = {
-                @Index(name = "idx_role_perm_role", columnList = "role")
+                @Index(name = "idx_role_permission_role", columnList = "role"),
+                @Index(name = "idx_role_permission_permission", columnList = "permission_id")
         }
 )
 @Comment("角色权限关联表")
 public class PlatformRolePermission extends BaseEntity {
 
     /**
-     * 角
+     * 角色
      */
     @Comment("角色")
     @Enumerated(EnumType.STRING)
@@ -51,7 +53,10 @@ public class PlatformRolePermission extends BaseEntity {
      */
     @Comment("权限ID")
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "permission_id", nullable = false)
+    @JoinColumn(
+            name = "permission_id",
+            nullable = false,
+            foreignKey = @ForeignKey(name = "fk_role_permission_permission"))
     @ToString.Exclude
     private PlatformPermission permission;
 

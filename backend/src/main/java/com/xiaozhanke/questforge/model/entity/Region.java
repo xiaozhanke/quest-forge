@@ -7,6 +7,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.ToString;
@@ -27,8 +28,11 @@ import java.io.Serializable;
 @Entity
 @Table(
         name = "region",
+        uniqueConstraints = {
+                @UniqueConstraint(name = "uk_region_code", columnNames = "code")
+        },
         indexes = {
-                @Index(name = "idx_region_code", columnList = "code", unique = true),
+                @Index(name = "idx_region_code", columnList = "code"),
                 @Index(name = "idx_region_parent", columnList = "parent_id")
         }
 )
@@ -58,7 +62,7 @@ public class Region implements Serializable {
      * 地区代码（如 310000 表示上海市，310101 表示黄浦区）
      */
     @Comment("地区代码")
-    @Column(nullable = false, unique = true, length = 20)
+    @Column(nullable = false, length = 20)
     private String code;
 
     /**

@@ -8,6 +8,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.Setter;
@@ -24,9 +25,14 @@ import org.hibernate.annotations.Comment;
 @ToString(callSuper = true)
 @EqualsAndHashCode(callSuper = true)
 @Entity
-@Table(name = "user_ai_credential", indexes = {
-        @Index(name = "idx_credential_username_provider", columnList = "username, provider", unique = true)
-})
+@Table(name = "user_ai_credential", 
+        uniqueConstraints = {
+                @UniqueConstraint(name = "uk_ai_cred_user_provider", columnNames = {"username", "provider"})
+        },
+        indexes = {
+                @Index(name = "idx_ai_cred_username", columnList = "username")
+        }
+)
 @Comment("用户 AI 凭证表")
 public class UserAiCredential extends BaseEntity {
 

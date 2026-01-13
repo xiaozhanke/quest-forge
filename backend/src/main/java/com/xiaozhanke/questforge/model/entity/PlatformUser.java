@@ -10,10 +10,12 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
+import jakarta.persistence.ForeignKey;
 import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Lob;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.Setter;
@@ -35,6 +37,11 @@ import java.util.Set;
 @Entity
 @Table(
         name = "platform_user",
+        uniqueConstraints = {
+                @UniqueConstraint(name = "uk_user_username", columnNames = "username"),
+                @UniqueConstraint(name = "uk_user_phone", columnNames = "phone"),
+                @UniqueConstraint(name = "uk_user_email", columnNames = "email")
+        },
         indexes = {
                 @Index(name = "idx_user_nickname", columnList = "nickname"),
                 @Index(name = "idx_user_status", columnList = "status")
@@ -48,7 +55,7 @@ public class PlatformUser extends BaseEntity {
      */
     @Comment("用户名")
     @EqualsAndHashCode.Include
-    @Column(nullable = false, unique = true, length = 50)
+    @Column(nullable = false, length = 50)
     private String username;
 
     /**
@@ -75,14 +82,14 @@ public class PlatformUser extends BaseEntity {
      * 手机号码
      */
     @Comment("手机号码")
-    @Column(unique = true, length = 20)
+    @Column(length = 20)
     private String phone;
 
     /**
      * 电子邮箱
      */
     @Comment("电子邮箱")
-    @Column(unique = true, length = 100)
+    @Column(length = 100)
     private String email;
 
     /**
@@ -120,7 +127,14 @@ public class PlatformUser extends BaseEntity {
 
     @Comment("用户角色集合")
     @ElementCollection(targetClass = UserRole.class, fetch = FetchType.LAZY)
-    @CollectionTable(name = "platform_user_role", joinColumns = @JoinColumn(name = "user_id"))
+    @CollectionTable(
+            name = "platform_user_role", 
+            joinColumns = @JoinColumn(name = "user_id", foreignKey = @ForeignKey(name = "fk_user_role_user")),
+            indexes = {
+                    @Index(name = "idx_user_role_user", columnList = "user_id"),
+                    @Index(name = "idx_user_role_role", columnList = "role")
+            }
+    )
     @Enumerated(EnumType.STRING)
     @Column(name = "role")
     private Set<UserRole> roles;

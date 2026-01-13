@@ -7,6 +7,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.ToString;
@@ -21,7 +22,12 @@ import org.hibernate.annotations.Comment;
 @Setter
 @ToString(callSuper = true)
 @Entity
-@Table(name = "file_record")
+@Table(
+        name = "file_record",
+        uniqueConstraints = {
+                @UniqueConstraint(name = "uk_file_stored_name", columnNames = "stored_name")
+        }
+)
 @Comment("文件记录表")
 public class FileRecord extends BaseEntity {
 
@@ -36,7 +42,7 @@ public class FileRecord extends BaseEntity {
      * 存储文件名
      */
     @Comment("存储文件名")
-    @Column(nullable = false, unique = true)
+    @Column(nullable = false)
     private String storedName;
 
 

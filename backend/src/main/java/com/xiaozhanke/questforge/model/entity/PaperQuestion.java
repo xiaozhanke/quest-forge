@@ -14,6 +14,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
+import jakarta.persistence.ForeignKey;
 import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Lob;
@@ -47,7 +48,9 @@ import java.math.BigDecimal;
         @Index(name = "idx_question_think_lvl", columnList = "thinking_level"),
         @Index(name = "idx_question_paper_year", columnList = "paper_year"),
         @Index(name = "idx_question_paper_region", columnList = "paper_region"),
-        @Index(name = "idx_question_paper_type", columnList = "paper_type")
+        @Index(name = "idx_question_paper_type", columnList = "paper_type"),
+        @Index(name = "idx_question_paper_id", columnList = "paper_id"),
+        @Index(name = "idx_question_section_id", columnList = "section_id")
 })
 @Comment("试题信息表")
 public class PaperQuestion extends BaseEntity {
@@ -174,7 +177,7 @@ public class PaperQuestion extends BaseEntity {
      * 关联试卷实体
      */
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "paper_id")
+    @JoinColumn(name = "paper_id", foreignKey = @ForeignKey(name = "fk_question_paper"))
     private Paper paper;
 
     /**
@@ -217,7 +220,7 @@ public class PaperQuestion extends BaseEntity {
      * 关联章节实体
      */
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "section_id")
+    @JoinColumn(name = "section_id", foreignKey = @ForeignKey(name = "fk_question_section"))
     @ToString.Exclude
     private PaperSection section;
 

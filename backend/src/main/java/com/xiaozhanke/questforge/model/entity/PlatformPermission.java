@@ -5,6 +5,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.ToString;
@@ -21,8 +22,11 @@ import org.hibernate.annotations.Comment;
 @Entity
 @Table(
         name = "platform_permission",
+        uniqueConstraints = {
+                @UniqueConstraint(name = "uk_permission_code", columnNames = "code")
+        },
         indexes = {
-                @Index(name = "idx_perm_code", columnList = "code", unique = true)
+                @Index(name = "idx_permission_code", columnList = "code")
         }
 )
 @Comment("平台权限表")
@@ -33,7 +37,7 @@ public class PlatformPermission extends BaseEntity {
      * 用于前端鉴权
      */
     @Comment("权限编码")
-    @Column(nullable = false, unique = true, length = 50)
+    @Column(nullable = false, length = 50)
     private String code;
 
     /**
