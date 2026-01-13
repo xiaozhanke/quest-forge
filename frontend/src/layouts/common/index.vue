@@ -16,6 +16,32 @@ const authStore = useAuthStore()
 
 const userName = computed(() => authStore.profile?.nickname || '用户')
 const userCenterVisible = ref(false)
+const userCenterInitialTab = ref<'profile' | 'security' | 'api'>('profile')
+
+// 用户中心关闭时的回调函数列表
+const userCenterCloseCallbacks = ref<Array<() => void>>([])
+
+// 打开用户中心（可指定初始页签）
+const openUserCenter = (tab: 'profile' | 'security' | 'api' = 'profile') => {
+  userCenterInitialTab.value = tab
+  userCenterVisible.value = true
+}
+
+// 关闭用户中心时触发所有回调
+watch(userCenterVisible, (visible) => {
+  if (!visible) {
+    userCenterCloseCallbacks.value.forEach((callback) => callback())
+  }
+})
+
+// 注册用户中心关闭时的回调
+const onUserCenterClosed = (callback: () => void) => {
+  userCenterCloseCallbacks.value.push(callback)
+}
+
+// 提供给子组件使用
+provide('OPEN_USER_CENTER', openUserCenter)
+provide('ON_USER_CENTER_CLOSED', onUserCenterClosed)
 
 // 头像颜色
 const getAvatarColorClass = (str: string) => {
@@ -224,6 +250,6 @@ watch(
       </div>
     </main>
 
-    <user-center v-model="userCenterVisible" />
+    <user-center v-model="userCenterVisible" :initial-tab="userCenterInitialTab" />
   </div>
 </template>

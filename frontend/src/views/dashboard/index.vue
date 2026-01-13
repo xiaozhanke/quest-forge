@@ -1,8 +1,20 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
-import { UploadCloud, ChevronRight, Library, FileText, MoreVertical, BrainCircuit, Plus } from 'lucide-vue-next'
+import {
+  UploadCloud,
+  ChevronRight,
+  Library,
+  FileText,
+  MoreVertical,
+  BrainCircuit,
+  Plus,
+  Wallet,
+  RefreshCw,
+} from 'lucide-vue-next'
 import PaperUpload from '@/views/paper/PaperUpload.vue'
+import { getDeepSeekBalance } from '@/api/ai-credential'
+import type { DeepSeekBalance } from '@/types/ai-credential'
 
 defineOptions({
   name: 'DashboardIndex',
@@ -11,6 +23,12 @@ defineOptions({
 const router = useRouter()
 const authStore = useAuthStore()
 const paperUploadVisible = ref(false)
+const balance = ref<DeepSeekBalance | null>(null)
+const loadingBalance = ref(false)
+
+// 注入打开用户中心的函数
+const openUserCenter = inject<(tab: 'profile' | 'security' | 'api') => void>('OPEN_USER_CENTER')
+const onUserCenterClosed = inject<(callback: () => void) => void>('ON_USER_CENTER_CLOSED')
 
 const userNickname = computed(() => authStore.profile?.nickname || '用户')
 
@@ -49,9 +67,32 @@ const openUploadModal = () => {
   paperUploadVisible.value = true
 }
 
+// 打开用户中心的系统配置页签
+const openApiKeySettings = () => {
+  openUserCenter?.('api')
+}
+
 const handleUploadSuccess = () => {
   // TODO: 处理首页上传试卷成功事件
   console.log('File uploaded successfully')
+}
+
+// 加载余额
+const loadBalance = async () => {
+  loadingBalance.value = true
+  try {
+    const res = await getDeepSeekBalance()
+    balance.value = res
+  } catch {
+    balance.value = null
+  } finally {
+    loadingBalance.value = false
+  }
+}
+
+// 刷新余额
+const handleRefreshBalance = async () => {
+  await loadBalance()
 }
 
 // 动态问候语
@@ -61,6 +102,23 @@ const greeting = computed(() => {
   if (hour >= 12 && hour < 14) return '中午好'
   if (hour >= 14 && hour < 19) return '下午好'
   return '晚上好'
+})
+
+// 余额状态文本
+const balanceStatusText = computed(() => {
+  if (loadingBalance.value) return '加载中...'
+  if (!balance.value) return '未配置 API Key'
+  return balance.value.isAvailable ? 'DeepSeek 服务正常' : '余额不足'
+})
+
+// 初始化
+onMounted(() => {
+  void loadBalance()
+
+  // 注册用户中心关闭时的回调，刷新余额
+  onUserCenterClosed?.(() => {
+    void loadBalance()
+  })
 })
 </script>
 
@@ -181,38 +239,48 @@ const greeting = computed(() => {
         </div>
       </div>
 
-      <div class="relative flex flex-col justify-between overflow-hidden rounded-3xl bg-slate-900 p-8 text-white">
+      <!-- AI 余额卡片 -->
+      <div class="relative flex flex-col overflow-hidden rounded-3xl bg-slate-900 p-8 text-white">
         <div class="bg-brand-500 absolute top-0 right-0 -mt-16 -mr-16 h-64 w-64 rounded-full opacity-20 blur-3xl"></div>
-        <div class="relative z-10">
-          <h3 class="mb-1 text-lg font-bold">系统状态</h3>
-          <p class="mb-6 text-sm text-slate-400">所有服务运行正常</p>
 
-          <div class="space-y-5">
-            <div>
-              <div class="mb-2 flex justify-between text-xs text-slate-300">
-                <span class="flex items-center gap-1"><library :size="12" /> 存储空间</span>
-                <span>75%</span>
-              </div>
-              <div class="h-1.5 w-full rounded-full bg-slate-700">
-                <div class="bg-brand-400 h-1.5 rounded-full transition-all duration-1000" style="width: 75%"></div>
-              </div>
+        <!-- 标题 -->
+        <div class="relative z-10 mb-4">
+          <div class="flex items-center justify-between">
+            <h3 class="text-lg font-bold">AI 余额</h3>
+            <button
+              class="flex cursor-pointer items-center gap-1 border-none bg-transparent text-xs text-slate-400 transition-colors hover:text-white"
+              :disabled="loadingBalance"
+              @click="handleRefreshBalance"
+            >
+              <refresh-cw :size="12" :class="{ 'animate-spin': loadingBalance }" />
+            </button>
+          </div>
+          <p class="text-sm text-slate-400">{{ balanceStatusText }}</p>
+        </div>
+
+        <!-- 余额显示（垂直居中） -->
+        <div class="relative z-10 flex flex-1 items-center justify-center">
+          <div v-if="balance" class="text-center">
+            <div class="text-4xl font-bold">
+              ¥{{ balance.totalBalance }} <span class="text-lg font-normal text-slate-400">{{ balance.currency }}</span>
             </div>
-            <div>
-              <div class="mb-2 flex justify-between text-xs text-slate-300">
-                <span class="flex items-center gap-1"><brain-circuit :size="12" /> AI 算力配额</span>
-                <span>90%</span>
-              </div>
-              <div class="h-1.5 w-full rounded-full bg-slate-700">
-                <div class="h-1.5 rounded-full bg-green-400 transition-all duration-1000" style="width: 90%"></div>
-              </div>
+            <div class="mt-3 flex justify-center gap-6 text-xs text-slate-400">
+              <span>赠金余额: ¥{{ balance.grantedBalance }}</span>
+              <span>充值余额: ¥{{ balance.toppedUpBalance }}</span>
             </div>
+          </div>
+          <div v-else class="text-center">
+            <wallet :size="32" class="mx-auto mb-2 text-slate-600" />
+            <p class="text-sm text-slate-500">请先配置 API Key</p>
           </div>
         </div>
 
+        <!-- 按钮 -->
         <button
-          class="relative z-10 mt-8 w-full cursor-pointer rounded-xl border border-white/10 bg-white/10 py-3 text-sm font-medium text-white backdrop-blur-md transition-colors hover:bg-white/20"
+          class="relative z-10 mt-6 w-full cursor-pointer rounded-xl border border-white/10 bg-white/10 py-3 text-sm font-medium text-white backdrop-blur-md transition-colors hover:bg-white/20"
+          @click="openApiKeySettings"
         >
-          系统设置
+          配置 API Key
         </button>
       </div>
     </div>
