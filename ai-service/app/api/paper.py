@@ -11,7 +11,6 @@ from app.services.llm_service import LLMService
 # 从环境变量读取配置
 # 这里为了演示直接写死或 mock，实际应从 os.getenv 获取
 UPLOAD_API_URL = os.getenv("BACKEND_API_URL", "http://127.0.0.1:6060/api") + "/files"
-DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY", "sk-xxx")
 DEEPSEEK_BASE_URL = os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com/v1")
 
 router = APIRouter()
@@ -20,11 +19,12 @@ logger = logging.getLogger(__name__)
 # 实例化服务
 pandoc_service = PandocService(upload_api_url=UPLOAD_API_URL)
 mineru_service = MineruService(upload_api_url=UPLOAD_API_URL)
-llm_service = LLMService(api_key=DEEPSEEK_API_KEY, base_url=DEEPSEEK_BASE_URL)
+# LLMService 将在任务中动态实例化
 
 class AnalyzeRequest(BaseModel):
     file_path: str
     callback_url: str
+    api_key: str | None = None
 
 @router.post("/analyze/paper")
 async def analyze_paper(request: AnalyzeRequest, background_tasks: BackgroundTasks):
@@ -35,20 +35,23 @@ async def analyze_paper(request: AnalyzeRequest, background_tasks: BackgroundTas
         raise HTTPException(status_code=404, detail="File not found")
 
     # 添加后台任务
-    background_tasks.add_task(process_paper_task, request.file_path, request.callback_url)
+    background_tasks.add_task(process_paper_task, request.file_path, request.callback_url, request.api_key)
     
     return {"status": "accepted", "message": "Task started"}
 
 from pathlib import Path
 
-async def process_paper_task(file_path: str, callback_url: str):
+async def process_paper_task(file_path: str, callback_url: str, api_key: str | None = None):
     task_id = str(uuid.uuid4())
     logger.info(f"[{task_id}] 开始分析文件: {file_path}")
     
     # 动态获取配置，确保已加载 .env
-    api_key = os.getenv("DEEPSEEK_API_KEY", "your_api_key_here")
-    # 更新 service 的 key (如果需要)
-    llm_service.client.api_key = api_key
+    # 注意：已移除从环境变量读取 Key 的逻辑，完全依赖透传参数
+    if not api_key:
+        logger.warning(f"[{task_id}] 未提供 API Key，将跳过 LLM 分析")
+    
+    # 为当前任务实例化专用的 LLMService (即使 Key 为空也实例化，用于可能的无 Key 处理或后续判断)
+    task_llm_service = LLMService(api_key=api_key or "", base_url=DEEPSEEK_BASE_URL)
     
     # 使用 ai-service 目录下的 .tmp 作为临时目录
     ai_service_root = Path(__file__).resolve().parent.parent.parent
@@ -101,9 +104,9 @@ async def process_paper_task(file_path: str, callback_url: str):
         
         # 3. LLM 分析
         logger.info(f"[{task_id}] 正在调用 LLM 进行分析...")
-        
-        if api_key == "your_api_key_here" or api_key.startswith("sk-xxx"):
-             logger.warning(f"[{task_id}] 未找到有效的 API Key ({api_key[:4]}...)，跳过 LLM 分析")
+
+        if not api_key:
+             logger.warning(f"[{task_id}] 未找到有效的 API Key，跳过 LLM 分析")
              # 返回符合 Schema 的 Mock 数据
              # 确保枚举值大写，匹配 Java 枚举
              result_json = {
@@ -120,7 +123,7 @@ async def process_paper_task(file_path: str, callback_url: str):
              }
              logger.info(f"[{task_id}] 处理后的 Markdown 长度: {len(processed_markdown)}")
         else:
-            analysis_result = await llm_service.analyze_paper(processed_markdown)
+            analysis_result = await task_llm_service.analyze_paper(processed_markdown)
             result_json = analysis_result.model_dump(mode='json', by_alias=True)
 
             # 调试：将 LLM 分析结果写入 JSON 临时文件

@@ -17,18 +17,8 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-# 调试日志：检查 Key 是否加载
-api_key = os.getenv("DEEPSEEK_API_KEY")
-if api_key:
-    masked_key = api_key[:4] + "****" + api_key[-4:] if len(api_key) > 8 else "****"
-    logger.info(f"Loaded DEEPSEEK_API_KEY from {env_path}: {masked_key}")
-else:
-    logger.warning(f"Failed to load DEEPSEEK_API_KEY from {env_path}")
-
-app = FastAPI(
-    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
-)
-logger = logging.getLogger(__name__)
+# 调试日志：检查是否加载
+logger.info("Starting Quest Forge AI Service...")
 
 app = FastAPI(
     title="Quest Forge AI Service",
