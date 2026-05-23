@@ -101,6 +101,24 @@ public class UserAiCredentialService {
     }
 
     /**
+     * 获取当前登录用户的 API Key
+     *
+     * <p>未登录或当前请求无安全上下文时返回 {@link Optional#empty()}；
+     * 其它持久层异常会向上传播以便排障。</p>
+     *
+     * @return 当前用户的 API Key，未登录或未配置时为空
+     */
+    @Transactional(readOnly = true)
+    public Optional<String> getCurrentUserApiKey() {
+        Optional<String> currentUsername = authenticationHelper.getCurrentUserName();
+        if (currentUsername.isEmpty()) {
+            log.warn("获取当前用户 API Key 失败：未登录或登录已过期");
+            return Optional.empty();
+        }
+        return getApiKey(currentUsername.get());
+    }
+
+    /**
      * 删除用户凭证
      */
     @Transactional(rollbackFor = Exception.class)

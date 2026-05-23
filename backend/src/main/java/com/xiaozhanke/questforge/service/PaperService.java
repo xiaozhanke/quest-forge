@@ -5,6 +5,7 @@ import com.xiaozhanke.questforge.constant.enums.PaperSourceType;
 import com.xiaozhanke.questforge.constant.enums.QuestionType;
 import com.xiaozhanke.questforge.constant.enums.Semester;
 import com.xiaozhanke.questforge.constant.enums.Subject;
+import com.xiaozhanke.questforge.exception.BusinessException;
 import com.xiaozhanke.questforge.exception.ResourceNotFoundException;
 import com.xiaozhanke.questforge.model.dto.AiAnalysisResultDTO;
 import com.xiaozhanke.questforge.model.dto.PaperDTO;
@@ -37,6 +38,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 
@@ -58,6 +60,7 @@ public class PaperService {
     private final PaperSectionMapper paperSectionMapper;
     private final FileStorageService fileStorageService;
     private final AiClient aiClient;
+    private final UserAiCredentialService userAiCredentialService;
 
     /**
      * 处理 AI 分析结果回调
@@ -226,9 +229,22 @@ public class PaperService {
             // 在 Docker 部署中，需要挂载同一个 volume
             try {
                 Path absolutePath = fileStorageService.getFileStorageLocation().resolve(fileRecord.getStoredName());
-                aiClient.analyzePaper(saved.getId(), absolutePath.toString());
+
+                // 获取当前用户配置的 API Key
+                Optional<String> currentUserApiKey = userAiCredentialService.getCurrentUserApiKey();
+                currentUserApiKey.ifPresentOrElse(
+                        apiKey -> aiClient.analyzePaper(saved.getId(), absolutePath.toString(), apiKey),
+                        () -> {
+                            log.warn("触发 AI 分析失败，用户未配置 API Key: [paperId={}, username={}]", saved.getId(),
+                                    saved.getCreateUser());
+                            throw new BusinessException("未配置 API Key，请前往个人中心设置");
+                        });
+            } catch (BusinessException e) {
+                // 业务异常直接抛出
+                throw e;
             } catch (Exception e) {
-                log.error("触发AI分析失败: [paperId={}, path={}]", saved.getId(), fileRecord.getStoredName(), e);
+                log.error("触发 AI 分析失败: [paperId={}, path={}]", saved.getId(), fileRecord.getStoredName(), e);
+                throw new BusinessException("触发 AI 分析失败，请稍后重试或联系管理员");
             }
         }
 
