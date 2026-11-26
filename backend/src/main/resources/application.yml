@@ -39,3 +39,13 @@ springdoc:
     disabled: true
   show-actuator: true
   default-produces-media-type: application/json
+
+# 平台自定义安全与存储配置
+app:
+  security:
+    jwt:
+      key-location: ${JWT_KEY_LOCATION:./config/jwt-rsa.pem}
+    crypto:
+      secret: ${APP_CRYPTO_SECRET:quest-forge-dev-only-secret-change-in-prod}
+  storage:
+    local-dir: ${STORAGE_LOCAL_DIR:./files}

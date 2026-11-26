@@ -6,6 +6,7 @@ import com.xiaozhanke.questforge.model.entity.UserAiCredential;
 import com.xiaozhanke.questforge.model.vo.DeepSeekBalanceVO;
 import com.xiaozhanke.questforge.model.vo.UserAiCredentialVO;
 import com.xiaozhanke.questforge.repository.UserAiCredentialRepository;
+import com.xiaozhanke.questforge.security.crypto.AesGcmCryptoService;
 import com.xiaozhanke.questforge.util.AuthenticationHelper;
 import com.xiaozhanke.questforge.util.MaskUtils;
 import lombok.RequiredArgsConstructor;
@@ -33,6 +34,7 @@ public class UserAiCredentialService {
     private final UserAiCredentialRepository userAiCredentialRepository;
     private final AuthenticationHelper authenticationHelper;
     private final DeepSeekClient deepSeekClient;
+    private final AesGcmCryptoService aesGcmCryptoService;
 
     /**
      * 保存或更新用户 AI 凭证
@@ -43,6 +45,7 @@ public class UserAiCredentialService {
     @Transactional(rollbackFor = Exception.class)
     public UserAiCredentialVO saveCredential(UserAiCredentialDTO dto) {
         String currentUsername = getCurrentUsername();
+        String encryptedApiKey = aesGcmCryptoService.encrypt(dto.getApiKey());
 
         // 查找是否已存在
         Optional<UserAiCredential> existing = userAiCredentialRepository
@@ -52,14 +55,14 @@ public class UserAiCredentialService {
         if (existing.isPresent()) {
             // 更新
             credential = existing.get();
-            credential.setApiKey(dto.getApiKey());
+            credential.setApiKey(encryptedApiKey);
             log.info("更新用户 AI 凭证: [username={}]", currentUsername);
         } else {
             // 新建
             credential = new UserAiCredential();
             credential.setUsername(currentUsername);
             credential.setProvider(DEFAULT_PROVIDER);
-            credential.setApiKey(dto.getApiKey());
+            credential.setApiKey(encryptedApiKey);
             log.info("创建用户 AI 凭证: [username={}]", currentUsername);
         }
 
@@ -83,12 +86,12 @@ public class UserAiCredentialService {
                 .findByUsernameAndProvider(currentUsername, DEFAULT_PROVIDER);
 
         return credential.map(userAiCredential -> new UserAiCredentialVO(
-                MaskUtils.maskApiKey(userAiCredential.getApiKey())
+                MaskUtils.maskApiKey(aesGcmCryptoService.decrypt(userAiCredential.getApiKey()))
         )).orElseGet(() -> new UserAiCredentialVO(null));
     }
 
     /**
-     * 获取用户的完整 API Key（内部使用）
+     * 获取用户的完整 API Key（仅在内存中使用）
      *
      * @param username 用户名
      * @return API Key，未配置则返回空
@@ -97,7 +100,7 @@ public class UserAiCredentialService {
     public Optional<String> getApiKey(String username) {
         return userAiCredentialRepository
                 .findByUsernameAndProvider(username, DEFAULT_PROVIDER)
-                .map(UserAiCredential::getApiKey);
+                .map(credential -> aesGcmCryptoService.decrypt(credential.getApiKey()));
     }
 
     /**

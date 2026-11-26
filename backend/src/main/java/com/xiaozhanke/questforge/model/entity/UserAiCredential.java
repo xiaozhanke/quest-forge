@@ -14,6 +14,8 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.ToString;
 import org.hibernate.annotations.Comment;
+import org.hibernate.annotations.SQLDelete;
+import org.hibernate.annotations.SQLRestriction;
 
 /**
  * 用户 AI 凭证实体类
@@ -25,6 +27,8 @@ import org.hibernate.annotations.Comment;
 @ToString(callSuper = true)
 @EqualsAndHashCode(callSuper = true)
 @Entity
+@SQLDelete(sql = "UPDATE user_ai_credential SET deleted = 1 WHERE id = ? AND version = ?")
+@SQLRestriction("deleted = 0")
 @Table(name = "user_ai_credential", 
         uniqueConstraints = {
                 @UniqueConstraint(name = "uk_ai_cred_user_provider", columnNames = {"username", "provider"})

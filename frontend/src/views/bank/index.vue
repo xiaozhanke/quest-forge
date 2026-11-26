@@ -92,7 +92,14 @@ const loadQuestionList = async (reset = false) => {
 
   loading.value = true
   try {
-    const res = await getQuestionPage({ ...pageParams, ...queryForm })
+    const trimmedKeyword = queryForm.keyword?.trim() || undefined
+    const res = await getQuestionPage({
+      ...pageParams,
+      ...queryForm,
+      keyword: trimmedKeyword,
+      // 同时传递 stem 以兼容旧版后端题干检索逻辑
+      stem: trimmedKeyword,
+    })
 
     if (res.content && res.content.length > 0) {
       questions.value.push(...res.content)

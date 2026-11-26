@@ -41,10 +41,10 @@ public class SecurityUserService implements UserDetailsService {
             throw new DisabledException(String.format("用户 [%s] 已被禁用", username));
         }
 
-        if (user.getStatus() == UserStatus.LOCKED) {
-            if (user.getLockExpireTime() != null && user.getLockExpireTime().isAfter(LocalDateTime.now())) {
-                throw new LockedException(String.format("用户 [%s] 已被锁定，请稍后重试", username));
-            }
+        if (user.getStatus() == UserStatus.LOCKED
+                && user.getLockExpireTime() != null
+                && user.getLockExpireTime().isAfter(LocalDateTime.now())) {
+            throw new LockedException(String.format("用户 [%s] 已被锁定，请稍后重试", username));
         }
 
         Set<GrantedAuthority> authorities = user.getRoles()

@@ -51,5 +51,8 @@ export interface QuestionQuery {
   paperYear?: string
   paperRegion?: string
   paperType?: string
+  /** 新版通用关键词查询参数（匹配题干、情境材料等） */
   keyword?: string
+  /** 兼容旧版后端题干模糊检索参数 */
+  stem?: string
 }

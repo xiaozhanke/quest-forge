@@ -17,6 +17,8 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.ToString;
 import org.hibernate.annotations.Comment;
+import org.hibernate.annotations.SQLDelete;
+import org.hibernate.annotations.SQLRestriction;
 
 /**
  * 角色权限关联实体类
@@ -27,6 +29,8 @@ import org.hibernate.annotations.Comment;
 @Setter
 @ToString(callSuper = true)
 @Entity
+@SQLDelete(sql = "UPDATE platform_role_permission SET deleted = 1 WHERE id = ? AND version = ?")
+@SQLRestriction("deleted = 0")
 @Table(
         name = "platform_role_permission",
         uniqueConstraints = {

@@ -189,11 +189,8 @@ public class SecurityConfig {
         http
                 .securityMatcher("/api/**", "/actuator/**")
                 .authorizeHttpRequests(authorize -> authorize
-                        // 放行 AI 服务异步回调与上传：webhook 由 AI 服务回调，files 用于 AI 服务上传题图
-                        // TODO: /api/files/** 当前整段放开存在公网图床风险；上线前需收窄为 AI 服务专用的
-                        //       internal path（如 /api/internal/files）+ 共享密钥/IP 白名单。
-                        .requestMatchers("/api/auth/login", "/api/auth/logout", "/api/webhook/**",
-                                "/api/files/**").permitAll()
+                        // 仅放行登录与登出端点，文件访问与其余业务接口统一要求认证
+                        .requestMatchers("/api/auth/login", "/api/auth/logout").permitAll()
                         // 仅管理员可访问 actuator
                         .requestMatchers("/actuator/**").hasRole("ADMIN")
                         .anyRequest().authenticated()

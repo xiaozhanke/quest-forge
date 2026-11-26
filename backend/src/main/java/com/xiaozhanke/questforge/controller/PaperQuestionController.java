@@ -1,5 +1,6 @@
 package com.xiaozhanke.questforge.controller;
 
+import com.xiaozhanke.questforge.constant.PermissionCode;
 import com.xiaozhanke.questforge.model.dto.PaperQuestionDTO;
 import com.xiaozhanke.questforge.model.response.PageResult;
 import com.xiaozhanke.questforge.model.validation.ValidationGroups;
@@ -14,6 +15,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -49,6 +51,7 @@ public class PaperQuestionController {
      * @return 试题信息
      */
     @Operation(summary = "创建试题")
+    @PreAuthorize("hasAuthority('" + PermissionCode.BANK_PERSONAL_MANAGE + "')")
     @PostMapping
     public ResponseEntity<PaperQuestionVO> createQuestion(
             @Validated(ValidationGroups.Create.class) @RequestBody PaperQuestionDTO dto) {
@@ -68,6 +71,10 @@ public class PaperQuestionController {
      * @return 分页结果
      */
     @Operation(summary = "分页查询试题列表")
+    @PreAuthorize("hasAnyAuthority('"
+            + PermissionCode.BANK_PUBLIC_ACCESS + "', '"
+            + PermissionCode.BANK_PERSONAL_MANAGE + "', '"
+            + PermissionCode.PAPER_GENERATE + "')")
     @GetMapping("/page")
     public PageResult<PaperQuestionVO> queryPage(
             @Validated(ValidationGroups.Query.class) PaperQuestionDTO dto,
@@ -86,6 +93,10 @@ public class PaperQuestionController {
      * @return 试题信息
      */
     @Operation(summary = "获取试题")
+    @PreAuthorize("hasAnyAuthority('"
+            + PermissionCode.BANK_PUBLIC_ACCESS + "', '"
+            + PermissionCode.BANK_PERSONAL_MANAGE + "', '"
+            + PermissionCode.PAPER_GENERATE + "')")
     @GetMapping("/{id}")
     public PaperQuestionVO getQuestion(@Parameter(description = "试题 ID", required = true) @PathVariable Long id) {
         return paperQuestionService.queryQuestion(id);
@@ -99,6 +110,7 @@ public class PaperQuestionController {
      * @return 更新后的试题信息
      */
     @Operation(summary = "更新试题")
+    @PreAuthorize("hasAuthority('" + PermissionCode.BANK_PERSONAL_MANAGE + "')")
     @PutMapping("/{id}")
     public PaperQuestionVO updateQuestion(@Parameter(description = "试题 ID", required = true) @PathVariable Long id,
                                           @Validated(ValidationGroups.Update.class) @RequestBody PaperQuestionDTO dto) {
@@ -111,6 +123,7 @@ public class PaperQuestionController {
      * @param id 试题 ID
      */
     @Operation(summary = "删除试题")
+    @PreAuthorize("hasAuthority('" + PermissionCode.BANK_PERSONAL_MANAGE + "')")
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteQuestion(@Parameter(description = "试题 ID", required = true) @PathVariable Long id) {
@@ -123,6 +136,7 @@ public class PaperQuestionController {
      * @param ids 试题 ID 列表
      */
     @Operation(summary = "批量删除试题")
+    @PreAuthorize("hasAuthority('" + PermissionCode.BANK_PERSONAL_MANAGE + "')")
     @DeleteMapping
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteQuestions(@Parameter(description = "试题 ID 列表", required = true) @RequestBody List<Long> ids) {

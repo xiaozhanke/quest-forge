@@ -13,7 +13,6 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.ForeignKey;
 import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
-import jakarta.persistence.Lob;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import lombok.EqualsAndHashCode;
@@ -21,6 +20,8 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.ToString;
 import org.hibernate.annotations.Comment;
+import org.hibernate.annotations.SQLDelete;
+import org.hibernate.annotations.SQLRestriction;
 
 import java.time.LocalDateTime;
 import java.util.Set;
@@ -35,6 +36,8 @@ import java.util.Set;
 @ToString(callSuper = true)
 @EqualsAndHashCode(callSuper = true, onlyExplicitlyIncluded = true)
 @Entity
+@SQLDelete(sql = "UPDATE platform_user SET deleted = 1 WHERE id = ? AND version = ?")
+@SQLRestriction("deleted = 0")
 @Table(
         name = "platform_user",
         uniqueConstraints = {
@@ -75,7 +78,7 @@ public class PlatformUser extends BaseEntity {
      * 头像
      */
     @Comment("头像")
-    @Lob
+    @Column(columnDefinition = "TEXT")
     private String avatar;
 
     /**

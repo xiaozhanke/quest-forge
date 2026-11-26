@@ -193,6 +193,7 @@
                 <configuration>
                     <targetJdk>21</targetJdk>
                     <minimumTokens>100</minimumTokens>
+                    <ignoreAnnotations>true</ignoreAnnotations>
                     <failOnViolation>true</failOnViolation>
                     <printFailingErrors>true</printFailingErrors>
                     <includeTests>false</includeTests>

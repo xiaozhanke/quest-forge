@@ -2,8 +2,9 @@ fastapi
 uvicorn
 pydantic
 httpx
-openai
 pypandoc
+python-docx
+lxml
 python-multipart
 loguru
 python-dotenv

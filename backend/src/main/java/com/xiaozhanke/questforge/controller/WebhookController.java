@@ -6,6 +6,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.util.CollectionUtils;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -28,6 +29,7 @@ public class WebhookController {
     private final PaperService paperService;
 
     @Operation(summary = "接收试卷分析结果")
+    @PreAuthorize("hasRole('ADMIN')")
     @PostMapping("/paper-analysis/{paperId}")
     public void handlePaperAnalysisResult(@PathVariable Long paperId, @RequestBody AiAnalysisResultDTO result) {
         int contentCount = CollectionUtils.isEmpty(result.getContentStream()) ? 0 : result.getContentStream().size();

@@ -1,0 +1,61 @@
+logging:
+  level:
+    root: info
+    com.xiaozhanke.questforge: info
+  logback:
+    rollingpolicy:
+      max-history: 30
+spring:
+  datasource:
+    driver-class-name: org.postgresql.Driver
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/quest_forge}
+    username: ${DB_USERNAME:quest_forge}
+    password: ${DB_PASSWORD:}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    open-in-view: false
+    properties:
+      hibernate:
+        default_batch_fetch_size: 100
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  security:
+    oauth2:
+      authorizationserver:
+        client:
+          oidc-client:
+            registration:
+              client-id: "oidc-client"
+              client-authentication-methods:
+                - "none"
+              authorization-grant-types:
+                - "authorization_code"
+                - "refresh_token"
+              redirect-uris:
+                - "${OIDC_REDIRECT_URI:http://localhost:6060/ui/login/callback}"
+              post-logout-redirect-uris:
+                - "${OIDC_POST_LOGOUT_REDIRECT_URI:http://localhost:6060/ui/login}"
+              scopes:
+                - "openid"
+                - "profile"
+                - "offline_access"
+            require-authorization-consent: false
+            require-proof-key: true
+
+# 生产环境强制使用环境变量注入加密密钥与内部存储目录
+app:
+  security:
+    jwt:
+      key-location: ${JWT_KEY_LOCATION:/var/lib/quest-forge/config/jwt-rsa.pem}
+    crypto:
+      secret: ${APP_CRYPTO_SECRET}
+  storage:
+    local-dir: ${STORAGE_LOCAL_DIR:/var/lib/quest-forge/files}
+
+# AI 微服务配置
+ai-service:
+  url: ${AI_SERVICE_URL:http://127.0.0.1:6061}
+  callback-url: ${AI_SERVICE_CALLBACK_URL:http://127.0.0.1:6060/api/webhook/paper-analysis}

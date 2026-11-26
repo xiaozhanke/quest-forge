@@ -1,45 +1,50 @@
-import logging
-import os
-from pathlib import Path
-from fastapi import FastAPI, Request
-from app.api import router
-from dotenv import load_dotenv
+"""Quest Forge 无状态文档处理 Worker 入口。"""
 
-# 显式指定 .env 路径 (当前文件所在目录的父级目录的父级目录? 不, main.py 在 app/ 下, .env 在 ai-service/ 下)
-# ai-service/app/main.py -> parent = app -> parent = ai-service
+import logging
+from pathlib import Path
+
+from dotenv import load_dotenv
+from fastapi import FastAPI, Request
+
+from app.api import router
+
 env_path = Path(__file__).resolve().parent.parent / ".env"
 load_dotenv(dotenv_path=env_path)
 
-# 配置日志
 logging.basicConfig(
     level=logging.INFO,
-    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
 )
 logger = logging.getLogger(__name__)
 
-# 调试日志：检查是否加载
-logger.info("Starting Quest Forge AI Service...")
+logger.info("正在启动 Quest Forge Doc Worker...")
 
 app = FastAPI(
-    title="Quest Forge AI Service",
-    description="Python microservice for document processing and AI analysis",
-    version="1.0.0"
+    title="Quest Forge Doc Worker",
+    description="Stateless Python microservice for document conversion and packaging",
+    version="2.0.0",
 )
 
-# 挂载路由，添加 /api 前缀
+# 挂载路由，完整业务路径为 /api/v1/tasks/**
 app.include_router(router, prefix="/api")
+
 
 @app.middleware("http")
 async def log_requests(request: Request, call_next):
-    logger.info(f"Incoming request: {request.method} {request.url}")
+    """记录请求入站与响应状态码。"""
+    logger.info("收到请求: %s %s", request.method, request.url)
     response = await call_next(request)
-    logger.info(f"Response status: {response.status_code}")
+    logger.info("响应状态: %s", response.status_code)
     return response
+
 
 @app.get("/health")
 async def health_check():
-    return {"status": "ok", "service": "ai-service"}
+    """服务健康检查接口。"""
+    return {"status": "ok", "service": "doc-worker"}
+
 
 if __name__ == "__main__":
     import uvicorn
+
     uvicorn.run(app, host="0.0.0.0", port=6061)

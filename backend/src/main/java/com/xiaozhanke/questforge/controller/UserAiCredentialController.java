@@ -7,6 +7,7 @@ import com.xiaozhanke.questforge.service.UserAiCredentialService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,6 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @Tag(name = "user-ai-credentials", description = "用户 AI 凭证管理接口")
 @RestController
+@PreAuthorize("isAuthenticated()")
 @RequestMapping("/api/users/me/ai-credentials")
 public class UserAiCredentialController {
 

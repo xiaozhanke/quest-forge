@@ -7,6 +7,8 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.BindException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -161,6 +163,36 @@ public class GlobalExceptionHandler {
                 HttpStatus.BAD_REQUEST.value(), "BAD_REQUEST_BODY", "请求体不能为空或格式错误"
         );
         return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
+    }
+
+    /**
+     * 处理认证失败异常，避免被通用 Exception 处理器吞没为 500
+     *
+     * @param e 认证异常
+     * @return 401 错误响应
+     */
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<RestErrorResponse> handleAuthenticationException(AuthenticationException e) {
+        log.warn("认证失败: {}", e.getMessage());
+        RestErrorResponse response = RestErrorResponse.of(
+                HttpStatus.UNAUTHORIZED.value(), "UNAUTHENTICATED", "认证失败或凭据已过期，请重新登录"
+        );
+        return new ResponseEntity<>(response, HttpStatus.UNAUTHORIZED);
+    }
+
+    /**
+     * 处理方法级权限校验拒绝异常，确保返回 403 而不是 500
+     *
+     * @param e 拒绝访问异常
+     * @return 403 错误响应
+     */
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<RestErrorResponse> handleAccessDeniedException(AccessDeniedException e) {
+        log.warn("权限不足: {}", e.getMessage());
+        RestErrorResponse response = RestErrorResponse.of(
+                HttpStatus.FORBIDDEN.value(), "PERMISSION_DENIED", "您没有权限访问此资源"
+        );
+        return new ResponseEntity<>(response, HttpStatus.FORBIDDEN);
     }
 
     /**

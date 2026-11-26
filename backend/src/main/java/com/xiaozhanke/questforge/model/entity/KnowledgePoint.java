@@ -8,13 +8,14 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Index;
-import jakarta.persistence.Lob;
 import jakarta.persistence.Table;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.ToString;
 import org.hibernate.annotations.Comment;
+import org.hibernate.annotations.SQLDelete;
+import org.hibernate.annotations.SQLRestriction;
 
 /**
  * 知识点实体类
@@ -26,6 +27,8 @@ import org.hibernate.annotations.Comment;
 @ToString(callSuper = true)
 @EqualsAndHashCode(callSuper = true)
 @Entity
+@SQLDelete(sql = "UPDATE knowledge_point SET deleted = 1 WHERE id = ? AND version = ?")
+@SQLRestriction("deleted = 0")
 @Table(name = "knowledge_point", indexes = {
         @Index(name = "idx_kp_subject", columnList = "subject"),
         @Index(name = "idx_kp_parent_id", columnList = "parent_id"),
@@ -52,7 +55,7 @@ public class KnowledgePoint extends BaseEntity {
     private CognitiveLevel cognitiveLevel;
 
     @Comment("课标描述")
-    @Lob
+    @Column(columnDefinition = "TEXT")
     private String description;
 
     @Comment("层级深度")

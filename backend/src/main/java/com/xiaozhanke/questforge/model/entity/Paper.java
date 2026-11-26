@@ -17,6 +17,8 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.ToString;
 import org.hibernate.annotations.Comment;
+import org.hibernate.annotations.SQLDelete;
+import org.hibernate.annotations.SQLRestriction;
 
 import java.math.BigDecimal;
 
@@ -30,6 +32,8 @@ import java.math.BigDecimal;
 @ToString(callSuper = true)
 @EqualsAndHashCode(callSuper = true)
 @Entity
+@SQLDelete(sql = "UPDATE paper SET deleted = 1 WHERE id = ? AND version = ?")
+@SQLRestriction("deleted = 0")
 @Table(name = "paper", indexes = {
         @Index(name = "idx_paper_subject", columnList = "subject"),
         @Index(name = "idx_paper_grade", columnList = "grade"),

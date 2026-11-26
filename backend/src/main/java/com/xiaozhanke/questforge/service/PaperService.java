@@ -228,7 +228,10 @@ public class PaperService {
             // 注意：这里假设 fileStorageService 存储在本地，并且 Python 服务能访问到该路径
             // 在 Docker 部署中，需要挂载同一个 volume
             try {
-                Path absolutePath = fileStorageService.getFileStorageLocation().resolve(fileRecord.getStoredName());
+                String storageKey = StringUtils.hasText(fileRecord.getRelativePath())
+                        ? fileRecord.getRelativePath()
+                        : fileRecord.getStoredName();
+                Path absolutePath = fileStorageService.getFileStorageLocation().resolve(storageKey);
 
                 // 获取当前用户配置的 API Key
                 Optional<String> currentUserApiKey = userAiCredentialService.getCurrentUserApiKey();

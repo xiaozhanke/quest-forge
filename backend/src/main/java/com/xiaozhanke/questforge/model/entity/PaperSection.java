@@ -4,13 +4,14 @@ import com.xiaozhanke.questforge.model.base.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Index;
-import jakarta.persistence.Lob;
 import jakarta.persistence.Table;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.ToString;
 import org.hibernate.annotations.Comment;
+import org.hibernate.annotations.SQLDelete;
+import org.hibernate.annotations.SQLRestriction;
 
 /**
  * 试卷章节/大题实体
@@ -23,6 +24,8 @@ import org.hibernate.annotations.Comment;
 @ToString(callSuper = true)
 @EqualsAndHashCode(callSuper = true)
 @Entity
+@SQLDelete(sql = "UPDATE paper_section SET deleted = 1 WHERE id = ? AND version = ?")
+@SQLRestriction("deleted = 0")
 @Table(name = "paper_section", indexes = {
         @Index(name = "idx_section_paper_id", columnList = "paper_id"),
         @Index(name = "idx_section_parent_id", columnList = "parent_id")
@@ -41,7 +44,7 @@ public class PaperSection extends BaseEntity {
     private String name;
 
     @Comment("背景材料 (Markdown)")
-    @Lob
+    @Column(columnDefinition = "TEXT")
     private String material;
 
     @Comment("排序")

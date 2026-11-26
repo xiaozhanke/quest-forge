@@ -1,10 +1,16 @@
+"""Doc Worker API 路由聚合模块。"""
+
 from fastapi import APIRouter
-from app.api.paper import router as paper_router
+
+from app.api.tasks import router as tasks_router
 
 router = APIRouter()
 
+
 @router.get("/")
 async def root():
-    return {"message": "Welcome to Quest Forge AI Service"}
+    """Doc Worker API 根健康提示。"""
+    return {"message": "Welcome to Quest Forge Doc Worker"}
 
-router.include_router(paper_router, tags=["paper"])
+
+router.include_router(tasks_router, prefix="/v1/tasks", tags=["tasks"])

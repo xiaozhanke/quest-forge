@@ -51,11 +51,6 @@ const htmlContent = computed(() => {
 </script>
 
 <template>
-  <article
-    :class="[
-      'prose prose-p:leading-relaxed prose-img:max-h-80 prose-table:border prose-table:border-collapse prose-table:text-base prose-th:border prose-td:border max-w-none',
-      themeClass,
-    ]"
-    v-html="htmlContent"
-  ></article>
+  <!-- eslint-disable-next-line vue/no-v-html -- 渲染前已使用 DOMPurify.sanitize 清洗 HTML，防止 XSS 攻击 -->
+  <article :class="['prose prose-p:leading-relaxed prose-img:max-h-80 prose-table:border prose-table:border-collapse prose-table:text-base prose-th:border prose-td:border max-w-none', themeClass]" v-html="htmlContent"></article>
 </template>

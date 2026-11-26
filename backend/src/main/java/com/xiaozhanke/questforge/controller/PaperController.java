@@ -1,5 +1,6 @@
 package com.xiaozhanke.questforge.controller;
 
+import com.xiaozhanke.questforge.constant.PermissionCode;
 import com.xiaozhanke.questforge.model.dto.PaperDTO;
 import com.xiaozhanke.questforge.model.response.PageResult;
 import com.xiaozhanke.questforge.model.validation.ValidationGroups;
@@ -15,6 +16,7 @@ import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -52,6 +54,7 @@ public class PaperController {
      * @return 试卷信息
      */
     @Operation(summary = "上传试卷")
+    @PreAuthorize("hasAuthority('" + PermissionCode.QUESTION_UPLOAD + "')")
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<PaperVO> uploadPaper(
             @Parameter(description = "文件", required = true) @RequestParam("file") MultipartFile file) {
@@ -71,6 +74,10 @@ public class PaperController {
      * @return 分页结果
      */
     @Operation(summary = "分页查询试卷列表")
+    @PreAuthorize("hasAnyAuthority('"
+            + PermissionCode.BANK_PUBLIC_ACCESS + "', '"
+            + PermissionCode.BANK_PERSONAL_MANAGE + "', '"
+            + PermissionCode.PAPER_GENERATE + "')")
     @GetMapping("/page")
     public PageResult<PaperVO> queryPage(@Validated(ValidationGroups.Query.class) PaperDTO dto,
                                          @Parameter(
@@ -93,6 +100,10 @@ public class PaperController {
      * @return 试卷信息
      */
     @Operation(summary = "获取试卷", description = "根据 ID 获取试卷")
+    @PreAuthorize("hasAnyAuthority('"
+            + PermissionCode.BANK_PUBLIC_ACCESS + "', '"
+            + PermissionCode.BANK_PERSONAL_MANAGE + "', '"
+            + PermissionCode.PAPER_GENERATE + "')")
     @GetMapping("/{id}")
     public PaperVO getPaper(@Parameter(description = "试卷 ID", required = true) @PathVariable Long id) {
         return paperService.queryPaper(id);
@@ -106,6 +117,9 @@ public class PaperController {
      * @return 更新后的试卷信息
      */
     @Operation(summary = "更新试卷")
+    @PreAuthorize("hasAnyAuthority('"
+            + PermissionCode.BANK_PERSONAL_MANAGE + "', '"
+            + PermissionCode.PAPER_GENERATE + "')")
     @PutMapping("/{id}")
     public PaperVO updatePaper(@Parameter(description = "试卷 ID", required = true) @PathVariable Long id,
                                @Validated(ValidationGroups.Update.class) @RequestBody PaperDTO dto) {
@@ -118,6 +132,9 @@ public class PaperController {
      * @param id 试卷 ID
      */
     @Operation(summary = "删除试卷")
+    @PreAuthorize("hasAnyAuthority('"
+            + PermissionCode.BANK_PERSONAL_MANAGE + "', '"
+            + PermissionCode.PAPER_GENERATE + "')")
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deletePaper(@Parameter(description = "试卷 ID", required = true) @PathVariable Long id) {
@@ -130,6 +147,9 @@ public class PaperController {
      * @param ids 试卷 ID 列表
      */
     @Operation(summary = "批量删除试卷")
+    @PreAuthorize("hasAnyAuthority('"
+            + PermissionCode.BANK_PERSONAL_MANAGE + "', '"
+            + PermissionCode.PAPER_GENERATE + "')")
     @DeleteMapping
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deletePapers(@RequestBody List<Long> ids) {

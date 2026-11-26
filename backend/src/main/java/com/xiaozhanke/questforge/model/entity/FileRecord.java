@@ -12,6 +12,8 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.ToString;
 import org.hibernate.annotations.Comment;
+import org.hibernate.annotations.SQLDelete;
+import org.hibernate.annotations.SQLRestriction;
 
 /**
  * 文件记录实体类
@@ -22,6 +24,8 @@ import org.hibernate.annotations.Comment;
 @Setter
 @ToString(callSuper = true)
 @Entity
+@SQLDelete(sql = "UPDATE file_record SET deleted = 1 WHERE id = ? AND version = ?")
+@SQLRestriction("deleted = 0")
 @Table(
         name = "file_record",
         uniqueConstraints = {
