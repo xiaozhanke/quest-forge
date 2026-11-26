@@ -164,8 +164,12 @@ public class PaperQuestionService {
                 predicateList.add(criteriaBuilder.equal(root.get("status"), params.getStatus()));
             }
 
-            if (StringUtils.hasText(params.getStem())) {
-                predicateList.add(criteriaBuilder.like(root.get("stem"), "%" + params.getStem() + "%"));
+            String keyword = StringUtils.hasText(params.getKeyword()) ? params.getKeyword() : params.getStem();
+            if (StringUtils.hasText(keyword)) {
+                predicateList.add(criteriaBuilder.like(
+                        criteriaBuilder.lower(root.get("stem")),
+                        "%" + keyword.trim().toLowerCase(java.util.Locale.ROOT) + "%"
+                ));
             }
 
             return criteriaBuilder.and(predicateList.toArray(new Predicate[0]));

@@ -46,6 +46,13 @@ class ArchitectureConstraintTest {
                     .because("Repository 持久层禁止反向依赖 Service 或 Controller 层");
 
     @ArchTest
+    static final ArchRule parser_should_not_depend_on_ai_credentials =
+            noClasses()
+                    .that().resideInAPackage("..parser..")
+                    .should().dependOnClassesThat().haveSimpleNameContaining("UserAiCredential")
+                    .because("Doc Worker 解析层严禁接触或依赖用户级 AI 凭证");
+
+    @ArchTest
     static final ArchRule base_entity_subclasses_must_declare_soft_delete =
             classes()
                     .that().areAssignableTo(BaseEntity.class)

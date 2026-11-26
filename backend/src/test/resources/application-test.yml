@@ -54,8 +54,8 @@ app:
       secret: quest-forge-test-aes-gcm-secret-key-2026
   storage:
     local-dir: ${java.io.tmpdir}/quest-forge-test/storage
-
-# AI 微服务测试配置
-ai-service:
-  url: http://localhost:6061
-  callback-url: http://127.0.0.1:6060/api/webhook/paper-analysis
+  doc-worker:
+    url: http://localhost:6061
+    internal-token: quest-forge-internal-dev-token
+    poll-interval-ms: 10
+    timeout-ms: 5000

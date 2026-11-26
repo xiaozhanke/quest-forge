@@ -1,8 +1,10 @@
 package com.xiaozhanke.questforge.model.entity;
 
+import com.xiaozhanke.questforge.constant.enums.ExamSpec;
 import com.xiaozhanke.questforge.constant.enums.Grade;
 import com.xiaozhanke.questforge.constant.enums.PaperSourceType;
 import com.xiaozhanke.questforge.constant.enums.PaperType;
+import com.xiaozhanke.questforge.constant.enums.ReviewStatus;
 import com.xiaozhanke.questforge.constant.enums.Semester;
 import com.xiaozhanke.questforge.constant.enums.Subject;
 import com.xiaozhanke.questforge.model.base.BaseEntity;
@@ -124,5 +126,28 @@ public class Paper extends BaseEntity {
      */
     @Comment("关联文件 ID")
     private Long fileId;
+
+    /**
+     * 考试规格（合格考 / 等级考 / 自定义）
+     */
+    @Comment("考试规格")
+    @Column(length = 30)
+    @Enumerated(EnumType.STRING)
+    private ExamSpec examSpec = ExamSpec.CUSTOM;
+
+    /**
+     * 多维细目表蓝图配置 (JSON)
+     */
+    @Comment("多维细目表蓝图配置 (JSON)")
+    @Column(columnDefinition = "TEXT")
+    private String blueprintConfig;
+
+    /**
+     * 试卷审核发布状态
+     */
+    @Comment("试卷状态")
+    @Column(nullable = false, length = 30)
+    @Enumerated(EnumType.STRING)
+    private ReviewStatus status = ReviewStatus.DRAFT;
 
 }

@@ -1,7 +1,9 @@
 package com.xiaozhanke.questforge.service;
 
-import com.xiaozhanke.questforge.exception.BusinessException;
-import com.xiaozhanke.questforge.model.entity.FileRecord;
+import com.xiaozhanke.questforge.constant.enums.ExamSpec;
+import com.xiaozhanke.questforge.constant.enums.PaperSourceType;
+import com.xiaozhanke.questforge.constant.enums.ReviewStatus;
+import com.xiaozhanke.questforge.model.dto.PaperDTO;
 import com.xiaozhanke.questforge.model.entity.Paper;
 import com.xiaozhanke.questforge.model.mapper.PaperMapper;
 import com.xiaozhanke.questforge.model.mapper.PaperQuestionMapper;
@@ -13,36 +15,25 @@ import com.xiaozhanke.questforge.repository.PaperSectionRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.mockito.junit.jupiter.MockitoSettings;
-import org.mockito.quality.Strictness;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.util.Optional;
-
-import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * {@link PaperService#uploadPaper(MultipartFile)} 在 AI Key 透传流程上的关键分支测试。
+ * {@link PaperService} 试卷创建、文件上传与基础管理单元测试。
  *
  * @author xiaozhanke
  */
 @ExtendWith(MockitoExtension.class)
-@MockitoSettings(strictness = Strictness.LENIENT)
 class PaperServiceTest {
 
     @Mock
@@ -59,66 +50,75 @@ class PaperServiceTest {
     private PaperSectionMapper paperSectionMapper;
     @Mock
     private FileStorageService fileStorageService;
-    @Mock
-    private AiClient aiClient;
-    @Mock
-    private UserAiCredentialService userAiCredentialService;
 
     @InjectMocks
     private PaperService paperService;
 
-    private FileRecord fileRecord;
     private Paper savedPaper;
 
     @BeforeEach
     void setUp() {
-        fileRecord = new FileRecord();
-        fileRecord.setStoredName("stored.pdf");
-        fileRecord.setExtension("pdf");
-
         savedPaper = new Paper();
         ReflectionTestUtils.setField(savedPaper, "id", 100L);
+    }
 
+    @Test
+    void 上传试卷文件仅存储文件并生成草稿试卷记录() {
         when(fileStorageService.storeFile(any(MultipartFile.class))).thenReturn(1L);
-        when(fileStorageService.getFileRecord(1L)).thenReturn(fileRecord);
-        when(fileStorageService.getFileStorageLocation()).thenReturn(Paths.get("/tmp/files"));
-        when(paperRepository.save(any(Paper.class))).thenReturn(savedPaper);
-        when(paperMapper.entityToVo(savedPaper)).thenReturn(new PaperVO());
+        when(paperRepository.save(any(Paper.class))).thenAnswer(invocation -> {
+            Paper arg = invocation.getArgument(0);
+            ReflectionTestUtils.setField(arg, "id", 100L);
+            return arg;
+        });
+        when(paperMapper.entityToVo(any(Paper.class))).thenAnswer(invocation -> {
+            Paper entity = invocation.getArgument(0);
+            PaperVO vo = new PaperVO();
+            vo.setId(entity.getId());
+            vo.setTitle(entity.getTitle());
+            vo.setSourceType(entity.getSourceType());
+            vo.setExamSpec(entity.getExamSpec());
+            vo.setStatus(entity.getStatus());
+            vo.setFileId(entity.getFileId());
+            return vo;
+        });
+
+        MultipartFile pdfFile = new MockMultipartFile(
+                "file", "2026上海高二生物合格考模拟.pdf", "application/pdf", "pdf-bytes".getBytes()
+        );
+        PaperVO result = paperService.uploadPaper(pdfFile);
+
+        ArgumentCaptor<Paper> captor = ArgumentCaptor.forClass(Paper.class);
+        verify(paperRepository).save(captor.capture());
+        Paper persisted = captor.getValue();
+
+        assertThat(persisted.getFileId()).isEqualTo(1L);
+        assertThat(persisted.getSourceType()).isEqualTo(PaperSourceType.UPLOAD);
+        assertThat(persisted.getExamSpec()).isEqualTo(ExamSpec.CUSTOM);
+        assertThat(persisted.getStatus()).isEqualTo(ReviewStatus.DRAFT);
+        assertThat(result.getTitle()).isEqualTo("2026上海高二生物合格考模拟.pdf");
     }
 
     @Test
-    void 用户已配置_API_Key_时透传给_AiClient() {
-        when(userAiCredentialService.getCurrentUserApiKey()).thenReturn(Optional.of("sk-real-key"));
+    void 手动创建试卷时默认填充考试规格与草稿状态() {
+        PaperDTO dto = new PaperDTO();
+        dto.setTitle("高三生物一模组卷");
+        dto.setSourceType(PaperSourceType.GENERATED);
 
-        paperService.uploadPaper(pdfFile());
+        Paper mapped = new Paper();
+        mapped.setTitle(dto.getTitle());
+        mapped.setSourceType(PaperSourceType.GENERATED);
 
-        Path expected = Paths.get("/tmp/files").resolve("stored.pdf");
-        verify(aiClient, times(1)).analyzePaper(eq(100L), eq(expected.toString()), eq("sk-real-key"));
+        when(paperMapper.dtoToEntity(dto)).thenReturn(mapped);
+        when(paperRepository.save(mapped)).thenReturn(savedPaper);
+        PaperVO expectedVo = new PaperVO();
+        expectedVo.setId(100L);
+        when(paperMapper.entityToVo(savedPaper)).thenReturn(expectedVo);
+
+        PaperVO result = paperService.createPaper(dto);
+
+        assertThat(mapped.getExamSpec()).isEqualTo(ExamSpec.CUSTOM);
+        assertThat(mapped.getStatus()).isEqualTo(ReviewStatus.DRAFT);
+        assertThat(result.getId()).isEqualTo(100L);
     }
 
-    @Test
-    void 用户未配置_API_Key_时抛业务异常且不调用_AiClient() {
-        when(userAiCredentialService.getCurrentUserApiKey()).thenReturn(Optional.empty());
-
-        assertThatExceptionOfType(BusinessException.class)
-                .isThrownBy(() -> paperService.uploadPaper(pdfFile()))
-                .withMessageContaining("未配置 API Key");
-
-        verify(aiClient, never()).analyzePaper(anyLong(), anyString(), anyString());
-    }
-
-    @Test
-    void 非_pdf_docx_文件不触发_AI_分析() {
-        fileRecord.setExtension("txt");
-
-        paperService.uploadPaper(new MockMultipartFile("file", "note.txt",
-                "text/plain", "hello".getBytes()));
-
-        verify(userAiCredentialService, never()).getCurrentUserApiKey();
-        verify(aiClient, never()).analyzePaper(anyLong(), anyString(), anyString());
-    }
-
-    private MultipartFile pdfFile() {
-        return new MockMultipartFile("file", "exam.pdf", "application/pdf", "x".getBytes());
-    }
 }

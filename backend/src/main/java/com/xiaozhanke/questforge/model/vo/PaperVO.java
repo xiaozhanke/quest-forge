@@ -2,9 +2,11 @@ package com.xiaozhanke.questforge.model.vo;
 
 import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
+import com.xiaozhanke.questforge.constant.enums.ExamSpec;
 import com.xiaozhanke.questforge.constant.enums.Grade;
 import com.xiaozhanke.questforge.constant.enums.PaperSourceType;
 import com.xiaozhanke.questforge.constant.enums.PaperType;
+import com.xiaozhanke.questforge.constant.enums.ReviewStatus;
 import com.xiaozhanke.questforge.constant.enums.Semester;
 import com.xiaozhanke.questforge.constant.enums.Subject;
 import com.xiaozhanke.questforge.model.base.BaseVO;
@@ -118,5 +120,23 @@ public class PaperVO extends BaseVO {
      */
     @Schema(description = "创建者")
     private String creator;
+
+    /**
+     * 考试规格
+     */
+    @Schema(description = "考试规格")
+    private ExamSpec examSpec;
+
+    /**
+     * 多维细目表蓝图配置 (JSON)
+     */
+    @Schema(description = "多维细目表蓝图配置 (JSON)")
+    private String blueprintConfig;
+
+    /**
+     * 审核状态
+     */
+    @Schema(description = "审核状态")
+    private ReviewStatus status;
 
 }

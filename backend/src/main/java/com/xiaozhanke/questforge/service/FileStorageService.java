@@ -1,6 +1,7 @@
 package com.xiaozhanke.questforge.service;
 
 import com.xiaozhanke.questforge.constant.FileStorageType;
+import com.xiaozhanke.questforge.constant.enums.FileBizType;
 import com.xiaozhanke.questforge.exception.BusinessException;
 import com.xiaozhanke.questforge.exception.InvalidOperationException;
 import com.xiaozhanke.questforge.exception.ResourceNotFoundException;
@@ -20,12 +21,15 @@ import org.springframework.util.DigestUtils;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 
 /**
  * 文件存储服务
@@ -50,19 +54,70 @@ public class FileStorageService {
     }
 
     /**
-     * 存储文件
+     * 存储上传文件（默认业务用途为试卷原文件）
      *
      * @param file 文件
      * @return 文件记录 ID
      */
     @Transactional(rollbackFor = Exception.class)
     public Long storeFile(MultipartFile file) {
+        return storeFile(file, FileBizType.PAPER_SOURCE);
+    }
+
+    /**
+     * 存储上传文件并指定业务用途
+     *
+     * @param file    文件
+     * @param bizType 业务用途分类
+     * @return 文件记录 ID
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public Long storeFile(MultipartFile file, FileBizType bizType) {
         String originalFilename = file.getOriginalFilename();
         long fileSize = file.getSize();
         String fileContentType = file.getContentType();
-        log.info("开始处理文件上传: [filename={}, size={} bytes, fileContentType={}]",
-                originalFilename, fileSize, fileContentType);
+        log.info("开始处理文件上传: [filename={}, size={} bytes, contentType={}, bizType={}]",
+                originalFilename, fileSize, fileContentType, bizType);
 
+        try (InputStream inputStream = file.getInputStream()) {
+            return storeStream(inputStream, originalFilename, fileSize, fileContentType, bizType);
+        } catch (InvalidOperationException e) {
+            throw e;
+        } catch (IOException e) {
+            log.error("读取上传文件流失败: [filename={}]", originalFilename, e);
+            throw new BusinessException("无法存储文件", e);
+        }
+    }
+
+    /**
+     * 存储字节数组文件（用于解压 Doc Worker ZIP 图片等内部场景）
+     *
+     * @param content          字节内容
+     * @param originalFilename 原始文件名
+     * @param contentType      MIME 类型
+     * @param bizType          业务用途分类
+     * @return 文件记录 ID
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public Long storeBytes(byte[] content, String originalFilename, String contentType, FileBizType bizType) {
+        if (content == null) {
+            throw new InvalidOperationException("文件存储失败：文件内容不能为空");
+        }
+        try (InputStream inputStream = new ByteArrayInputStream(content)) {
+            return storeStream(inputStream, originalFilename, content.length, contentType, bizType);
+        } catch (InvalidOperationException e) {
+            throw e;
+        } catch (IOException e) {
+            log.error("写入字节文件流失败: [filename={}]", originalFilename, e);
+            throw new BusinessException("无法存储文件", e);
+        }
+    }
+
+    private Long storeStream(InputStream sourceStream,
+                             String originalFilename,
+                             long fileSize,
+                             String contentType,
+                             FileBizType bizType) {
         if (!StringUtils.hasText(originalFilename)) {
             throw new InvalidOperationException("文件上传失败：文件名不能为空");
         }
@@ -78,13 +133,16 @@ public class FileStorageService {
 
         try {
             long startTime = System.currentTimeMillis();
-            // 一边写入存储抽象一边计算 MD5，避免重复读取流
-            MessageDigest messageDigest = MessageDigest.getInstance("MD5");
-            try (DigestInputStream digestInputStream = new DigestInputStream(file.getInputStream(), messageDigest)) {
-                relativePath = fileStorage.put(digestInputStream, cleanFileName);
+            // 单次流式读取同时计算 MD5 与 SHA-256，避免重复缓冲大文件
+            MessageDigest md5Digest = MessageDigest.getInstance("MD5");
+            MessageDigest sha256Digest = MessageDigest.getInstance("SHA-256");
+            try (DigestInputStream md5Stream = new DigestInputStream(sourceStream, md5Digest);
+                 DigestInputStream sha256Stream = new DigestInputStream(md5Stream, sha256Digest)) {
+                relativePath = fileStorage.put(sha256Stream, cleanFileName);
             }
 
-            String fileMd5 = DigestUtils.md5DigestAsHex(messageDigest.digest());
+            String fileMd5 = DigestUtils.md5DigestAsHex(md5Digest.digest());
+            String sha256 = HexFormat.of().formatHex(sha256Digest.digest());
             String storedName = extractFileName(relativePath);
             long duration = System.currentTimeMillis() - startTime;
 
@@ -92,14 +150,17 @@ public class FileStorageService {
             fileRecord.setOriginalName(cleanFileName);
             fileRecord.setStoredName(storedName);
             fileRecord.setRelativePath(relativePath);
+            fileRecord.setStorageKey(relativePath);
             fileRecord.setExtension(extension);
             fileRecord.setFileSize(fileSize);
-            fileRecord.setContentType(fileContentType);
+            fileRecord.setContentType(contentType);
             fileRecord.setFileMd5(fileMd5);
+            fileRecord.setSha256(sha256);
             fileRecord.setStorageType(FileStorageType.LOCAL);
+            fileRecord.setBizType(bizType != null ? bizType : FileBizType.PAPER_SOURCE);
             FileRecord saved = fileRecordRepository.save(fileRecord);
-            log.info("文件上传成功: [id={}, storedName={}, relativePath={}, md5={}, duration={}ms]",
-                    saved.getId(), storedName, relativePath, fileMd5, duration);
+            log.info("文件存储成功: [id={}, storedName={}, storageKey={}, bizType={}, duration={}ms]",
+                    saved.getId(), storedName, relativePath, fileRecord.getBizType(), duration);
             return saved.getId();
         } catch (InvalidOperationException e) {
             cleanupStoredFile(relativePath);
@@ -134,9 +195,7 @@ public class FileStorageService {
      */
     public ResponseEntity<Resource> loadFile(Long id) {
         FileRecord fileRecord = getFileRecord(id);
-        String storageKey = StringUtils.hasText(fileRecord.getRelativePath())
-                ? fileRecord.getRelativePath()
-                : fileRecord.getStoredName();
+        String storageKey = resolveStorageKey(fileRecord);
         Resource resource = fileStorage.get(storageKey);
 
         if (!resource.exists()) {
@@ -161,6 +220,25 @@ public class FileStorageService {
                 .contentType(MediaType.parseMediaType(contentType))
                 .header(HttpHeaders.CONTENT_DISPOSITION, contentDisposition.toString())
                 .body(resource);
+    }
+
+    /**
+     * 获取文件资源用于内部读取（如向 Doc Worker 提交文件流）
+     *
+     * @param fileRecord 文件记录
+     * @return 文件资源
+     */
+    public Resource getFileResource(FileRecord fileRecord) {
+        return fileStorage.get(resolveStorageKey(fileRecord));
+    }
+
+    private String resolveStorageKey(FileRecord fileRecord) {
+        if (StringUtils.hasText(fileRecord.getStorageKey())) {
+            return fileRecord.getStorageKey();
+        }
+        return StringUtils.hasText(fileRecord.getRelativePath())
+                ? fileRecord.getRelativePath()
+                : fileRecord.getStoredName();
     }
 
     /**

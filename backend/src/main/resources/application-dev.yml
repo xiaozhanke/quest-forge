@@ -48,7 +48,8 @@ spring:
             require-authorization-consent: false
             require-proof-key: true
 
-# AI 微服务配置
-ai-service:
-  url: http://localhost:6061
-  callback-url: http://127.0.0.1:6060/api/webhook/paper-analysis
+# Doc Worker 服务配置
+app:
+  doc-worker:
+    url: ${DOC_WORKER_URL:http://localhost:6061}
+    internal-token: ${DOC_WORKER_INTERNAL_TOKEN:quest-forge-internal-dev-token}

@@ -38,19 +38,20 @@ class SecurityContractTest {
     private JdbcTemplate jdbcTemplate;
 
     @Test
-    void 未认证请求文件与Webhook和业务接口必须返回401() throws Exception {
+    void 未认证请求文件与导入和业务接口必须返回401() throws Exception {
         mockMvc.perform(get("/api/files/1"))
                 .andExpect(status().isUnauthorized());
 
-        mockMvc.perform(post("/api/webhook/paper-analysis/1")
-                        .contentType("application/json")
-                        .content("{}"))
+        mockMvc.perform(get("/api/import-jobs"))
                 .andExpect(status().isUnauthorized());
 
         mockMvc.perform(get("/api/papers/page"))
                 .andExpect(status().isUnauthorized());
 
         mockMvc.perform(get("/api/questions/page"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/api/v2/questions"))
                 .andExpect(status().isUnauthorized());
     }
 

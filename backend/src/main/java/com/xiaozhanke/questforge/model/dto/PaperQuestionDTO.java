@@ -161,4 +161,10 @@ public class PaperQuestionDTO extends BaseDTO {
     @Schema(description = "关联章节 ID")
     private Long sectionId;
 
+    /**
+     * 兼容新版通用关键词查询参数
+     */
+    @Schema(description = "查询关键词（模糊匹配题干）")
+    private String keyword;
+
 }

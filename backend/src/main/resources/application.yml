@@ -49,3 +49,8 @@ app:
       secret: ${APP_CRYPTO_SECRET:quest-forge-dev-only-secret-change-in-prod}
   storage:
     local-dir: ${STORAGE_LOCAL_DIR:./files}
+  doc-worker:
+    url: ${DOC_WORKER_URL:http://localhost:6061}
+    internal-token: ${DOC_WORKER_INTERNAL_TOKEN:quest-forge-internal-dev-token}
+    poll-interval-ms: ${DOC_WORKER_POLL_INTERVAL_MS:1000}
+    timeout-ms: ${DOC_WORKER_TIMEOUT_MS:300000}

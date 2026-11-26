@@ -54,8 +54,6 @@ app:
       secret: ${APP_CRYPTO_SECRET}
   storage:
     local-dir: ${STORAGE_LOCAL_DIR:/var/lib/quest-forge/files}
-
-# AI 微服务配置
-ai-service:
-  url: ${AI_SERVICE_URL:http://127.0.0.1:6061}
-  callback-url: ${AI_SERVICE_CALLBACK_URL:http://127.0.0.1:6060/api/webhook/paper-analysis}
+  doc-worker:
+    url: ${DOC_WORKER_URL:http://127.0.0.1:6061}
+    internal-token: ${DOC_WORKER_INTERNAL_TOKEN:quest-forge-internal-dev-token}

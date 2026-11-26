@@ -67,6 +67,27 @@ public class PaperController {
     }
 
     /**
+     * 手动创建试卷
+     *
+     * @param dto 创建参数
+     * @return 试卷信息
+     */
+    @Operation(summary = "创建试卷")
+    @PreAuthorize("hasAnyAuthority('"
+            + PermissionCode.BANK_PERSONAL_MANAGE + "', '"
+            + PermissionCode.PAPER_GENERATE + "')")
+    @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<PaperVO> createPaper(
+            @Validated(ValidationGroups.Create.class) @RequestBody PaperDTO dto) {
+        PaperVO created = paperService.createPaper(dto);
+        URI location = ServletUriComponentsBuilder.fromCurrentRequest()
+                .path("/{id}")
+                .buildAndExpand(created.getId())
+                .toUri();
+        return ResponseEntity.created(location).body(created);
+    }
+
+    /**
      * 分页查询试卷列表
      *
      * @param dto      查询参数

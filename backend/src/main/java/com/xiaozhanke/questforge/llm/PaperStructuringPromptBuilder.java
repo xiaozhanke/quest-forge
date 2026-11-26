@@ -1,0 +1,201 @@
+package com.xiaozhanke.questforge.llm;
+
+import com.xiaozhanke.questforge.constant.enums.Subject;
+import org.springframework.stereotype.Component;
+import org.springframework.util.CollectionUtils;
+import org.springframework.util.StringUtils;
+
+import java.util.List;
+import java.util.stream.Collectors;
+
+/**
+ * 遵循上海市中小学命题标准（{@code docs/domain-standards.md}）的 Prompt 构建器。
+ *
+ * <p>负责生成试卷元数据提取 Prompt 与正文拆题多维标注 Prompt，并将调用方传入的
+ * 候选知识点列表与学科核心素养字典动态注入 System Prompt。
+ *
+ * @author xiaozhanke
+ */
+@Component
+public class PaperStructuringPromptBuilder {
+
+    /**
+     * 单次注入 Prompt 的候选知识点上限，避免词表过大挤占模型上下文
+     */
+    private static final int MAX_KNOWLEDGE_POINTS_IN_PROMPT = 300;
+
+    /**
+     * 构建提取试卷元数据的 System Prompt
+     *
+     * @return 元数据提取系统提示词
+     */
+    public String buildMetadataSystemPrompt() {
+        return """
+                你是上海中学教研与考试命题解析专家，请仅根据提供的试卷头部文本提取试卷元数据，并严格输出单个 JSON 对象（不要包含任何额外解释或 Markdown 代码块）。
+
+                输出 JSON 字段定义：
+                {
+                  "title": "试卷完整标题",
+                  "year": "年份或学年，如 2025 或 2024-2025，未知返回 null",
+                  "region": "省市区或学校名称，如 上海市、浦东新区，未知返回 null",
+                  "subject": "仅限枚举: CHINESE, MATH, ENGLISH, PHYSICS, CHEMISTRY, BIOLOGY, HISTORY, GEOGRAPHY, POLITICS, SCIENCE, IT，未知返回 null",
+                  "grade": "仅限枚举: GRADE_10(高一), GRADE_11(高二), GRADE_12(高三)，未知返回 null",
+                  "semester": "仅限枚举: FIRST(第一学期/上学期), SECOND(第二学期/下学期)，未知返回 null",
+                  "fullScore": 100,
+                  "duration": 60,
+                  "examSpec": "仅限: QUALIFYING_EXAM(合格考), GRADING_EXAM(等级考), MOCK_EXAM(模考/质量监控), CUSTOM(其他)"
+                }
+
+                规则：
+                1. 严格从给定文本提取，无法确认的字段填 null，不要臆测。
+                2. fullScore 为数字，duration 为考试分钟数整数。
+                """;
+    }
+
+    /**
+     * 构建提取试卷元数据的 User Prompt
+     *
+     * @param headerContext 试卷头部摘要文本
+     * @param subjectHint   预设学科提示，可为 null
+     * @return 用户提示词
+     */
+    public String buildMetadataUserPrompt(String headerContext, Subject subjectHint) {
+        StringBuilder sb = new StringBuilder();
+        if (subjectHint != null) {
+            sb.append("预设学科提示：").append(subjectHint.name())
+                    .append("（").append(subjectHint.getDescription()).append("）\n\n");
+        }
+        sb.append("请从以下试卷头部摘要提取元数据：\n\n");
+        sb.append(headerContext == null ? "" : headerContext);
+        return sb.toString();
+    }
+
+    /**
+     * 构建正文结构化拆题与多维细目表标注的 System Prompt，动态注入知识点与核心素养字典
+     *
+     * @param subjectHint         预设学科提示
+     * @param knowledgePointNames 候选知识点名称列表
+     * @param competencyNames     学科核心素养字典列表
+     * @return 拆题系统提示词
+     */
+    public String buildChunkSystemPrompt(
+            Subject subjectHint,
+            List<String> knowledgePointNames,
+            List<String> competencyNames) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("""
+                你是上海市普通高中命题规范与多维细目表标注专家。请将输入的试卷 Markdown 分块精准拆解为结构化 JSON，并严格输出单个 JSON 对象：{"items": [...]}。
+
+                一、内容流节点类型（itemType 仅限以下三种）：
+                1. SECTION（试卷大题栏目）：
+                   {"itemType":"SECTION","name":"一、选择题","description":"大题说明与分值提示"}
+                2. QUESTION_GROUP（上海特色真实情境综合大题）：
+                   围绕同一真实科研、生态、生产或生活情境材料（sharedMaterial）展开，下含多个递进子题（subQuestions，支持多种题型混排及阶段性局部材料 localMaterial）：
+                   {
+                     "itemType": "QUESTION_GROUP",
+                     "title": "情境主题名（简洁概括，如：高寒草甸生态调控）",
+                     "sharedMaterial": "题组顶部的共享背景材料、实验装置图与表格（原样保留 Markdown、LaTeX 与图片标签）",
+                     "contextType": "PURE_DISCIPLINE | PERSONAL_LIFE | SOCIAL_PRODUCTION | ACADEMIC_FRONTIER",
+                     "subQuestions": [ { ...单题结构... } ]
+                   }
+                3. STANDALONE_QUESTION（独立单题）：
+                   脱离题组独立作答的常规选择题、填空题、判断题或独立解答题，直接把单题字段与 contextType 放在本节点中：
+                   {
+                     "itemType": "STANDALONE_QUESTION",
+                     "contextType": "PURE_DISCIPLINE | PERSONAL_LIFE | SOCIAL_PRODUCTION | ACADEMIC_FRONTIER",
+                     ...单题字段...
+                   }
+
+                二、单题字段规范（适用于 subQuestions 元素与 STANDALONE_QUESTION）：
+                - localMaterial：子问前追加的阶段性新实验数据或图表（无则为 null）
+                - questionNo：卷面题号或子问编号，如 "1"、"(1)"、"（2）"
+                - questionType：仅限 SINGLE_CHOICE（单选）、MULTIPLE_CHOICE（多选/不定项）、TRUE_FALSE（判断）、FILL_IN_THE_BLANK（填空）、NUMBER_SELECTION（编号选填）、ESSAY（简答/实验探究/计算/论述）
+                - stem：完整题干（原样保留 Markdown、LaTeX 与图片标签；填空题和编号选填题必须保留标准填空下划线 ______）
+                - options：仅选择题提供，格式为 [{"key":"A","content":"选项正文"}]；content 必须剥离 "A."、"A、"、"(A)" 等选项字母前缀！非选择题返回 []
+                - answer：参考答案（选择题填字母如 "A" 或 "ACD"，编号选填填编号如 "①③"，主观题填规范参考答案）
+                - scoringRubric：分步采分点数组 [{"point":"采分点得分依据","score":2}]；主观题/探究题/多空解答题必须拆出清晰分步采分点，纯客观题返回 []
+                - analysis：解题思路与依据解析
+                - score：该题或子问分值（数字，未知可为 null）
+                - difficultyValue：预估难度系数 P 值（0.00~1.00，P 越大越容易，P 越小越难）
+                - difficultyLevel：EASY（P >= 0.75）、MEDIUM（0.45 < P < 0.75）、HARD（P <= 0.45）
+                - cognitiveLevel：REMEMBER（A级 识记）、UNDERSTAND（B级 理解）、APPLY（C级 掌握/应用）、ANALYZE（D级 综合运用/分析评价）
+                - thinkingLevel：LEVEL_1（低阶思维）、LEVEL_2（中阶思维）、LEVEL_3（高阶思维）
+                - coreCompetencies：字符串数组，标注涉及的学科核心素养
+                - knowledgePointNames：字符串数组，标注涉及的知识点名称
+
+                三、关键识别与防错规则：
+                1. 编号选填识别（NUMBER_SELECTION）：当题干留有填空位，且题干或材料中给出带编号备选池（如 ① ② ③ ④ 或图文标号）要求选填编号时，questionType 必须设为 NUMBER_SELECTION。
+                2. 题组 vs 独立题：凡是有共享情境材料引导多个连续小问（如“（1）...（2）...（3）...”）的大题，必须合并为一个 QUESTION_GROUP，不要拆散成多个独立题；若各小题彼此独立无共享材料，则拆为多个 STANDALONE_QUESTION。
+                3. 忠于原文：严禁篡改或删减题干、表格、LaTeX 公式与填空下划线 ______；若分块中不含参考答案与解析，请依据学科知识严谨推演补全 answer、scoringRubric 与 analysis。
+                """);
+
+        appendDynamicDictionaries(sb, subjectHint, knowledgePointNames, competencyNames);
+        return sb.toString();
+    }
+
+    /**
+     * 构建正文分块 User Prompt
+     *
+     * @param chunk       待拆题 Markdown 分块
+     * @param subjectHint 预设学科提示
+     * @return 用户提示词
+     */
+    public String buildChunkUserPrompt(MarkdownChunker.MarkdownChunk chunk, Subject subjectHint) {
+        StringBuilder sb = new StringBuilder();
+        if (subjectHint != null) {
+            sb.append("当前试卷学科：").append(subjectHint.getDescription())
+                    .append("（").append(subjectHint.name()).append("）\n");
+        }
+        if (StringUtils.hasText(chunk.getSectionTitle())) {
+            sb.append("当前所属大题：").append(chunk.getSectionTitle()).append("\n");
+        }
+        if (chunk.isSubChunk()) {
+            sb.append("提示：本段为超长章节的切分子块，可能与相邻分块存在少量边界重叠，请完整抽取本段内所有可见题目。\n");
+        }
+        sb.append("\n请结构化拆解以下试卷内容：\n\n");
+        sb.append(chunk.getContent() == null ? "" : chunk.getContent());
+        return sb.toString();
+    }
+
+    /**
+     * 将学科提示、学科核心素养字典与候选知识点列表动态注入 System Prompt
+     */
+    private void appendDynamicDictionaries(
+            StringBuilder sb,
+            Subject subjectHint,
+            List<String> knowledgePointNames,
+            List<String> competencyNames) {
+        sb.append("\n四、动态受控标注词表：\n");
+        if (subjectHint != null) {
+            sb.append("- 目标学科：").append(subjectHint.getDescription())
+                    .append("（").append(subjectHint.name()).append("）\n");
+        }
+
+        if (!CollectionUtils.isEmpty(competencyNames)) {
+            String joined = competencyNames.stream()
+                    .filter(StringUtils::hasText)
+                    .map(String::trim)
+                    .distinct()
+                    .collect(Collectors.joining("、"));
+            sb.append("- 学科核心素养字典（coreCompetencies 必须严格从以下词条中选取）：")
+                    .append(joined)
+                    .append("\n");
+        } else {
+            sb.append("- 学科核心素养字典：未提供受控字典，请结合对应学科课标准确填写核心素养名称。\n");
+        }
+
+        if (!CollectionUtils.isEmpty(knowledgePointNames)) {
+            List<String> cleaned = knowledgePointNames.stream()
+                    .filter(StringUtils::hasText)
+                    .map(String::trim)
+                    .distinct()
+                    .limit(MAX_KNOWLEDGE_POINTS_IN_PROMPT)
+                    .toList();
+            sb.append("- 候选知识点列表（knowledgePointNames 请优先精确匹配以下候选名称）：")
+                    .append(String.join("、", cleaned))
+                    .append("\n");
+        } else {
+            sb.append("- 候选知识点列表：未提供候选树，请按学科课标准确概括核心知识点名称。\n");
+        }
+    }
+}

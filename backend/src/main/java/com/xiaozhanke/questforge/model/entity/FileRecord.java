@@ -1,6 +1,7 @@
 package com.xiaozhanke.questforge.model.entity;
 
 import com.xiaozhanke.questforge.constant.FileStorageType;
+import com.xiaozhanke.questforge.constant.enums.FileBizType;
 import com.xiaozhanke.questforge.model.base.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -93,5 +94,27 @@ public class FileRecord extends BaseEntity {
     @Column(nullable = false, length = 20)
     @Enumerated(EnumType.STRING)
     private FileStorageType storageType;
+
+    /**
+     * 相对存储根目录的唯一路径键
+     */
+    @Comment("存储路径键")
+    @Column(length = 1024)
+    private String storageKey;
+
+    /**
+     * 文件摘要 (SHA-256)
+     */
+    @Comment("文件摘要(SHA-256)")
+    @Column(length = 64)
+    private String sha256;
+
+    /**
+     * 文件业务用途分类
+     */
+    @Comment("业务用途分类")
+    @Column(length = 30)
+    @Enumerated(EnumType.STRING)
+    private FileBizType bizType = FileBizType.PAPER_SOURCE;
 
 }

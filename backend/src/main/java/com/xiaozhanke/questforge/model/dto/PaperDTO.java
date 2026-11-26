@@ -1,8 +1,10 @@
 package com.xiaozhanke.questforge.model.dto;
 
+import com.xiaozhanke.questforge.constant.enums.ExamSpec;
 import com.xiaozhanke.questforge.constant.enums.Grade;
 import com.xiaozhanke.questforge.constant.enums.PaperSourceType;
 import com.xiaozhanke.questforge.constant.enums.PaperType;
+import com.xiaozhanke.questforge.constant.enums.ReviewStatus;
 import com.xiaozhanke.questforge.constant.enums.Semester;
 import com.xiaozhanke.questforge.constant.enums.Subject;
 import com.xiaozhanke.questforge.model.base.BaseDTO;
@@ -117,5 +119,23 @@ public class PaperDTO extends BaseDTO {
      */
     @Schema(description = "包含的试题 ID 列表")
     private List<Long> questionIds;
+
+    /**
+     * 考试规格
+     */
+    @Schema(description = "考试规格")
+    private ExamSpec examSpec;
+
+    /**
+     * 多维细目表蓝图配置 (JSON)
+     */
+    @Schema(description = "多维细目表蓝图配置 (JSON)")
+    private String blueprintConfig;
+
+    /**
+     * 审核状态
+     */
+    @Schema(description = "审核状态")
+    private ReviewStatus status;
 
 }
