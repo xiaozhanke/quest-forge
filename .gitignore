@@ -40,6 +40,7 @@ frontend/.pnpm-debug.log*
 backend/database/
 backend/files/
 config/jwt-*.pem
+backend/config/jwt-*.pem
 ai-service/.tmp/
 ai-service/.venv/
 **/__pycache__/

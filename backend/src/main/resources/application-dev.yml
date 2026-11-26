@@ -13,7 +13,7 @@ spring:
     driver-class-name: org.postgresql.Driver
     url: ${DB_URL:jdbc:postgresql://localhost:5432/quest_forge}
     username: ${DB_USERNAME:quest_forge}
-    password: ${DB_PASSWORD:quest_forge}
+    password: ${DB_PASSWORD:quest_forge_dev}
   jpa:
     hibernate:
       ddl-auto: validate
