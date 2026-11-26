@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: quest-forge-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: quest_forge
+      POSTGRES_USER: ${DB_USERNAME:-quest_forge}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-quest_forge_dev}
+    ports:
+      - "5432:5432"
+    volumes:
+      - quest_forge_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-quest_forge} -d quest_forge"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  quest_forge_pgdata:
