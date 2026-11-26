@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { UploadCloud, X, CheckCircle2 } from 'lucide-vue-next'
-import { uploadPaper } from '@/api/paper'
+import { useRouter } from 'vue-router'
+import { UploadCloud, X, CheckCircle2, ArrowRight, FileText } from 'lucide-vue-next'
+import { createImportJob } from '@/api/import-job'
+import type { ImportJob } from '@/types/import-job'
 import type { UploadRequestOptions, UploadInstance, UploadFile, UploadRawFile } from 'element-plus'
 
 defineOptions({
@@ -16,12 +18,16 @@ const emit = defineEmits<{
   (e: 'success'): void
 }>()
 
+const router = useRouter()
 const uploadRef = ref<UploadInstance>()
 const uploadStatus = ref<'idle' | 'uploading' | 'success'>('idle')
-const successCount = ref(0)
+const createdJobs = ref<ImportJob[]>([])
+
+const successCount = computed(() => createdJobs.value.length)
+const primaryJob = computed(() => createdJobs.value[0] ?? null)
 
 const handleClose = () => {
-  if (successCount.value > 0) {
+  if (createdJobs.value.length > 0) {
     emit('success')
   }
   emit('update:modelValue', false)
@@ -30,16 +36,16 @@ const handleClose = () => {
 
 const resetState = () => {
   uploadStatus.value = 'idle'
-  successCount.value = 0
+  createdJobs.value = []
   uploadRef.value?.clearFiles()
 }
 
 const beforeUpload = (file: UploadRawFile) => {
-  // 支持的文件类型
+  const lowerName = file.name.toLowerCase()
   const isDocx =
-    file.name.endsWith('.docx') ||
+    lowerName.endsWith('.docx') ||
     file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-  const isPdf = file.name.endsWith('.pdf') || file.type === 'application/pdf'
+  const isPdf = lowerName.endsWith('.pdf') || file.type === 'application/pdf'
 
   if (!isDocx && !isPdf) {
     ElMessage.error('不支持的文件格式，请上传 Word (.docx) 或 PDF (.pdf) 文件')
@@ -60,20 +66,34 @@ const handleUpload = async (options: UploadRequestOptions) => {
   uploadStatus.value = 'uploading'
 
   try {
-    const res = await uploadPaper(file as File)
-    onSuccess(res)
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  } catch (error: any) {
-    onError(error)
-    ElMessage.error(error.message || '上传失败，请重试')
+    const job = await createImportJob(file as File)
+    createdJobs.value.push(job)
+    onSuccess(job)
+  } catch (error: unknown) {
+    const err = error instanceof Error ? error : new Error('上传失败，请重试')
+    onError(err as never)
+    ElMessage.error(err.message || '上传失败，请重试')
   }
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const handleUploadSuccess = (response: any, uploadFile: UploadFile, uploadFiles: UploadFile[]) => {
+const handleUploadSuccess = (_response: unknown, _uploadFile: UploadFile, uploadFiles: UploadFile[]) => {
   if (uploadFiles.length > 0 && uploadFiles.every((f) => f.status === 'success')) {
-    successCount.value = uploadFiles.length
     uploadStatus.value = 'success'
+  }
+}
+
+/**
+ * 前往试卷工坊校对指定导入任务
+ */
+const goToStudioProofread = async (jobId?: string) => {
+  const targetJobId = jobId || primaryJob.value?.id
+  emit('success')
+  emit('update:modelValue', false)
+  resetState()
+  if (targetJobId) {
+    await router.push({ path: '/studio', query: { jobId: targetJobId, tab: 'proofread' } })
+  } else {
+    await router.push({ path: '/studio', query: { tab: 'proofread' } })
   }
 }
 </script>
@@ -94,9 +114,9 @@ const handleUploadSuccess = (response: any, uploadFile: UploadFile, uploadFiles:
         <div>
           <h3 class="flex items-center gap-2 text-base font-bold text-slate-800">
             <upload-cloud :size="20" class="text-brand-600" />
-            智能导入
+            智能导入试卷
           </h3>
-          <p class="mt-1 text-xs text-slate-500">上传试卷，AI 自动识别解析</p>
+          <p class="mt-1 text-xs text-slate-500">上传 PDF / DOCX 原卷，转换后进入试卷工坊人工校对与 AI 结构化拆题</p>
         </div>
         <button
           class="cursor-pointer border-none bg-transparent text-slate-400 transition-colors hover:text-slate-600"
@@ -128,29 +148,51 @@ const handleUploadSuccess = (response: any, uploadFile: UploadFile, uploadFiles:
             >
               <upload-cloud :size="32" class="text-brand-500" />
             </div>
-            <h4 class="mb-1 font-bold text-slate-700">点击或拖拽上传</h4>
-            <p class="text-xs text-slate-400">支持 Word (.docx) 和 PDF (.pdf) (最大 100MB)</p>
+            <h4 class="mb-1 font-bold text-slate-700">点击或拖拽上传试卷原文件</h4>
+            <p class="text-xs text-slate-400">支持 Word (.docx) 和 PDF (.pdf)，单文件最大 100MB</p>
           </div>
         </el-upload>
       </div>
 
       <!-- 成功状态 -->
-      <div v-else class="animate-fade-in py-6 text-center">
+      <div v-else class="animate-fade-in py-4 text-center">
         <div class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-green-100 text-green-600">
           <check-circle-2 :size="32" />
         </div>
-        <h4 class="mb-2 font-bold text-slate-800">全部上传成功！</h4>
-        <p class="mb-4 px-4 text-sm text-slate-500">AI 正在后台分析试卷结构和题目，<br />稍后请在试卷列表查看结果。</p>
-        <p class="mb-6 truncate rounded-lg border border-slate-100 bg-slate-50 px-4 py-2 text-xs text-slate-400">
-          已成功上传 {{ successCount }} 份试卷
+        <h4 class="mb-2 text-lg font-bold text-slate-800">导入任务已创建！</h4>
+        <p class="mb-4 px-4 text-sm text-slate-500">
+          系统正在将试卷转换为 Markdown 与公式图片，完成后可在试卷工坊人工校对并一键 AI 拆题入库。
         </p>
 
-        <div class="flex justify-center gap-3">
-          <el-button @click="handleClose">完成</el-button>
-          <el-button type="primary" @click="resetState">
+        <div class="mb-5 max-h-40 space-y-2 overflow-y-auto text-left">
+          <div
+            v-for="job in createdJobs"
+            :key="job.id"
+            class="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+          >
+            <div class="flex min-w-0 items-center gap-2">
+              <file-text :size="14" class="text-brand-600 shrink-0" />
+              <span class="truncate font-medium text-slate-700">{{ job.fileName || `任务 #${job.id}` }}</span>
+              <el-tag size="small" effect="plain">{{ job.fileType }}</el-tag>
+            </div>
+            <el-button type="primary" link size="small" @click="goToStudioProofread(job.id)">校对</el-button>
+          </div>
+        </div>
+
+        <p class="mb-5 text-xs text-slate-400">共成功提交 {{ successCount }} 份导入任务</p>
+
+        <div class="flex flex-wrap justify-center gap-3">
+          <el-button @click="handleClose">稍后处理</el-button>
+          <el-button plain @click="resetState">
             <div class="flex items-center gap-1">
               <upload-cloud :size="16" />
               <span>继续上传</span>
+            </div>
+          </el-button>
+          <el-button type="primary" @click="goToStudioProofread(primaryJob?.id)">
+            <div class="flex items-center gap-1.5">
+              <span>前往试卷工坊校对</span>
+              <arrow-right :size="15" />
             </div>
           </el-button>
         </div>

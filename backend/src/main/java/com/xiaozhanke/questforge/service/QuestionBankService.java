@@ -37,6 +37,7 @@ import org.springframework.util.StringUtils;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
@@ -338,6 +339,64 @@ public class QuestionBankService {
         }
         questionGroupRepository.delete(group);
         log.info("软删除情境题组成功: [groupId={}, subCount={}]", groupId, subQuestions.size());
+    }
+
+    /**
+     * 批量按 ID 加载独立母题视图映射，供试卷编排预览与细目表计算复用
+     *
+     * @param questionIds 母题 ID 集合
+     * @return 母题 ID 到视图对象的映射
+     */
+    @Transactional(readOnly = true)
+    public Map<Long, QuestionBankItemVO> loadQuestionVoMap(Collection<Long> questionIds) {
+        if (CollectionUtils.isEmpty(questionIds)) {
+            return Collections.emptyMap();
+        }
+        List<Question> questions = questionRepository.findAllById(questionIds);
+        if (questions.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<Long, QuestionGroup> groupMap = loadGroupMap(questions);
+        Map<Long, List<Long>> kpIdsByQuestion = loadKnowledgePointIdsMap(questions);
+        Map<Long, String> kpNameMap = loadKnowledgePointNameMap(kpIdsByQuestion);
+        return questions.stream()
+                .collect(Collectors.toMap(
+                        Question::getId,
+                        q -> toQuestionVo(q, groupMap.get(q.getGroupId()),
+                                kpIdsByQuestion.getOrDefault(q.getId(), Collections.emptyList()), kpNameMap),
+                        (a, b) -> a
+                ));
+    }
+
+    /**
+     * 批量按 ID 加载情境题组视图映射（含完整有序子题与知识点名称）
+     *
+     * @param groupIds 题组 ID 集合
+     * @return 题组 ID 到视图对象的映射
+     */
+    @Transactional(readOnly = true)
+    public Map<Long, QuestionGroupVO> loadGroupVoMap(Collection<Long> groupIds) {
+        if (CollectionUtils.isEmpty(groupIds)) {
+            return Collections.emptyMap();
+        }
+        List<QuestionGroup> groups = questionGroupRepository.findAllById(groupIds);
+        if (groups.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<Question> allSubQuestions = questionRepository.findByGroupIdInOrderBySubOrderAsc(groupIds);
+        Map<Long, List<Long>> kpIdsByQuestion = loadKnowledgePointIdsMap(allSubQuestions);
+        Map<Long, String> kpNameMap = loadKnowledgePointNameMap(kpIdsByQuestion);
+        Map<Long, List<Question>> subQuestionsByGroup = allSubQuestions.stream()
+                .collect(Collectors.groupingBy(Question::getGroupId));
+
+        return groups.stream()
+                .collect(Collectors.toMap(
+                        QuestionGroup::getId,
+                        group -> toGroupVo(group,
+                                subQuestionsByGroup.getOrDefault(group.getId(), Collections.emptyList()),
+                                kpIdsByQuestion, kpNameMap),
+                        (a, b) -> a
+                ));
     }
 
     private void saveGroupSubQuestions(QuestionGroup group, List<QuestionSaveDTO> subDtos) {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useRouter } from 'vue-router'
 import {
   Trash2,
   Check,
@@ -13,6 +14,7 @@ import {
   RotateCcw,
   ArrowUpDown,
   UploadCloud,
+  TableProperties,
 } from 'lucide-vue-next'
 import { getPaperPage, deletePaper, deletePapers } from '@/api/paper'
 import { getRegionTree } from '@/api/system'
@@ -24,13 +26,15 @@ import PaperFormDialog from './PaperFormDialog.vue'
 import PaperDetail from './PaperDetail.vue'
 import { downloadFile } from '@/utils/file'
 import PaperUpload from './PaperUpload.vue'
-import { PaperSourceType, PaperType } from '@/enums/modules/paper'
+import { ExamSpec, PaperSourceType, PaperType, ReviewStatus } from '@/enums/modules/paper'
 import { Grade, Subject } from '@/enums/modules/common'
 import type { FormInstance, CascaderInstance } from 'element-plus'
 
 defineOptions({
   name: 'PaperManagement',
 })
+
+const router = useRouter()
 
 const loading = ref(false)
 const paperList = ref<Paper[]>([])
@@ -242,6 +246,13 @@ const handleEditPaper = (paper: Paper) => {
 const handleViewPaper = (paper: Paper) => {
   currentPaper.value = paper
   detailVisible.value = true
+}
+
+/**
+ * 在试卷工坊打开细目表组卷与三件套导出
+ */
+const handleOpenInStudio = async (paper: Paper) => {
+  await router.push({ path: '/studio', query: { tab: 'compose', paperId: paper.id } })
 }
 
 /**
@@ -544,6 +555,14 @@ onMounted(async () => {
         <!-- 操作按钮 -->
         <div class="absolute top-3 right-3 z-30 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
           <button
+            title="在试卷工坊编排与导出"
+            class="hover:text-brand-600 cursor-pointer border-none bg-transparent p-1 text-slate-400 transition-colors"
+            @click.stop="handleOpenInStudio(paper)"
+          >
+            <table-properties :size="18" />
+          </button>
+
+          <button
             v-if="paper.fileId"
             title="下载试卷"
             class="cursor-pointer border-none bg-transparent p-1 text-slate-400 transition-colors hover:text-green-600"
@@ -644,6 +663,18 @@ onMounted(async () => {
                 class="rounded-md border border-slate-100 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-600"
               >
                 {{ $formatEnumLabel(PaperType.Map, paper.paperType) }}
+              </span>
+              <span
+                v-if="paper.examSpec"
+                class="rounded-md border border-brand-100 bg-brand-50 px-2 py-1 text-xs font-medium text-brand-700"
+              >
+                {{ $formatEnumLabel(ExamSpec.Map, paper.examSpec) }}
+              </span>
+              <span
+                v-if="paper.status"
+                class="rounded-md border border-slate-100 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-600"
+              >
+                {{ $formatEnumLabel(ReviewStatus.Map, paper.status) }}
               </span>
             </div>
 

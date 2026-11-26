@@ -36,3 +36,23 @@ export const Semester = createEnum([
   { key: 'SECOND', value: 'SECOND', label: '第二学期' },
 ] as const)
 export type SemesterValue = (typeof Semester.Enum)[keyof typeof Semester.Enum]
+
+/**
+ * 课程模块类型
+ */
+export const ModuleType = createEnum([
+  { key: 'COMPULSORY', value: 'COMPULSORY', label: '必修课程' },
+  { key: 'ELECTIVE_COMPULSORY', value: 'ELECTIVE_COMPULSORY', label: '选择性必修课程' },
+] as const)
+export type ModuleTypeValue = (typeof ModuleType.Enum)[keyof typeof ModuleType.Enum]
+
+/**
+ * 试题与试卷“三审三校”审核状态
+ */
+export const ReviewStatus = createEnum([
+  { key: 'DRAFT', value: 'DRAFT', label: '草稿', color: 'info' },
+  { key: 'PENDING_REVIEW', value: 'PENDING_REVIEW', label: '待审核', color: 'warning' },
+  { key: 'APPROVED', value: 'APPROVED', label: '已审核', color: 'success' },
+  { key: 'PUBLISHED', value: 'PUBLISHED', label: '已发布', color: 'primary' },
+] as const)
+export type ReviewStatusValue = (typeof ReviewStatus.Enum)[keyof typeof ReviewStatus.Enum]

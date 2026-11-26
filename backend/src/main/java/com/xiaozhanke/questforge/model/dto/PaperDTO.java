@@ -138,4 +138,16 @@ public class PaperDTO extends BaseDTO {
     @Schema(description = "审核状态")
     private ReviewStatus status;
 
+    /**
+     * 组卷时直接携带的大题栏目列表（可选，支持从试题篮一步新建组卷）
+     */
+    @Schema(description = "大题栏目列表")
+    private List<PaperItemsSaveDTO.SectionSaveDTO> sections;
+
+    /**
+     * 组卷时直接携带的编排项列表（可选，支持从试题篮一步新建组卷）
+     */
+    @Schema(description = "编排项列表")
+    private List<PaperItemsSaveDTO.ItemSaveDTO> items;
+
 }

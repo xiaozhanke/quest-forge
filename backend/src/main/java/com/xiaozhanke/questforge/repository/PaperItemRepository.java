@@ -36,4 +36,11 @@ public interface PaperItemRepository extends BaseRepository<PaperItem, Long> {
      */
     void deleteByPaperId(Long paperId);
 
+    /**
+     * 批量删除多个试卷下的所有编排项
+     *
+     * @param paperIds 试卷 ID 集合
+     */
+    void deleteByPaperIdIn(Collection<Long> paperIds);
+
 }

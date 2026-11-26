@@ -9,40 +9,29 @@
 #################################################################################
 version: "1.0"
 
-#Specify inspection profile for code analysis
+# 指定检查配置文件
 profile:
   name: qodana.starter
 
-#Enable inspections
-#include:
-#  - name: <SomeEnabledInspectionId>
+# 排除前端自动生成或非源码目录
+exclude:
+  - name: All
+    paths:
+      - frontend/types/auto-imports.d.ts
+      - frontend/types/components.d.ts
+      - frontend/dist
+      - backend/target
+      - ai-service/.venv
 
-#Disable inspections
-#exclude:
-#  - name: <SomeDisabledInspectionId>
-#    paths:
-#      - <path/where/not/run/inspection>
+projectJDK: "21"
 
-projectJDK: "21" #(Applied in CI/CD pipeline)
+# 质量门禁阈值
+failureConditions:
+  severityThresholds:
+    any: 20
+    critical: 0
+  testCoverageThresholds:
+    fresh: 70
+    total: 50
 
-#Execute shell command before Qodana execution (Applied in CI/CD pipeline)
-#bootstrap: sh ./prepare-qodana.sh
-
-#Install IDE plugins before Qodana execution (Applied in CI/CD pipeline)
-#plugins:
-#  - id: <plugin.id> #(plugin id can be found at https://plugins.jetbrains.com)
-
-# Quality gate. Will fail the CI/CD pipeline if any condition is not met
-# severityThresholds - configures maximum thresholds for different problem severities
-# testCoverageThresholds - configures minimum code coverage on a whole project and newly added code
-# Code Coverage is available in Ultimate and Ultimate Plus plans
-#failureConditions:
-#  severityThresholds:
-#    any: 15
-#    critical: 5
-#  testCoverageThresholds:
-#    fresh: 70
-#    total: 50
-
-#Specify Qodana linter for analysis (Applied in CI/CD pipeline)
 linter: jetbrains/qodana-jvm:2025.2

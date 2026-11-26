@@ -109,10 +109,16 @@ public class PaperVO extends BaseVO {
     private List<PaperSectionVO> sections;
 
     /**
-     * 试题列表
+     * 试题列表（兼容旧版 PaperQuestion）
      */
-    @Schema(description = "试题列表")
+    @Schema(description = "试题列表（兼容旧版）")
     private List<PaperQuestionVO> questions;
+
+    /**
+     * 新版试卷编排项列表（独立母题与情境题组）
+     */
+    @Schema(description = "新版试卷编排项列表")
+    private List<PaperItemVO> items;
 
 
     /**

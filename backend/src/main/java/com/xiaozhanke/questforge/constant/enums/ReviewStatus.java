@@ -38,4 +38,25 @@ public enum ReviewStatus {
         this.description = description;
     }
 
+    /**
+     * 校验三审三校状态流转是否合法
+     *
+     * @param target 目标审核状态
+     * @return 是否允许流转
+     */
+    public boolean canTransitionTo(ReviewStatus target) {
+        if (target == null) {
+            return false;
+        }
+        if (this == target) {
+            return true;
+        }
+        return switch (this) {
+            case DRAFT -> target == PENDING_REVIEW || target == APPROVED;
+            case PENDING_REVIEW -> target == DRAFT || target == APPROVED;
+            case APPROVED -> target == PENDING_REVIEW || target == PUBLISHED;
+            case PUBLISHED -> target == APPROVED;
+        };
+    }
+
 }

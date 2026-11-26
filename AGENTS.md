@@ -19,33 +19,38 @@
 
 ---
 
-## 3. 当前演进阶段声明（重要：防幻觉边界）
+## 3. 当前架构落地状态（Phase 1～5 已完成主干重构）
 
-本项目当前正处于**从旧版原型向新版目标架构分阶段重构**的过渡期：
+项目已完成向 [architecture.md](./architecture.md) 目标架构的全阶段核心重构：
 
-* **旧版代码现状**：当前仓库中的实际运行代码仍为 `H2 文件库 + Caffeine 缓存`、`PaperQuestion` 单表强绑定 `paper_id`、Python `ai-service` 直接调用 DeepSeek 并通过本机绝对路径与 `/api/webhook/**` 回调 Java 后端、以及启动随机生成 RSA 密钥。
-* **新版目标架构**：`PostgreSQL + Flyway`、`QuestionGroup` / `Question` / `PaperItem` 解耦模型、`PaperImportJob` 多阶段状态机（含工坊 Markdown 校对）、Java 后端统一承担 LLM 编排与多维标注、`ai-service` 降级为纯无状态文档转换/排版 Worker（HTTP 文件流上传 + ZIP 结果包回传）、RSA 密钥持久化到外部文件。
-* **协作原则**：
-  1. **区分现状与目标**：修改代码前必须先核对当前代码仓库中已落地的 Phase，**严禁把 `architecture.md` 中的目标表结构或接口当作已经存在的代码来直接引用**。
-  2. **拒绝在旧架构上继续堆补丁**：新增能力一律按 [architecture.md](./architecture.md) 的目标边界设计，禁止继续往 Python 侧新增业务枚举、数据库访问或 LLM 逻辑。
+* **基础设施与安全**：`PostgreSQL + Flyway (V1～V4)`、`ddl-auto: validate`、H2 PostgreSQL 兼容测试环境（`test` profile）、JWT RSA PEM 密钥文件持久化、`FileStorage`/`LocalFileStorage` 固定目录分片、AES-256-GCM 加密存储 `UserAiCredential`、收窄接口鉴权并由 `ArchitectureConstraintTest` (ArchUnit) 守卫分层与软删除。
+* **多阶段流水线与无状态 Worker**：`PaperImportJob` 状态机（`PENDING → PARSING_MD → MD_REVIEW → AI_STRUCTURING → COMPLETED/FAILED`）、`ai-service` 纯无状态 HTTP 文件流/ZIP 解析与上海 A4 规范 `.docx` 导出（`X-Internal-Token` 鉴权）、Java 后端 `llm/` 统一 LLM 编排与多维标注。
+* **新版题库、组卷蓝图与三件套导出**：`QuestionGroup` / `Question` / `PaperItem` 解耦模型、`KnowledgePoint` 多对多与 `CoreCompetencyDict`、三审三校流转、`SpecificationTableService` 蓝图校验与三件套（试卷 `.docx` + 答案评分 `.docx` + 多维细目表 `.xlsx`）导出。
+* **旧版兼容提示**：原有 `Paper` / `PaperQuestion` 接口保留做兼容过渡，**新增能力一律基于新版模型开发**，禁止回退使用旧的本地路径回调或向 Python 侧引入 LLM/数据库依赖。
 
 ---
 
 ## 4. 模块概览与常用命令
 
-| 模块 | 目录 | 端口 | 技术栈 | 目标定位 |
+| 模块 | 目录 | 端口 | 技术栈 | 当前定位 |
 | :--- | :--- | :--- | :--- | :--- |
-| **Backend** | `backend/` | **6060** | Spring Boot 3.5.9 / Java 21 / Spring Security OAuth2 / JPA / PostgreSQL（目标） | 唯一业务大脑、认证中心、LLM 编排中心、本地文件存储管理 |
-| **Frontend** | `frontend/` | **5173**（dev，打包挂载 `/ui`） | Vue 3 / TypeScript / Vite / Element Plus / TailwindCSS v4 / Pinia / CodeMirror 6 | 试题库、试卷工坊（Markdown 校对与多维细目表组卷）、试卷与系统管理 |
-| **Doc Worker** | `ai-service/` | **6061** | FastAPI / MinerU（PDF）/ Pandoc & python-docx（DOCX） | 纯无状态文档 I/O Worker（文档转 Markdown+图片 ZIP；结构化 JSON 导出标准 Word/PDF） |
+| **Backend** | `backend/` | **6060** | Spring Boot 3.5.9 / Java 21 / Spring Security OAuth2 / JPA / PostgreSQL / Flyway / ArchUnit / PMD | 唯一业务大脑、认证中心、LLM 编排中心、细目表引擎、本地文件存储管理 |
+| **Frontend** | `frontend/` | **5173**（dev，打包挂载 `/ui`） | Vue 3 / TypeScript / Vite / Element Plus / TailwindCSS v4 / Pinia / CodeMirror 6 | 新版资源题库、试卷工坊（导入校对 + 细目表组卷与三件套导出）、试卷与系统管理 |
+| **Doc Worker** | `ai-service/` | **6061** | FastAPI / MinerU（PDF）/ Pandoc & python-docx（DOCX） | 纯无状态文档 I/O Worker（文档转 Markdown+图片 ZIP；结构化 JSON 导出上海 A4 标准 `.docx`） |
 
-### 常用开发命令
+### 常用开发与验收命令
 
 ```bash
+# 全栈一键质量门禁（在项目根目录执行）
+bash scripts/verify-all.sh
+
+# 本地启动 PostgreSQL 16（在项目根目录执行）
+docker compose up -d postgres
+
 # Backend（在 backend/ 目录下执行）
-./mvnw spring-boot:run          # 开发启动（端口 6060）
-./mvnw test                     # 运行后端单元测试
-./mvnw clean package            # 构建前端 dist/ 并拷贝至 static/ 后打包
+./mvnw spring-boot:run          # 开发启动（端口 6060，需 PostgreSQL 就绪）
+./mvnw test pmd:check pmd:cpd-check   # 运行编译告警检查、全量测试（含 ArchUnit）与 PMD/CPD 扫描
+./mvnw clean package            # 构建前端 dist/ 并拷贝至 static/ 后打一体化包
 
 # Frontend（在 frontend/ 目录下执行）
 npm install                     # 安装依赖
@@ -54,9 +59,10 @@ npm run type-check              # vue-tsc 类型检查
 npm run lint                    # ESLint 检查与修复
 npm run build                   # 类型检查 + 生产构建
 
-# Doc Worker / AI Service（在 ai-service/ 目录下执行）
+# Doc Worker（在 ai-service/ 目录下执行）
 source .venv/bin/activate
 uvicorn app.main:app --host 0.0.0.0 --port 6061 --reload
+.venv/bin/python -m unittest discover -s tests -v
 ```
 
 ---

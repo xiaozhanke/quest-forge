@@ -1,18 +1,26 @@
 package com.xiaozhanke.questforge.controller;
 
 import com.xiaozhanke.questforge.constant.PermissionCode;
+import com.xiaozhanke.questforge.exporter.PaperExportService;
+import com.xiaozhanke.questforge.exporter.PaperExportService.ExportedDocument;
 import com.xiaozhanke.questforge.model.dto.PaperDTO;
+import com.xiaozhanke.questforge.model.dto.PaperItemsSaveDTO;
+import com.xiaozhanke.questforge.model.dto.ReviewStatusUpdateDTO;
 import com.xiaozhanke.questforge.model.response.PageResult;
 import com.xiaozhanke.questforge.model.validation.ValidationGroups;
+import com.xiaozhanke.questforge.model.vo.PaperCompositionVO;
 import com.xiaozhanke.questforge.model.vo.PaperVO;
 import com.xiaozhanke.questforge.service.PaperService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -20,6 +28,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -32,6 +41,7 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 /**
@@ -46,6 +56,7 @@ import java.util.List;
 public class PaperController {
 
     private final PaperService paperService;
+    private final PaperExportService paperExportService;
 
     /**
      * 上传试卷
@@ -145,6 +156,85 @@ public class PaperController {
     public PaperVO updatePaper(@Parameter(description = "试卷 ID", required = true) @PathVariable Long id,
                                @Validated(ValidationGroups.Update.class) @RequestBody PaperDTO dto) {
         return paperService.updatePaper(id, dto);
+    }
+
+    /**
+     * 试卷三审三校状态流转
+     *
+     * @param id  试卷 ID
+     * @param dto 审核状态流转参数
+     * @return 更新后的试卷详情
+     */
+    @Operation(summary = "试卷审核状态流转", description = "支持 DRAFT -> PENDING_REVIEW -> APPROVED -> PUBLISHED 流转")
+    @PreAuthorize("hasAnyAuthority('"
+            + PermissionCode.BANK_PERSONAL_MANAGE + "', '"
+            + PermissionCode.PAPER_GENERATE + "')")
+    @PatchMapping("/{id}/status")
+    public PaperVO updatePaperStatus(@Parameter(description = "试卷 ID", required = true) @PathVariable Long id,
+                                     @Valid @RequestBody ReviewStatusUpdateDTO dto) {
+        return paperService.updatePaperStatus(id, dto);
+    }
+
+    /**
+     * 获取试卷大题栏目与编排项
+     *
+     * @param id 试卷 ID
+     * @return 试卷编排总览
+     */
+    @Operation(summary = "获取试卷编排详情")
+    @PreAuthorize("hasAnyAuthority('"
+            + PermissionCode.BANK_PUBLIC_ACCESS + "', '"
+            + PermissionCode.BANK_PERSONAL_MANAGE + "', '"
+            + PermissionCode.PAPER_GENERATE + "')")
+    @GetMapping("/{id}/items")
+    public PaperCompositionVO getPaperItems(
+            @Parameter(description = "试卷 ID", required = true) @PathVariable Long id) {
+        return paperService.getPaperComposition(id);
+    }
+
+    /**
+     * 保存或重排试卷大题栏目与编排项
+     *
+     * @param id  试卷 ID
+     * @param dto 编排保存请求
+     * @return 更新后的试卷编排总览
+     */
+    @Operation(summary = "保存试卷编排与大题栏目", description = "支持独立母题、情境题组及子问分值微调")
+    @PreAuthorize("hasAnyAuthority('"
+            + PermissionCode.BANK_PERSONAL_MANAGE + "', '"
+            + PermissionCode.PAPER_GENERATE + "')")
+    @PutMapping("/{id}/items")
+    public PaperCompositionVO savePaperItems(
+            @Parameter(description = "试卷 ID", required = true) @PathVariable Long id,
+            @Valid @RequestBody PaperItemsSaveDTO dto) {
+        return paperService.savePaperComposition(id, dto);
+    }
+
+    /**
+     * 导出上海标准三件套文档（规范试卷 Word / 参考答案 Word / 多维细目表 Excel）
+     *
+     * @param id   试卷 ID
+     * @param type 导出类型（paper / answer / spec-table）
+     * @return 二进制文件流
+     */
+    @Operation(summary = "导出试卷三件套", description = "支持 type=paper|answer|spec-table")
+    @PreAuthorize("hasAnyAuthority('"
+            + PermissionCode.BANK_PUBLIC_ACCESS + "', '"
+            + PermissionCode.BANK_PERSONAL_MANAGE + "', '"
+            + PermissionCode.PAPER_GENERATE + "')")
+    @GetMapping("/{id}/export")
+    public ResponseEntity<byte[]> exportPaper(
+            @Parameter(description = "试卷 ID", required = true) @PathVariable Long id,
+            @Parameter(description = "导出类型：paper | answer | spec-table")
+            @RequestParam(defaultValue = "paper") String type) {
+        ExportedDocument document = paperExportService.export(id, type);
+        ContentDisposition disposition = ContentDisposition.attachment()
+                .filename(document.filename(), StandardCharsets.UTF_8)
+                .build();
+        return ResponseEntity.ok()
+                .contentType(document.mediaType())
+                .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
+                .body(document.content());
     }
 
     /**

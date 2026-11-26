@@ -43,6 +43,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
@@ -70,6 +71,7 @@ public class ImportJobService {
     private final ObjectProvider<StructuringHandler> structuringHandlerProvider;
     private final Executor asyncExecutor;
     private final Map<Long, CopyOnWriteArrayList<SseEmitter>> jobEmitters = new ConcurrentHashMap<>();
+    private final Map<Long, CompletableFuture<Void>> activeParseFutures = new ConcurrentHashMap<>();
 
     @Autowired
     public ImportJobService(PaperImportJobRepository importJobRepository,
@@ -326,13 +328,24 @@ public class ImportJobService {
      * @param jobId 导入任务 ID
      */
     public void processParseJob(Long jobId) {
-        PaperImportJob job = importJobRepository.findById(jobId).orElse(null);
-        if (job == null) {
-            log.warn("异步解析跳过，导入任务不存在: [jobId={}]", jobId);
+        CompletableFuture<Void> myFuture = new CompletableFuture<>();
+        CompletableFuture<Void> existing = activeParseFutures.putIfAbsent(jobId, myFuture);
+        if (existing != null) {
+            log.debug("导入任务解析正在由其他线程执行，等待其完成: [jobId={}]", jobId);
+            existing.join();
             return;
         }
-
         try {
+            PaperImportJob job = importJobRepository.findById(jobId).orElse(null);
+            if (job == null) {
+                log.warn("异步解析跳过，导入任务不存在: [jobId={}]", jobId);
+                return;
+            }
+            if (job.getStatus() != ImportJobStatus.PENDING) {
+                log.debug("导入任务已非 PENDING 状态，跳过重复解析: [jobId={}, status={}]", jobId, job.getStatus());
+                return;
+            }
+
             job.setStatus(ImportJobStatus.PARSING_MD);
             job.setProgress(5);
             job.setErrorMessage(null);
@@ -368,6 +381,9 @@ public class ImportJobService {
                 PaperImportJob saved = importJobRepository.save(failedJob);
                 emitStatusEvent(saved);
             });
+        } finally {
+            activeParseFutures.remove(jobId, myFuture);
+            myFuture.complete(null);
         }
     }
 

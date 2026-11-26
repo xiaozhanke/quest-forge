@@ -1,4 +1,74 @@
 import { fileDownload } from '@/api/file'
+import type { AxiosResponse } from 'axios'
+
+/**
+ * 从响应头解析下载文件名（优先解析 RFC 5987 filename* UTF-8 编码）
+ * @param headers HTTP 响应头
+ * @param fallbackName 兜底文件名
+ */
+export const resolveDispositionFilename = (
+  headers: Record<string, unknown> | undefined,
+  fallbackName: string,
+): string => {
+  const contentDisposition = headers?.['content-disposition']
+  if (typeof contentDisposition === 'string' && contentDisposition) {
+    // 优先匹配 filename* (RFC 5987)
+    const starMatches = contentDisposition.match(/filename\*=([^;]+)/i)
+    if (starMatches && starMatches[1]) {
+      let name = starMatches[1].trim().replace(/^['"]|['"]$/g, '')
+      if (name.toLowerCase().startsWith("utf-8''")) {
+        name = name.substring(7)
+      }
+      try {
+        return decodeURIComponent(name)
+      } catch {
+        return name
+      }
+    }
+
+    // 回退匹配普通 filename
+    const matches = contentDisposition.match(/filename="?([^";]+)"?/i)
+    if (matches && matches[1]) {
+      const name = matches[1].trim().replace(/^['"]|['"]$/g, '')
+      try {
+        return decodeURIComponent(name)
+      } catch {
+        return name
+      }
+    }
+  }
+  return fallbackName
+}
+
+/**
+ * 保存 Axios Blob 响应为本地下载文件
+ * @param response Axios 响应对象
+ * @param fallbackFileName 兜底文件名（当响应头未提供文件名时使用）
+ * @param overrideFileName 强制指定文件名（可选）
+ */
+export const saveBlobResponse = (
+  response: AxiosResponse<Blob>,
+  fallbackFileName: string,
+  overrideFileName?: string,
+) => {
+  const data = response.data
+  const headers = response.headers as Record<string, unknown> | undefined
+  const contentType =
+    (typeof headers?.['content-type'] === 'string' && headers['content-type']) ||
+    'application/octet-stream'
+
+  const finalFileName = overrideFileName || resolveDispositionFilename(headers, fallbackFileName)
+  const blob = new Blob([data], { type: contentType })
+  const url = window.URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = finalFileName
+  document.body.appendChild(link)
+  link.click()
+
+  document.body.removeChild(link)
+  window.URL.revokeObjectURL(url)
+}
 
 /**
  * 通用文件下载方法
@@ -7,73 +77,8 @@ import { fileDownload } from '@/api/file'
  */
 export const downloadFile = async (id: string, fileName?: string) => {
   try {
-    // 请求文件流
     const response = await fileDownload(id)
-
-    const data = response.data
-    const headers = response.headers
-
-    // 提取 Content-Type
-    const contentType = headers['content-type'] || 'application/octet-stream'
-
-    // 确定文件名
-    let finalFileName = fileName
-    if (!finalFileName) {
-      const contentDisposition = headers['content-disposition']
-      if (contentDisposition) {
-        // 后端使用 ContentDisposition.filename(name, UTF_8) 会生成两种形式：
-        // 1. filename="name.txt" (兼容旧浏览器，通常是 ASCII)
-        // 2. filename*=UTF-8''encoded_name.txt (现代标准，支持中文)
-
-        // 优先匹配 filename* (RFC 5987)
-        const filenameStarRegex = /filename\*=([^;]+)/i
-        const starMatches = contentDisposition.match(filenameStarRegex)
-
-        if (starMatches && starMatches[1]) {
-          let name = starMatches[1].trim()
-          // 去除可能的引号
-          name = name.replace(/^['"]|['"]$/g, '')
-          // 处理 UTF-8'' 前缀
-          if (name.toLowerCase().startsWith("utf-8''")) {
-            name = name.substring(7)
-          }
-          // 解码 URL 编码
-          finalFileName = decodeURIComponent(name)
-        }
-
-        // 如果没有 filename*，尝试匹配 filename (兼容旧逻辑)
-        if (!finalFileName) {
-          const filenameRegex = /filename="?([^";]+)"?/i
-          const matches = contentDisposition.match(filenameRegex)
-          if (matches && matches[1]) {
-            let name = matches[1].trim()
-            name = name.replace(/^['"]|['"]$/g, '')
-            // 解码 URL 编码
-            finalFileName = decodeURIComponent(name)
-          }
-        }
-      }
-    }
-
-    // 兜底文件名
-    if (!finalFileName) {
-      finalFileName = `file_${id}`
-    }
-
-    // 创建 Blob
-    const blob = new Blob([data], { type: contentType })
-
-    // 触发浏览器下载
-    const url = window.URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = finalFileName
-    document.body.appendChild(link)
-    link.click()
-
-    // 清理资源
-    document.body.removeChild(link)
-    window.URL.revokeObjectURL(url)
+    saveBlobResponse(response, `file_${id}`, fileName)
   } catch (error) {
     console.error('文件下载失败:', error)
     ElMessage.error('文件下载失败，请稍后重试')

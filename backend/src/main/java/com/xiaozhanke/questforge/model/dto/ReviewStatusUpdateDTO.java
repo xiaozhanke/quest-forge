@@ -18,4 +18,7 @@ public class ReviewStatusUpdateDTO {
     @NotNull(message = "目标审核状态不能为空")
     private ReviewStatus status;
 
+    @Schema(description = "审核备注或流转说明（可选）")
+    private String comment;
+
 }

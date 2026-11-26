@@ -1,5 +1,6 @@
 package com.xiaozhanke.questforge.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiaozhanke.questforge.constant.enums.ExamSpec;
 import com.xiaozhanke.questforge.constant.enums.PaperSourceType;
 import com.xiaozhanke.questforge.constant.enums.ReviewStatus;
@@ -9,9 +10,11 @@ import com.xiaozhanke.questforge.model.mapper.PaperMapper;
 import com.xiaozhanke.questforge.model.mapper.PaperQuestionMapper;
 import com.xiaozhanke.questforge.model.mapper.PaperSectionMapper;
 import com.xiaozhanke.questforge.model.vo.PaperVO;
+import com.xiaozhanke.questforge.repository.PaperItemRepository;
 import com.xiaozhanke.questforge.repository.PaperQuestionRepository;
 import com.xiaozhanke.questforge.repository.PaperRepository;
 import com.xiaozhanke.questforge.repository.PaperSectionRepository;
+import com.xiaozhanke.questforge.util.AuthenticationHelper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -43,6 +46,8 @@ class PaperServiceTest {
     @Mock
     private PaperSectionRepository paperSectionRepository;
     @Mock
+    private PaperItemRepository paperItemRepository;
+    @Mock
     private PaperMapper paperMapper;
     @Mock
     private PaperQuestionMapper paperQuestionMapper;
@@ -50,6 +55,12 @@ class PaperServiceTest {
     private PaperSectionMapper paperSectionMapper;
     @Mock
     private FileStorageService fileStorageService;
+    @Mock
+    private QuestionBankService questionBankService;
+    @Mock
+    private AuthenticationHelper authenticationHelper;
+    @Mock
+    private ObjectMapper objectMapper;
 
     @InjectMocks
     private PaperService paperService;

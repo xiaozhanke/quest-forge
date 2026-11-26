@@ -1,22 +1,41 @@
 package com.xiaozhanke.questforge.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiaozhanke.questforge.constant.enums.ExamSpec;
+import com.xiaozhanke.questforge.constant.enums.PaperItemType;
 import com.xiaozhanke.questforge.constant.enums.PaperSourceType;
 import com.xiaozhanke.questforge.constant.enums.ReviewStatus;
+import com.xiaozhanke.questforge.exception.BusinessException;
+import com.xiaozhanke.questforge.exception.InvalidOperationException;
 import com.xiaozhanke.questforge.exception.ResourceNotFoundException;
 import com.xiaozhanke.questforge.model.dto.PaperDTO;
+import com.xiaozhanke.questforge.model.dto.PaperItemsSaveDTO;
+import com.xiaozhanke.questforge.model.dto.PaperItemsSaveDTO.ItemSaveDTO;
+import com.xiaozhanke.questforge.model.dto.PaperItemsSaveDTO.SectionSaveDTO;
+import com.xiaozhanke.questforge.model.dto.ReviewStatusUpdateDTO;
+import com.xiaozhanke.questforge.model.dto.SubItemOverrideDTO;
 import com.xiaozhanke.questforge.model.entity.Paper;
+import com.xiaozhanke.questforge.model.entity.PaperItem;
 import com.xiaozhanke.questforge.model.entity.PaperQuestion;
+import com.xiaozhanke.questforge.model.entity.PaperSection;
 import com.xiaozhanke.questforge.model.mapper.PaperMapper;
 import com.xiaozhanke.questforge.model.mapper.PaperQuestionMapper;
 import com.xiaozhanke.questforge.model.mapper.PaperSectionMapper;
 import com.xiaozhanke.questforge.model.response.PageResult;
+import com.xiaozhanke.questforge.model.vo.PaperCompositionVO;
+import com.xiaozhanke.questforge.model.vo.PaperItemVO;
 import com.xiaozhanke.questforge.model.vo.PaperQuestionVO;
 import com.xiaozhanke.questforge.model.vo.PaperSectionVO;
 import com.xiaozhanke.questforge.model.vo.PaperVO;
+import com.xiaozhanke.questforge.model.vo.QuestionBankItemVO;
+import com.xiaozhanke.questforge.model.vo.QuestionGroupVO;
+import com.xiaozhanke.questforge.repository.PaperItemRepository;
 import com.xiaozhanke.questforge.repository.PaperQuestionRepository;
 import com.xiaozhanke.questforge.repository.PaperRepository;
 import com.xiaozhanke.questforge.repository.PaperSectionRepository;
+import com.xiaozhanke.questforge.util.AuthenticationHelper;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -25,17 +44,24 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
  * 试卷服务类
- * <p>负责试卷的基础创建、查询、更新、删除与文件记录绑定；AI 解析由导入任务状态机承担。</p>
+ * <p>负责试卷创建、分页与详情查询、三审三校流转、新版大题/编排项保存与删除。</p>
  *
  * @author xiaozhanke
  */
@@ -47,13 +73,17 @@ public class PaperService {
     private final PaperRepository paperRepository;
     private final PaperQuestionRepository paperQuestionRepository;
     private final PaperSectionRepository paperSectionRepository;
+    private final PaperItemRepository paperItemRepository;
     private final PaperMapper paperMapper;
     private final PaperQuestionMapper paperQuestionMapper;
     private final PaperSectionMapper paperSectionMapper;
     private final FileStorageService fileStorageService;
+    private final QuestionBankService questionBankService;
+    private final AuthenticationHelper authenticationHelper;
+    private final ObjectMapper objectMapper;
 
     /**
-     * 手动创建试卷
+     * 手动创建试卷（支持直接从试题篮传入大题栏目与编排项）
      *
      * @param dto 创建参数
      * @return 试卷信息
@@ -69,11 +99,19 @@ public class PaperService {
         }
         Paper saved = paperRepository.save(paper);
         log.info("创建试卷成功: [paperId={}, title={}]", saved.getId(), saved.getTitle());
+
+        if (dto.getSections() != null || dto.getItems() != null) {
+            PaperItemsSaveDTO composition = new PaperItemsSaveDTO();
+            composition.setSections(dto.getSections());
+            composition.setItems(dto.getItems());
+            savePaperComposition(saved.getId(), composition);
+            return queryPaper(saved.getId());
+        }
         return paperMapper.entityToVo(saved);
     }
 
     /**
-     * 上传原卷文件并生成试卷基础记录（不再直接触发旧本地路径 AI 回调）
+     * 上传原卷文件并生成试卷基础记录
      *
      * @param file 试卷文件
      * @return 试卷信息
@@ -115,15 +153,15 @@ public class PaperService {
 
         if (!paperList.isEmpty()) {
             List<Long> paperIds = paperList.stream().map(PaperVO::getId).toList();
-            List<PaperQuestion> questions = paperQuestionRepository.findAllByPaperIdIn(paperIds);
-            Map<Long, Long> questionCountMap = questions.stream()
-                    .collect(Collectors.groupingBy(
-                            PaperQuestion::getPaperId,
-                            Collectors.counting()
-                    ));
+            Map<Long, Long> itemCountMap = paperItemRepository.findByPaperIdIn(paperIds).stream()
+                    .collect(Collectors.groupingBy(PaperItem::getPaperId, Collectors.counting()));
+            Map<Long, Long> legacyCountMap = paperQuestionRepository.findAllByPaperIdIn(paperIds).stream()
+                    .collect(Collectors.groupingBy(PaperQuestion::getPaperId, Collectors.counting()));
 
             for (PaperVO vo : paperList) {
-                vo.setQuestionCount(questionCountMap.getOrDefault(vo.getId(), 0L).intValue());
+                long newCount = itemCountMap.getOrDefault(vo.getId(), 0L);
+                long legacyCount = legacyCountMap.getOrDefault(vo.getId(), 0L);
+                vo.setQuestionCount((int) (newCount > 0 ? newCount : legacyCount));
             }
         }
 
@@ -131,31 +169,124 @@ public class PaperService {
     }
 
     /**
-     * 查询试卷详情
+     * 查询试卷详情（优先组装新版 PaperItem 并兼容旧版 PaperQuestion）
      *
      * @param id 试卷 ID
-     * @return 试卷信息
+     * @return 试卷详情
      */
     @Transactional(readOnly = true)
     public PaperVO queryPaper(Long id) {
         Paper paper = getPaper(id);
         PaperVO vo = paperMapper.entityToVo(paper);
 
-        List<PaperSectionVO> sections =
-                paperSectionMapper.entityListToVoList(paperSectionRepository.findByPaperIdOrderBySortOrderAsc(id));
+        List<PaperSection> sectionEntities = paperSectionRepository.findByPaperIdOrderBySortOrderAsc(id);
+        List<PaperSectionVO> sections = paperSectionMapper.entityListToVoList(sectionEntities);
+
+        List<PaperItem> itemEntities = paperItemRepository.findByPaperIdOrderBySortOrderAsc(id);
+        List<PaperItemVO> items = assemblePaperItemVos(itemEntities, sectionEntities);
 
         List<PaperQuestionVO> questions =
                 paperQuestionMapper.entityListToVoList(paperQuestionRepository.findByPaperIdOrderBySortOrderAsc(id));
 
-        vo.setQuestionCount(questions.size());
         vo.setSections(sections);
+        vo.setItems(items);
         vo.setQuestions(questions);
+        vo.setQuestionCount(!items.isEmpty() ? countExpandedQuestions(items) : questions.size());
 
         return vo;
     }
 
     /**
-     * 更新试卷
+     * 试卷三审三校状态流转
+     *
+     * @param id  试卷 ID
+     * @param dto 状态流转请求
+     * @return 更新后的试卷详情
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public PaperVO updatePaperStatus(Long id, ReviewStatusUpdateDTO dto) {
+        Paper paper = getPaper(id);
+        ReviewStatus currentStatus = paper.getStatus() != null ? paper.getStatus() : ReviewStatus.DRAFT;
+        ReviewStatus targetStatus = dto.getStatus();
+        if (!currentStatus.canTransitionTo(targetStatus)) {
+            throw new InvalidOperationException("不允许从状态 " + currentStatus + " 直接流转至 " + targetStatus);
+        }
+
+        String reviewer = authenticationHelper != null
+                ? authenticationHelper.getCurrentUserName().orElse("system")
+                : "system";
+        paper.setStatus(targetStatus);
+        paperRepository.save(paper);
+
+        log.info("试卷三审三校状态流转完成: [paperId={}, from={}, to={}, reviewer={}, time={}, comment={}]",
+                id, currentStatus, targetStatus, reviewer, LocalDateTime.now(), dto.getComment());
+        return queryPaper(id);
+    }
+
+    /**
+     * 获取试卷结构化编排详情（大题栏目与编排项）
+     *
+     * @param id 试卷 ID
+     * @return 试卷编排总览
+     */
+    @Transactional(readOnly = true)
+    public PaperCompositionVO getPaperComposition(Long id) {
+        Paper paper = getPaper(id);
+        List<PaperSection> sectionEntities = paperSectionRepository.findByPaperIdOrderBySortOrderAsc(id);
+        List<PaperItem> itemEntities = paperItemRepository.findByPaperIdOrderBySortOrderAsc(id);
+
+        PaperCompositionVO vo = new PaperCompositionVO();
+        vo.setPaperId(paper.getId());
+        vo.setTitle(paper.getTitle());
+        vo.setSubject(paper.getSubject());
+        vo.setGrade(paper.getGrade());
+        vo.setExamSpec(paper.getExamSpec());
+        vo.setStatus(paper.getStatus());
+        vo.setFullScore(paper.getFullScore());
+        vo.setDuration(paper.getDuration());
+        vo.setSections(paperSectionMapper.entityListToVoList(sectionEntities));
+        vo.setItems(assemblePaperItemVos(itemEntities, sectionEntities));
+        return vo;
+    }
+
+    /**
+     * 保存/重排试卷大题栏目与编排项（支持独立母题与情境题组及子问分值微调）
+     *
+     * @param id  试卷 ID
+     * @param dto 编排保存请求
+     * @return 保存后的试卷编排总览
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public PaperCompositionVO savePaperComposition(Long id, PaperItemsSaveDTO dto) {
+        Paper paper = getPaper(id);
+        PaperItemsSaveDTO payload = dto != null ? dto : new PaperItemsSaveDTO();
+
+        if (payload.getFullScore() != null) {
+            paper.setFullScore(payload.getFullScore());
+        }
+        if (payload.getDuration() != null) {
+            paper.setDuration(payload.getDuration());
+        }
+        paperRepository.save(paper);
+
+        // 先删除旧编排项（避免外键依赖 section_id 阻断栏目清理）
+        List<PaperItem> existingItems = paperItemRepository.findByPaperIdOrderBySortOrderAsc(id);
+        if (!existingItems.isEmpty()) {
+            paperItemRepository.deleteAll(existingItems);
+            paperItemRepository.flush();
+        }
+
+        SectionMappingResult sectionMapping = rebuildOrKeepSections(id, payload.getSections());
+        persistPaperItems(id, payload.getItems(), sectionMapping);
+
+        log.info("保存试卷编排成功: [paperId={}, sectionCount={}, itemCount={}]",
+                id, sectionMapping.sections().size(),
+                payload.getItems() != null ? payload.getItems().size() : 0);
+        return getPaperComposition(id);
+    }
+
+    /**
+     * 更新试卷基础信息
      *
      * @param id  试卷 ID
      * @param dto 更新参数
@@ -193,6 +324,11 @@ public class PaperService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void deletePaper(Long id) {
+        List<PaperItem> items = paperItemRepository.findByPaperIdOrderBySortOrderAsc(id);
+        if (!items.isEmpty()) {
+            paperItemRepository.deleteAll(items);
+            paperItemRepository.flush();
+        }
         paperQuestionRepository.deleteByPaperId(id);
         paperSectionRepository.deleteByPaperId(id);
         paperRepository.deleteById(id);
@@ -204,10 +340,281 @@ public class PaperService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void deletePapers(List<Long> ids) {
+        if (CollectionUtils.isEmpty(ids)) {
+            return;
+        }
+        List<PaperItem> items = paperItemRepository.findByPaperIdIn(ids);
+        if (!items.isEmpty()) {
+            paperItemRepository.deleteAll(items);
+            paperItemRepository.flush();
+        }
         paperQuestionRepository.deleteByPaperIdIn(ids);
         paperSectionRepository.deleteByPaperIdIn(ids);
         paperRepository.deleteAllById(ids);
         log.info("批量删除试卷成功: [count={}, ids={}]", ids.size(), ids);
+    }
+
+    /**
+     * 解析 PaperItem 的 subItemOverrides JSON 字符串（兼容对象与数字简写格式）
+     *
+     * @param rawJson 原始 JSON
+     * @return 子问微调映射
+     */
+    public Map<String, SubItemOverrideDTO> parseSubItemOverrides(String rawJson) {
+        if (!StringUtils.hasText(rawJson)) {
+            return Collections.emptyMap();
+        }
+        try {
+            Map<String, Object> rawMap = objectMapper.readValue(
+                    rawJson, new TypeReference<LinkedHashMap<String, Object>>() {
+                    }
+            );
+            Map<String, SubItemOverrideDTO> result = new LinkedHashMap<>();
+            for (Map.Entry<String, Object> entry : rawMap.entrySet()) {
+                SubItemOverrideDTO parsed = convertOverrideEntry(entry.getValue());
+                if (parsed != null) {
+                    result.put(entry.getKey(), parsed);
+                }
+            }
+            return result;
+        } catch (JsonProcessingException ex) {
+            log.warn("解析 subItemOverrides JSON 失败，将忽略微调配置: [error={}]", ex.getMessage());
+            return Collections.emptyMap();
+        }
+    }
+
+    private SubItemOverrideDTO convertOverrideEntry(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof Number num) {
+            return new SubItemOverrideDTO(new BigDecimal(num.toString()), Boolean.FALSE);
+        }
+        return objectMapper.convertValue(value, SubItemOverrideDTO.class);
+    }
+
+    private SectionMappingResult rebuildOrKeepSections(Long paperId, List<SectionSaveDTO> sectionDtos) {
+        List<PaperSection> existingSections = paperSectionRepository.findByPaperIdOrderBySortOrderAsc(paperId);
+        if (sectionDtos == null) {
+            Set<Long> validIds = existingSections.stream().map(PaperSection::getId).collect(Collectors.toSet());
+            Map<Long, Long> identityMap = existingSections.stream()
+                    .collect(Collectors.toMap(PaperSection::getId, PaperSection::getId));
+            return new SectionMappingResult(existingSections, identityMap, validIds);
+        }
+
+        if (!existingSections.isEmpty()) {
+            paperSectionRepository.deleteAll(existingSections);
+            paperSectionRepository.flush();
+        }
+
+        List<PaperSection> savedSections = new ArrayList<>();
+        Map<Long, Long> oldIdToNewId = new HashMap<>();
+        int index = 0;
+        for (SectionSaveDTO sectionDto : sectionDtos) {
+            PaperSection section = new PaperSection();
+            section.setPaperId(paperId);
+            section.setName(StringUtils.hasText(sectionDto.getName()) ? sectionDto.getName().trim() : "未命名大题");
+            section.setMaterial(sectionDto.getMaterial());
+            section.setSortOrder(sectionDto.getSortOrder() != null ? sectionDto.getSortOrder() : index + 1);
+            PaperSection saved = paperSectionRepository.save(section);
+            savedSections.add(saved);
+            if (sectionDto.getId() != null) {
+                oldIdToNewId.put(sectionDto.getId(), saved.getId());
+            }
+            index++;
+        }
+        Set<Long> validIds = savedSections.stream().map(PaperSection::getId).collect(Collectors.toSet());
+        return new SectionMappingResult(savedSections, oldIdToNewId, validIds);
+    }
+
+    private void persistPaperItems(Long paperId, List<ItemSaveDTO> itemDtos, SectionMappingResult sectionMapping) {
+        if (CollectionUtils.isEmpty(itemDtos)) {
+            return;
+        }
+
+        Set<Long> questionIds = itemDtos.stream()
+                .filter(item -> item.getItemType() == PaperItemType.STANDALONE && item.getQuestionId() != null)
+                .map(ItemSaveDTO::getQuestionId)
+                .collect(Collectors.toSet());
+        Set<Long> groupIds = itemDtos.stream()
+                .filter(item -> item.getItemType() == PaperItemType.GROUP && item.getGroupId() != null)
+                .map(ItemSaveDTO::getGroupId)
+                .collect(Collectors.toSet());
+
+        Map<Long, QuestionBankItemVO> questionMap = questionBankService.loadQuestionVoMap(questionIds);
+        Map<Long, QuestionGroupVO> groupMap = questionBankService.loadGroupVoMap(groupIds);
+
+        List<PaperItem> toSave = new ArrayList<>();
+        int order = 1;
+        for (ItemSaveDTO dto : itemDtos) {
+            PaperItem entity = buildPaperItemEntity(paperId, dto, order++, sectionMapping, questionMap, groupMap);
+            toSave.add(entity);
+        }
+        paperItemRepository.saveAll(toSave);
+    }
+
+    private PaperItem buildPaperItemEntity(Long paperId,
+                                           ItemSaveDTO dto,
+                                           int defaultOrder,
+                                           SectionMappingResult sectionMapping,
+                                           Map<Long, QuestionBankItemVO> questionMap,
+                                           Map<Long, QuestionGroupVO> groupMap) {
+        PaperItem item = new PaperItem();
+        item.setPaperId(paperId);
+        item.setSectionId(resolveTargetSectionId(dto, sectionMapping));
+        item.setItemType(dto.getItemType());
+        item.setDisplayNo(StringUtils.hasText(dto.getDisplayNo())
+                ? dto.getDisplayNo().trim()
+                : String.valueOf(defaultOrder));
+        item.setSortOrder(dto.getSortOrder() != null ? dto.getSortOrder() : defaultOrder);
+        item.setSubItemOverrides(serializeOverrides(dto.getSubItemOverrides()));
+
+        if (dto.getItemType() == PaperItemType.STANDALONE) {
+            if (dto.getQuestionId() == null) {
+                throw new InvalidOperationException("独立题编排项必须指定 questionId");
+            }
+            QuestionBankItemVO questionVo = questionMap.get(dto.getQuestionId());
+            if (questionVo == null) {
+                throw new ResourceNotFoundException("引用的母题不存在: " + dto.getQuestionId());
+            }
+            item.setQuestionId(dto.getQuestionId());
+            item.setScore(dto.getScore() != null ? dto.getScore() : questionVo.getRecommendedScore());
+        } else {
+            if (dto.getGroupId() == null) {
+                throw new InvalidOperationException("情境题组编排项必须指定 groupId");
+            }
+            QuestionGroupVO groupVo = groupMap.get(dto.getGroupId());
+            if (groupVo == null) {
+                throw new ResourceNotFoundException("引用的情境题组不存在: " + dto.getGroupId());
+            }
+            item.setGroupId(dto.getGroupId());
+            item.setScore(dto.getScore() != null
+                    ? dto.getScore()
+                    : sumGroupScore(groupVo, dto.getSubItemOverrides()));
+        }
+        return item;
+    }
+
+    private Long resolveTargetSectionId(ItemSaveDTO dto, SectionMappingResult sectionMapping) {
+        List<PaperSection> sections = sectionMapping.sections();
+        if (dto.getSectionIndex() != null
+                && dto.getSectionIndex() >= 0
+                && dto.getSectionIndex() < sections.size()) {
+            return sections.get(dto.getSectionIndex()).getId();
+        }
+        if (dto.getSectionId() != null) {
+            Long mapped = sectionMapping.oldIdToNewId().get(dto.getSectionId());
+            if (mapped != null) {
+                return mapped;
+            }
+            if (sectionMapping.validIds().contains(dto.getSectionId())) {
+                return dto.getSectionId();
+            }
+        }
+        return null;
+    }
+
+    private BigDecimal sumGroupScore(QuestionGroupVO groupVo, Map<String, SubItemOverrideDTO> overrides) {
+        if (CollectionUtils.isEmpty(groupVo.getSubQuestions())) {
+            return BigDecimal.ZERO;
+        }
+        BigDecimal total = BigDecimal.ZERO;
+        for (QuestionBankItemVO sub : groupVo.getSubQuestions()) {
+            SubItemOverrideDTO override = overrides != null ? overrides.get(String.valueOf(sub.getId())) : null;
+            if (override != null && Boolean.TRUE.equals(override.getHidden())) {
+                continue;
+            }
+            BigDecimal subScore = override != null && override.getScore() != null
+                    ? override.getScore()
+                    : sub.getRecommendedScore();
+            if (subScore != null) {
+                total = total.add(subScore);
+            }
+        }
+        return total;
+    }
+
+    private String serializeOverrides(Map<String, SubItemOverrideDTO> overrides) {
+        if (CollectionUtils.isEmpty(overrides)) {
+            return null;
+        }
+        try {
+            return objectMapper.writeValueAsString(overrides);
+        } catch (JsonProcessingException ex) {
+            throw new BusinessException("序列化子题微调配置失败", ex);
+        }
+    }
+
+    private List<PaperItemVO> assemblePaperItemVos(List<PaperItem> items, List<PaperSection> sections) {
+        if (CollectionUtils.isEmpty(items)) {
+            return Collections.emptyList();
+        }
+        Map<Long, String> sectionNameMap = sections.stream()
+                .collect(Collectors.toMap(PaperSection::getId,
+                        s -> s.getName() != null ? s.getName() : "", (a, b) -> a));
+
+        Set<Long> questionIds = items.stream()
+                .filter(i -> i.getItemType() == PaperItemType.STANDALONE && i.getQuestionId() != null)
+                .map(PaperItem::getQuestionId)
+                .collect(Collectors.toSet());
+        Set<Long> groupIds = items.stream()
+                .filter(i -> i.getItemType() == PaperItemType.GROUP && i.getGroupId() != null)
+                .map(PaperItem::getGroupId)
+                .collect(Collectors.toSet());
+
+        Map<Long, QuestionBankItemVO> questionVoMap = questionBankService.loadQuestionVoMap(questionIds);
+        Map<Long, QuestionGroupVO> groupVoMap = questionBankService.loadGroupVoMap(groupIds);
+
+        List<PaperItemVO> result = new ArrayList<>(items.size());
+        for (PaperItem entity : items) {
+            PaperItemVO vo = new PaperItemVO();
+            vo.setId(entity.getId());
+            vo.setCreateUser(entity.getCreateUser());
+            vo.setCreateTime(entity.getCreateTime());
+            vo.setUpdateUser(entity.getUpdateUser());
+            vo.setUpdateTime(entity.getUpdateTime());
+            vo.setPaperId(entity.getPaperId());
+            vo.setSectionId(entity.getSectionId());
+            vo.setSectionName(entity.getSectionId() != null ? sectionNameMap.get(entity.getSectionId()) : null);
+            vo.setItemType(entity.getItemType());
+            vo.setQuestionId(entity.getQuestionId());
+            vo.setGroupId(entity.getGroupId());
+            vo.setDisplayNo(entity.getDisplayNo());
+            vo.setScore(entity.getScore());
+            vo.setSortOrder(entity.getSortOrder());
+            vo.setSubItemOverrides(parseSubItemOverrides(entity.getSubItemOverrides()));
+            if (entity.getItemType() == PaperItemType.STANDALONE && entity.getQuestionId() != null) {
+                vo.setQuestion(questionVoMap.get(entity.getQuestionId()));
+            } else if (entity.getItemType() == PaperItemType.GROUP && entity.getGroupId() != null) {
+                vo.setGroup(groupVoMap.get(entity.getGroupId()));
+            }
+            result.add(vo);
+        }
+        return result;
+    }
+
+    private int countExpandedQuestions(List<PaperItemVO> items) {
+        int count = 0;
+        for (PaperItemVO item : items) {
+            if (item.getItemType() == PaperItemType.STANDALONE) {
+                count++;
+                continue;
+            }
+            if (item.getGroup() != null && !CollectionUtils.isEmpty(item.getGroup().getSubQuestions())) {
+                Map<String, SubItemOverrideDTO> overrides = item.getSubItemOverrides();
+                int visibleSubs = 0;
+                for (QuestionBankItemVO sub : item.getGroup().getSubQuestions()) {
+                    SubItemOverrideDTO override = overrides != null ? overrides.get(String.valueOf(sub.getId())) : null;
+                    if (override == null || !Boolean.TRUE.equals(override.getHidden())) {
+                        visibleSubs++;
+                    }
+                }
+                count += visibleSubs;
+            } else {
+                count++;
+            }
+        }
+        return count;
     }
 
     private Paper getPaper(Long id) {
@@ -255,6 +662,12 @@ public class PaperService {
 
             return criteriaBuilder.and(predicateList.toArray(new Predicate[0]));
         };
+    }
+
+    private record SectionMappingResult(
+            List<PaperSection> sections,
+            Map<Long, Long> oldIdToNewId,
+            Set<Long> validIds) {
     }
 
 }
