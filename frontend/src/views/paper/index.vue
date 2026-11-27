@@ -8,7 +8,7 @@ import {
   Eye,
   Filter as FilterIcon,
   Loader2,
-  Search,
+  Search as SearchIcon,
   FileText,
   Download,
   RotateCcw,
@@ -322,7 +322,7 @@ onMounted(async () => {
               @blur="handleSearch"
             >
               <template #prefix>
-                <Search :size="18" class="text-slate-500" aria-hidden="true" />
+                <search-icon :size="18" class="text-slate-500" aria-hidden="true" />
               </template>
             </el-input>
           </el-form-item>
@@ -752,7 +752,7 @@ onMounted(async () => {
       class="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-white py-24 text-slate-500"
     >
       <div class="mb-4 rounded-full bg-slate-50 p-4">
-        <search :size="32" class="opacity-40" aria-hidden="true" />
+        <search-icon :size="32" class="opacity-40" aria-hidden="true" />
       </div>
       <p class="text-lg font-medium text-slate-600">未找到匹配数据</p>
       <p class="mt-1 text-sm">请尝试调整搜索关键字或筛选条件</p>

@@ -213,7 +213,7 @@ watch(editorView, (viewInstance) => {
       <!-- 右侧：预览区 -->
       <div
         ref="previewRef"
-        class="w-1/2 overflow-y-auto p-6 transition-colors duration-300"
+        class="relative w-1/2 overflow-y-auto p-6 transition-colors duration-300"
         :class="isDark ? 'bg-slate-900' : 'bg-slate-50'"
         @scroll="handlePreviewScroll"
       >

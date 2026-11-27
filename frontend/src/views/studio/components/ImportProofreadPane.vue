@@ -273,9 +273,9 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="flex h-full min-h-[620px] flex-col gap-4 lg:flex-row">
+  <div class="flex flex-col gap-4 lg:h-[calc(100dvh-192px)] lg:min-h-[460px] lg:flex-row">
     <!-- 左侧导入任务列表 -->
-    <aside class="flex w-full shrink-0 flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs lg:w-80">
+    <aside class="flex w-full shrink-0 flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs lg:h-full lg:min-h-0 lg:w-80">
       <div class="mb-3 flex items-center justify-between gap-2">
         <div class="flex items-center gap-2">
           <h3 class="text-sm font-bold text-slate-800">导入任务队列</h3>
@@ -308,7 +308,7 @@ onBeforeUnmount(() => {
         />
       </el-select>
 
-      <div v-loading="loadingList" class="flex-1 space-y-2.5 overflow-y-auto pr-1" style="max-height: calc(100dvh - 300px)">
+      <div v-loading="loadingList" class="max-h-72 min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-1 lg:max-h-none">
         <div
           v-for="job in jobs"
           :key="job.id"
@@ -374,9 +374,9 @@ onBeforeUnmount(() => {
     </aside>
 
     <!-- 右侧 Markdown 校对工作区 -->
-    <section class="flex min-w-0 flex-1 flex-col gap-3">
+    <section class="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
       <!-- 操作头部 -->
-      <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-2xs">
+      <div class="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-2xs">
         <div class="flex flex-wrap items-center gap-2.5">
           <el-tag v-if="isDemoMode" type="info" effect="plain" round>本地演示草稿模式</el-tag>
           <template v-else-if="importJob">
@@ -448,14 +448,14 @@ onBeforeUnmount(() => {
       <!-- 失败提示 -->
       <div
         v-if="importJob?.status === 'FAILED' && importJob.errorMessage"
-        class="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700"
+        class="flex shrink-0 items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700"
       >
         <alert-circle :size="16" class="shrink-0 text-red-500" />
         <span>任务执行失败：{{ importJob.errorMessage }}</span>
       </div>
 
       <!-- 编辑器区域 -->
-      <div v-loading="loadingJob" class="h-[calc(100dvh-250px)] min-h-[480px]">
+      <div v-loading="loadingJob" class="h-[520px] min-h-0 lg:h-auto lg:flex-1">
         <markdown-editor
           v-model="content"
           :title="importJob?.fileName ? `${importJob.fileName} - Markdown 人工校对` : 'Markdown 校对编辑器'"
