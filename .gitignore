@@ -35,9 +35,6 @@ frontend/.pnpm-debug.log*
 
 /files
 
-/database
-
-backend/database/
 backend/files/
 config/jwt-*.pem
 backend/config/jwt-*.pem

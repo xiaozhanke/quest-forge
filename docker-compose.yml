@@ -11,6 +11,7 @@ services:
       - "5432:5432"
     volumes:
       - quest_forge_pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/init-test-db.sql:/docker-entrypoint-initdb.d/01-init-test-db.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-quest_forge} -d quest_forge"]
       interval: 5s

@@ -23,7 +23,7 @@
 
 项目已完成向 [architecture.md](./architecture.md) 目标架构的全阶段核心重构：
 
-* **基础设施与安全**：`PostgreSQL + Flyway (V1～V4)`、`ddl-auto: validate`、H2 PostgreSQL 兼容测试环境（`test` profile）、JWT RSA PEM 密钥文件持久化、`FileStorage`/`LocalFileStorage` 固定目录分片、AES-256-GCM 加密存储 `UserAiCredential`、收窄接口鉴权并由 `ArchitectureConstraintTest` (ArchUnit) 守卫分层与软删除。
+* **基础设施与安全**：`PostgreSQL + Flyway (V1～V4)`、`ddl-auto: validate`、PostgreSQL 独立测试库（`quest_forge_test`，`test` profile）、JWT RSA PEM 密钥文件持久化、`FileStorage`/`LocalFileStorage` 固定目录分片、AES-256-GCM 加密存储 `UserAiCredential`、收窄接口鉴权并由 `ArchitectureConstraintTest` (ArchUnit) 守卫分层与软删除。
 * **多阶段流水线与无状态 Worker**：`PaperImportJob` 状态机（`PENDING → PARSING_MD → MD_REVIEW → AI_STRUCTURING → COMPLETED/FAILED`）、`ai-service` 纯无状态 HTTP 文件流/ZIP 解析与上海 A4 规范 `.docx` 导出（`X-Internal-Token` 鉴权）、Java 后端 `llm/` 统一 LLM 编排与多维标注。
 * **新版题库、组卷蓝图与三件套导出**：`QuestionGroup` / `Question` / `PaperItem` 解耦模型、`KnowledgePoint` 多对多与 `CoreCompetencyDict`、三审三校流转、`SpecificationTableService` 蓝图校验与三件套（试卷 `.docx` + 答案评分 `.docx` + 多维细目表 `.xlsx`）导出。
 * **旧版兼容提示**：原有 `Paper` / `PaperQuestion` 接口保留做兼容过渡，**新增能力一律基于新版模型开发**，禁止回退使用旧的本地路径回调或向 Python 侧引入 LLM/数据库依赖。
@@ -49,7 +49,7 @@ docker compose up -d postgres
 
 # Backend（在 backend/ 目录下执行）
 ./mvnw spring-boot:run          # 开发启动（端口 6060，需 PostgreSQL 就绪）
-./mvnw test pmd:check pmd:cpd-check   # 运行编译告警检查、全量测试（含 ArchUnit）与 PMD/CPD 扫描
+./mvnw test pmd:check pmd:cpd-check   # 运行编译告警检查、全量测试（含 ArchUnit）与 PMD/CPD 扫描（需 PostgreSQL 就绪）
 ./mvnw clean package            # 构建前端 dist/ 并拷贝至 static/ 后打一体化包
 
 # Frontend（在 frontend/ 目录下执行）

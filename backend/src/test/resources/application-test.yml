@@ -6,10 +6,10 @@ logging:
     name: ${java.io.tmpdir}/quest-forge-test/quest-forge-test.log
 spring:
   datasource:
-    driver-class-name: org.h2.Driver
-    url: jdbc:h2:mem:questforge;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH
-    username: sa
-    password:
+    driver-class-name: org.postgresql.Driver
+    url: ${TEST_DB_URL:jdbc:postgresql://localhost:5432/quest_forge_test}
+    username: ${TEST_DB_USERNAME:quest_forge}
+    password: ${TEST_DB_PASSWORD:quest_forge_dev}
   jpa:
     hibernate:
       ddl-auto: validate
@@ -18,10 +18,8 @@ spring:
     defer-datasource-initialization: false
   flyway:
     enabled: true
+    clean-disabled: false
     locations: classpath:db/migration
-  h2:
-    console:
-      enabled: false
   security:
     oauth2:
       authorizationserver:
