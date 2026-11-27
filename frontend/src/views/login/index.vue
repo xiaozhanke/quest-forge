@@ -8,19 +8,19 @@ defineOptions({
 </script>
 
 <template>
-  <div class="flex min-h-screen bg-slate-50 font-sans">
+  <div class="flex min-h-screen min-h-dvh bg-slate-50 font-sans">
     <!-- 左侧 - 艺术/抽象背景 -->
     <div class="relative hidden items-center justify-center overflow-hidden bg-slate-900 p-12 lg:flex lg:w-1/2">
       <!-- 抽象背景形状 -->
       <div
-        class="bg-brand-600 animate-pulse-slow absolute top-[-20%] left-[-20%] h-[80%] w-[80%] rounded-full opacity-50 mix-blend-multiply blur-[120px] filter"
+        class="bg-brand-600 animate-pulse-slow motion-reduce:animate-none absolute top-[-20%] left-[-20%] h-[80%] w-[80%] rounded-full opacity-50 mix-blend-multiply blur-[120px] filter"
       ></div>
       <div
-        class="animate-pulse-slow absolute right-[-20%] bottom-[-20%] h-[80%] w-[80%] rounded-full bg-purple-600 opacity-50 mix-blend-multiply blur-[120px] filter"
+        class="animate-pulse-slow motion-reduce:animate-none absolute right-[-20%] bottom-[-20%] h-[80%] w-[80%] rounded-full bg-purple-600 opacity-50 mix-blend-multiply blur-[120px] filter"
         style="animation-delay: 1.5s"
       ></div>
       <div
-        class="animate-pulse-slow absolute top-[20%] right-[10%] h-[40%] w-[40%] rounded-full bg-emerald-500 opacity-30 mix-blend-multiply blur-[100px] filter"
+        class="animate-pulse-slow motion-reduce:animate-none absolute top-[20%] right-[10%] h-[40%] w-[40%] rounded-full bg-emerald-500 opacity-30 mix-blend-multiply blur-[100px] filter"
         style="animation-delay: 0.5s"
       ></div>
 
@@ -30,7 +30,7 @@ defineOptions({
           <div
             class="h-12 w-12 overflow-hidden rounded-xl border border-white/20 bg-white/10 shadow-2xl backdrop-blur-md"
           >
-            <img :src="logoImg" class="h-full w-full object-cover" alt="Logo" />
+            <img :src="logoImg" width="48" height="48" class="h-full w-full object-cover" alt="QuestForge 徽标" />
           </div>
           <span class="text-2xl font-bold tracking-tight">QuestForge</span>
         </div>
@@ -69,7 +69,7 @@ defineOptions({
           </transition>
         </router-view>
 
-        <footer class="mt-8 border-t border-slate-100 pt-8 text-center text-xs text-slate-400">
+        <footer class="mt-8 border-t border-slate-100 pt-8 text-center text-xs text-slate-500">
           &copy; {{ new Date().getFullYear() }} QuestForge Inc. All rights reserved.
         </footer>
       </div>

@@ -130,20 +130,23 @@ onMounted(() => {
         <img
           v-if="form.avatar || authStore.profile?.avatar"
           :src="form.avatar || authStore.profile?.avatar"
-          class="h-full w-full object-cover transition-opacity group-hover:opacity-75"
+          width="80"
+          height="80"
+          alt="用户头像"
+          class="h-full w-full object-cover transition-opacity group-focus-within:opacity-75 group-hover:opacity-75"
         />
         <div
           v-else
-          class="flex h-full w-full shrink-0 items-center justify-center text-3xl font-bold text-white transition-opacity group-hover:opacity-75"
+          class="flex h-full w-full shrink-0 items-center justify-center text-3xl font-bold text-white transition-opacity group-focus-within:opacity-75 group-hover:opacity-75"
           :class="avatarColor"
         >
           {{ (form.nickname || authStore.profile?.nickname)?.[0]?.toUpperCase() }}
         </div>
 
         <div
-          class="absolute inset-0 flex items-center justify-center bg-black/30 opacity-0 transition-opacity group-hover:opacity-100"
+          class="absolute inset-0 flex items-center justify-center bg-black/30 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
         >
-          <camera class="h-6 w-6 text-white" />
+          <camera class="h-6 w-6 text-white" aria-hidden="true" />
         </div>
       </el-upload>
 

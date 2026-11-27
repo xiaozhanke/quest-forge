@@ -59,9 +59,20 @@ const handleLogin = async () => {
         <template #label>
           <span class="text-sm font-bold text-slate-700">用户名</span>
         </template>
-        <el-input v-model="loginForm.username" placeholder="请输入用户名" size="large" clearable>
+        <el-input
+          v-model="loginForm.username"
+          name="username"
+          autocomplete="username"
+          autocapitalize="none"
+          autocorrect="off"
+          spellcheck="false"
+          enterkeyhint="next"
+          placeholder="请输入用户名"
+          size="large"
+          clearable
+        >
           <template #prefix>
-            <user :size="18" class="text-slate-400" />
+            <user :size="18" class="text-slate-500" aria-hidden="true" />
           </template>
         </el-input>
       </el-form-item>
@@ -72,29 +83,25 @@ const handleLogin = async () => {
         </template>
         <el-input
           v-model="loginForm.password"
+          name="password"
           type="password"
+          autocomplete="current-password"
+          enterkeyhint="done"
           placeholder="请输入密码"
           size="large"
           show-password
           clearable
         >
           <template #prefix>
-            <lock :size="18" class="text-slate-400" />
+            <lock :size="18" class="text-slate-500" aria-hidden="true" />
           </template>
         </el-input>
       </el-form-item>
 
-      <el-button
-        type="primary"
-        size="large"
-        native-type="submit"
-        :loading="isLoading"
-        class="w-full font-bold!"
-        @click="handleLogin"
-      >
+      <el-button type="primary" size="large" native-type="submit" :loading="isLoading" class="w-full font-bold!">
         <div class="flex items-center gap-2">
           <span class="inline">登录系统</span>
-          <arrow-right :size="18" />
+          <arrow-right :size="18" aria-hidden="true" />
         </div>
       </el-button>
     </el-form>

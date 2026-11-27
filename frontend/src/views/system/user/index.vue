@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { Search, Plus, Mail, Phone, UserCog, Lock, Loader2, Trash2 } from 'lucide-vue-next'
+import { Search as SearchIcon, Plus, Mail, Phone, UserCog, Lock, Loader2, Trash2 } from 'lucide-vue-next'
+import { WarningFilled } from '@element-plus/icons-vue'
 import { useInfiniteScroll } from '@vueuse/core'
 import { getUserPage, deleteUser, resetUserPassword } from '@/api/user'
 import { getRoleList } from '@/api/system'
@@ -106,10 +107,28 @@ const loadUserList = async (reset = false) => {
 }
 
 /**
+ * 判断是否处于输入法组合输入状态（拦截 IME 选词回车）
+ */
+const isImeComposing = (event: KeyboardEvent | Event): boolean => {
+  if ('isComposing' in event && event.isComposing) {
+    return true
+  }
+  return 'keyCode' in event && event.keyCode === 229
+}
+
+/**
  * 处理搜索
  */
 const handleSearch = async () => {
   await loadUserList(true)
+}
+
+/**
+ * 搜索框 IME 安全回车处理
+ */
+const handleSearchKeydown = (event: KeyboardEvent | Event) => {
+  if (isImeComposing(event)) return
+  void handleSearch()
 }
 
 /**
@@ -230,6 +249,14 @@ const handleResetPasswordSubmit = async () => {
   })
 }
 
+/**
+ * 重置密码框 IME 安全回车处理
+ */
+const handleResetPasswordKeydown = (event: KeyboardEvent | Event) => {
+  if (isImeComposing(event)) return
+  void handleResetPasswordSubmit()
+}
+
 const scrollContainer = inject<Ref<HTMLElement | null>>('SCROLL_CONTAINER')
 useInfiniteScroll(
   scrollContainer,
@@ -247,7 +274,8 @@ onMounted(async () => {
 <template>
   <div>
     <!-- 筛选栏 -->
-    <div
+    <search
+      aria-label="用户筛选"
       class="mb-6 flex items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm"
     >
       <el-input
@@ -257,26 +285,26 @@ onMounted(async () => {
         class="w-full sm:w-96"
         autocomplete="off"
         clearable
-        @keyup.enter="handleSearch"
+        @keydown.enter="handleSearchKeydown"
         @clear="handleSearch"
         @blur="handleSearch"
       >
         <template #prefix>
-          <search :size="18" class="text-slate-400" />
+          <search-icon :size="18" class="text-slate-500" aria-hidden="true" />
         </template>
       </el-input>
       <el-button type="primary" class="px-3! sm:px-4!" @click="handleUserAdd">
         <div class="flex items-center">
-          <plus :size="16" />
+          <plus :size="16" aria-hidden="true" />
           <span class="ml-1 hidden sm:inline">添加用户</span>
         </div>
       </el-button>
-    </div>
+    </search>
 
     <!-- 查询结果 -->
     <div class="mb-4 flex items-end justify-between px-2">
       <p class="text-sm font-medium text-slate-500">
-        共 <span class="text-brand-600 font-bold">{{ total }}</span> 位用户
+        共 <span class="text-brand-600 font-bold tabular-nums">{{ total }}</span> 位用户
       </p>
     </div>
 
@@ -328,8 +356,11 @@ onMounted(async () => {
                 <img
                   v-if="user.avatar"
                   :src="user.avatar"
+                  width="48"
+                  height="48"
+                  loading="lazy"
                   class="h-12 w-12 rounded-full object-cover shadow-md"
-                  alt="avatar"
+                  :alt="`${user.nickname} 的头像`"
                 />
                 <div
                   v-else
@@ -342,15 +373,17 @@ onMounted(async () => {
                   <!-- 昵称 -->
                   <h3 class="font-bold text-slate-800">{{ user.nickname }}</h3>
                   <!-- 用户名 -->
-                  <p class="font-mono text-xs text-slate-400">@{{ user.username }}</p>
+                  <p class="font-mono text-xs text-slate-500">@{{ user.username }}</p>
                 </div>
               </div>
               <button
-                class="cursor-pointer border-none bg-transparent p-1 text-slate-300 transition-colors hover:text-red-500"
+                type="button"
+                :aria-label="`删除用户 ${user.nickname || user.username}`"
+                class="cursor-pointer border-none bg-transparent p-1 text-slate-500 transition-colors hover:text-red-500"
                 title="删除用户"
                 @click.stop="handleUserDelete(user)"
               >
-                <trash2 :size="18" />
+                <trash2 :size="18" aria-hidden="true" />
               </button>
             </div>
 
@@ -374,7 +407,7 @@ onMounted(async () => {
                   >
                     {{ role.name }}
                   </el-tag>
-                  <span v-if="!user.roles || user.roles.length === 0" class="text-xs text-slate-400">无</span>
+                  <span v-if="!user.roles || user.roles.length === 0" class="text-xs text-slate-500">无</span>
                 </div>
               </div>
 
@@ -423,16 +456,20 @@ onMounted(async () => {
             <!-- 卡片底部 -->
             <div class="flex gap-2 border-t border-slate-50 pt-4">
               <button
+                type="button"
+                :aria-label="`编辑用户 ${user.nickname || user.username}`"
                 class="hover:bg-brand-50 hover:text-brand-600 flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-lg border-none bg-slate-50 py-2 text-xs font-medium text-slate-600 transition-colors"
                 @click="handleUserEdit(user)"
               >
-                <user-cog :size="14" /> 编辑
+                <user-cog :size="14" aria-hidden="true" /> 编辑
               </button>
               <button
+                type="button"
+                :aria-label="`重置用户 ${user.nickname || user.username} 的密码`"
                 class="flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-lg border-none bg-slate-50 py-2 text-xs font-medium text-slate-600 transition-colors hover:bg-red-50 hover:text-red-600"
                 @click="handleResetPassword(user)"
               >
-                <lock :size="14" /> 重置密码
+                <lock :size="14" aria-hidden="true" /> 重置密码
               </button>
             </div>
           </div>
@@ -442,14 +479,14 @@ onMounted(async () => {
       <!-- 加载中 / 结束状态 -->
       <div
         v-if="loading && userList.length > 0"
-        class="flex w-full items-center justify-center gap-2 py-4 text-center text-sm text-slate-400"
+        class="flex w-full items-center justify-center gap-2 py-4 text-center text-sm text-slate-500"
       >
-        <loader2 :size="24" class="animate-spin" />
+        <loader2 :size="24" class="animate-spin" aria-hidden="true" />
         <span>正在加载更多...</span>
       </div>
       <div
         v-if="!hasMore && userList.length > 0"
-        class="flex w-full items-center justify-center gap-2 py-4 text-center text-sm text-slate-400"
+        class="flex w-full items-center justify-center gap-2 py-4 text-center text-sm text-slate-500"
       >
         没有更多数据了
       </div>
@@ -457,7 +494,7 @@ onMounted(async () => {
       <!-- 空状态 -->
       <div
         v-if="!loading && userList.length === 0"
-        class="flex w-full items-center justify-center gap-2 py-4 text-center text-sm text-slate-400"
+        class="flex w-full items-center justify-center gap-2 py-4 text-center text-sm text-slate-500"
       >
         暂无用户数据
       </div>
@@ -483,7 +520,9 @@ onMounted(async () => {
       destroy-on-close
     >
       <div class="mb-4 flex items-center gap-3">
-        <el-icon class="el-message-box__status el-message-box-icon--warning"><warning-filled /></el-icon>
+        <el-icon class="el-message-box__status el-message-box-icon--warning" aria-hidden="true">
+          <warning-filled />
+        </el-icon>
         <p class="text-sm text-slate-500">
           您确定要重置用户
           <span class="font-mono font-bold text-slate-700">{{ resetPasswordForm.username }}</span>
@@ -499,7 +538,7 @@ onMounted(async () => {
             show-password
             placeholder="请输入新密码"
             autocomplete="new-password"
-            @keyup.enter="handleResetPasswordSubmit"
+            @keydown.enter="handleResetPasswordKeydown"
           />
         </el-form-item>
       </el-form>

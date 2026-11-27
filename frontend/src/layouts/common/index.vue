@@ -145,7 +145,7 @@ watch(
 
 <template>
   <div
-    class="selection:bg-brand-100 selection:text-brand-900 flex h-screen w-screen flex-col overflow-hidden bg-slate-50 text-slate-900"
+    class="selection:bg-brand-100 selection:text-brand-900 flex h-dvh w-screen flex-col overflow-hidden bg-slate-50 text-slate-900"
   >
     <!-- 主内容区域 (滚动容器) -->
     <main
@@ -155,18 +155,27 @@ watch(
       <!-- 顶部导航栏 (在滚动容器内部，sticky 才能生效) -->
       <div class="pointer-events-none sticky top-0 z-40 flex w-full justify-center px-4 pt-4">
         <nav
+          aria-label="主导航"
           class="pointer-events-auto flex h-14 w-full max-w-5xl items-center justify-between gap-1 rounded-full border border-white/50 bg-white/90 px-2 shadow-lg shadow-slate-200/50 backdrop-blur-xl"
         >
           <!-- Logo -->
-          <div
-            class="hidden h-8 shrink-0 cursor-pointer items-center gap-3 border-r border-slate-100 pr-4 pl-4 select-none sm:flex"
+          <button
+            type="button"
+            aria-label="返回工作台"
+            class="hidden h-8 shrink-0 cursor-pointer items-center gap-3 border-y-0 border-r border-l-0 border-slate-100 bg-transparent pr-4 pl-4 text-left select-none sm:flex"
             @click="navigateTo('/dashboard')"
           >
-            <img :src="logoImg" alt="Logo" class="h-8 w-8 rounded-lg object-cover shadow-sm" />
+            <img
+              :src="logoImg"
+              width="32"
+              height="32"
+              alt="QuestForge 徽标"
+              class="h-8 w-8 rounded-lg object-cover shadow-sm"
+            />
             <span class="hidden text-base font-bold tracking-tight whitespace-nowrap text-slate-800 md:block">
-              QuestForge <span class="hidden font-normal text-slate-400 min-[900px]:inline">试题熔炉</span>
+              QuestForge <span class="hidden font-normal text-slate-500 min-[900px]:inline">试题熔炉</span>
             </span>
-          </div>
+          </button>
 
           <!-- 导航链接 -->
           <div
@@ -175,6 +184,8 @@ watch(
             <template v-for="item in navItems" :key="item.path">
               <button
                 v-if="item.show"
+                type="button"
+                :aria-current="item.isActive ? 'page' : undefined"
                 class="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-full border-none bg-transparent px-1 py-1.5 text-sm font-medium whitespace-nowrap transition-all active:scale-95 sm:flex-none sm:px-3 lg:px-5"
                 :class="[
                   item.isActive
@@ -184,7 +195,7 @@ watch(
                 @click="navigateTo(item.path)"
               >
                 <!-- 动态组件渲染图标 -->
-                <component :is="item.icon" :size="16" />
+                <component :is="item.icon" :size="16" aria-hidden="true" />
                 <span class="hidden sm:inline">{{ item.label }}</span>
               </button>
             </template>
@@ -193,49 +204,57 @@ watch(
           <!-- 右侧操作区 -->
           <div class="flex h-8 shrink-0 items-center gap-3 border-l border-slate-100 pr-2 pl-2 lg:pl-4">
             <!-- 试卷计数徽标 -->
-            <div
-              class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-xs font-bold transition-colors"
+            <button
+              type="button"
+              aria-label="前往试卷工坊"
+              class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border-none p-0 text-xs font-bold tabular-nums transition-colors"
               :class="[
                 paperQuestionsCount > 0
                   ? 'bg-brand-100 text-brand-600'
-                  : 'bg-slate-100 text-slate-400 hover:bg-slate-200',
+                  : 'bg-slate-100 text-slate-500 hover:bg-slate-200',
               ]"
               title="当前试卷题目数"
               @click="navigateTo('/studio')"
             >
               <transition mode="out-in" enter-active-class="animate-switch-in" leave-active-class="animate-switch-out">
                 <span v-if="paperQuestionsCount > 0" :key="paperQuestionsCount">{{ paperQuestionsCount }}</span>
-                <shopping-bag v-else key="empty" :size="16" />
+                <shopping-bag v-else key="empty" :size="16" aria-hidden="true" />
               </transition>
-            </div>
+            </button>
 
             <!-- 个人中心 -->
-            <div
-              class="ring-brand-200 h-8 w-8 cursor-pointer overflow-hidden rounded-full border-2 border-white text-slate-500 shadow-sm transition-all hover:ring-2"
-              :class="{ 'text-slate-400': !authStore.profile?.avatar }"
+            <button
+              type="button"
+              aria-label="打开个人中心"
+              class="ring-brand-200 h-8 w-8 cursor-pointer overflow-hidden rounded-full border-2 border-white bg-transparent p-0 text-slate-500 shadow-sm transition-all hover:ring-2"
               title="个人中心"
               @click="userCenterVisible = true"
             >
               <img
                 v-if="authStore.profile?.avatar"
                 :src="authStore.profile.avatar"
+                width="32"
+                height="32"
+                alt="用户头像"
                 class="h-full w-full object-cover"
               />
-              <div
+              <span
                 v-else
                 class="flex h-full w-full items-center justify-center text-xs font-bold text-white"
                 :class="getAvatarColorClass(userName)"
               >
                 {{ userName?.[0]?.toUpperCase() }}
-              </div>
-            </div>
+              </span>
+            </button>
 
             <button
-              class="ml-2 flex cursor-pointer items-center border-none bg-transparent p-0 text-slate-400 transition-colors hover:text-slate-600"
+              type="button"
+              aria-label="退出登录"
+              class="ml-2 flex cursor-pointer items-center border-none bg-transparent p-0 text-slate-500 transition-colors hover:text-slate-700"
               title="退出登录"
               @click="handleLogout"
             >
-              <log-out :size="18" />
+              <log-out :size="18" aria-hidden="true" />
             </button>
           </div>
         </nav>
