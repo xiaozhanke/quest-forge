@@ -199,6 +199,15 @@ const handleSearch = async () => {
   await loadBankList(true)
 }
 
+/**
+ * IME 输入法组合态安全的回车搜索处理
+ */
+const handleSearchKeydown = (e: KeyboardEvent | Event) => {
+  const keyEvent = e as KeyboardEvent
+  if (keyEvent.isComposing || keyEvent.keyCode === 229) return
+  void handleSearch()
+}
+
 const handleSubjectChange = async () => {
   queryForm.knowledgePointId = ''
   await Promise.all([loadKnowledgePoints(queryForm.subject), handleSearch()])
@@ -436,7 +445,9 @@ onMounted(async () => {
       <div class="flex items-center gap-3">
         <div class="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-2xs">
           <button
-            class="flex cursor-pointer items-center gap-1.5 rounded-lg border-none px-4 py-2 text-sm font-medium transition-all"
+            type="button"
+            :aria-pressed="viewMode === 'questions'"
+            class="flex cursor-pointer items-center gap-1.5 rounded-lg border-none px-4 py-2 text-sm font-medium transition-colors"
             :class="
               viewMode === 'questions'
                 ? 'bg-brand-600 text-white shadow-sm'
@@ -444,11 +455,13 @@ onMounted(async () => {
             "
             @click="handleViewModeChange('questions')"
           >
-            <book-open :size="15" />
+            <book-open :size="15" aria-hidden="true" />
             <span>全部母题</span>
           </button>
           <button
-            class="flex cursor-pointer items-center gap-1.5 rounded-lg border-none px-4 py-2 text-sm font-medium transition-all"
+            type="button"
+            :aria-pressed="viewMode === 'groups'"
+            class="flex cursor-pointer items-center gap-1.5 rounded-lg border-none px-4 py-2 text-sm font-medium transition-colors"
             :class="
               viewMode === 'groups'
                 ? 'bg-brand-600 text-white shadow-sm'
@@ -456,7 +469,7 @@ onMounted(async () => {
             "
             @click="handleViewModeChange('groups')"
           >
-            <layers :size="15" />
+            <layers :size="15" aria-hidden="true" />
             <span>情境题组</span>
           </button>
         </div>
@@ -472,35 +485,36 @@ onMounted(async () => {
 
       <div class="flex items-center gap-2 text-xs text-slate-500">
         <span class="rounded-lg border border-slate-200 bg-white px-3 py-1.5">
-          试题篮已选 <span class="text-brand-600 font-mono font-bold">{{ paperStore.count }}</span> 项
-          <span v-if="paperStore.totalScore > 0">（约 {{ paperStore.totalScore }} 分）</span>
+          试题篮已选 <span class="text-brand-600 font-mono font-bold tabular-nums">{{ paperStore.count }}</span> 项
+          <span v-if="paperStore.totalScore > 0" class="tabular-nums">（约 {{ paperStore.totalScore }} 分）</span>
         </span>
       </div>
     </div>
 
     <!-- 多维筛选栏 -->
-    <el-form
-      ref="queryFormRef"
-      :model="queryForm"
-      class="flex flex-col gap-3 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm"
-      @submit.prevent
-    >
-      <div class="flex flex-wrap items-center gap-3">
-        <div class="min-w-[220px] flex-1">
-          <el-form-item prop="keyword" class="mb-0!">
-            <el-input
-              v-model="queryForm.keyword"
-              placeholder="搜索题干、解析或情境背景材料关键词..."
-              clearable
-              @keyup.enter="handleSearch"
-              @clear="handleSearch"
-            >
-              <template #prefix>
-                <search :size="17" class="text-slate-400" />
-              </template>
-            </el-input>
-          </el-form-item>
-        </div>
+    <search aria-label="题库多维筛选">
+      <el-form
+        ref="queryFormRef"
+        :model="queryForm"
+        class="flex flex-col gap-3 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm"
+        @submit.prevent
+      >
+        <div class="flex flex-wrap items-center gap-3">
+          <div class="min-w-[220px] flex-1">
+            <el-form-item prop="keyword" class="mb-0!">
+              <el-input
+                v-model="queryForm.keyword"
+                placeholder="搜索题干、解析或情境背景材料关键词..."
+                clearable
+                @keydown.enter="handleSearchKeydown"
+                @clear="handleSearch"
+              >
+                <template #prefix>
+                  <search :size="17" class="text-slate-500" aria-hidden="true" />
+                </template>
+              </el-input>
+            </el-form-item>
+          </div>
 
         <el-form-item prop="subject" class="mb-0! w-32">
           <el-select
@@ -680,13 +694,16 @@ onMounted(async () => {
           />
         </el-form-item>
       </div>
-    </el-form>
+      </el-form>
+    </search>
 
     <!-- 操作栏 -->
     <div class="flex items-center justify-between">
       <div class="flex items-center gap-2">
         <template v-if="viewMode === 'questions'">
           <button
+            type="button"
+            :aria-pressed="isAllSelected"
             class="group flex cursor-pointer items-center gap-2 rounded-lg border-none bg-transparent p-1.5 transition-colors hover:bg-black/5 active:scale-95"
             @click="handleSelectAll(!(isAllSelected || selectedQuestionIds.size > 0))"
           >
@@ -698,7 +715,7 @@ onMounted(async () => {
                   : 'group-hover:border-brand-400 border-2 border-slate-300 bg-white'
               "
             >
-              <check v-if="isAllSelected" :size="14" :stroke-width="3" />
+              <check v-if="isAllSelected" :size="14" :stroke-width="3" aria-hidden="true" />
               <div
                 v-else-if="selectedQuestionIds.size > 0 && selectedQuestionIds.size < questions.length"
                 class="h-0.5 w-3 bg-white"
@@ -717,10 +734,10 @@ onMounted(async () => {
 
         <div class="flex items-center gap-2 text-sm font-medium">
           <span v-if="viewMode === 'questions' && selectedQuestionIds.size > 0" class="text-brand-600">
-            已选择 <span class="font-mono font-bold">{{ selectedQuestionIds.size }}</span> 项
+            已选择 <span class="font-mono font-bold tabular-nums">{{ selectedQuestionIds.size }}</span> 项
           </span>
           <span v-else class="text-slate-500">
-            共 <span class="text-brand-600 font-mono font-bold">{{ total }}</span>
+            共 <span class="text-brand-600 font-mono font-bold tabular-nums">{{ total }}</span>
             {{ viewMode === 'questions' ? '道母题' : '个情境题组' }}
           </span>
         </div>
@@ -762,7 +779,7 @@ onMounted(async () => {
         v-for="(question, questionIndex) in questions"
         :key="question.id"
         shadow="hover"
-        class="group hover:border-brand-200! cursor-pointer"
+        class="bank-card group hover:border-brand-200! cursor-pointer"
         :class="selectedQuestionIds.has(question.id) ? 'border-brand-500! ring-brand-500! ring-2!' : ''"
         body-class="p-4! flex flex-col h-full"
         @click="openQuestionDetail(question)"
@@ -771,7 +788,10 @@ onMounted(async () => {
         <div class="flex items-start justify-between gap-2">
           <div class="flex items-start gap-2">
             <button
-              class="mt-0.5 flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded border transition-colors"
+              type="button"
+              :aria-label="selectedQuestionIds.has(question.id) ? `取消选择第 ${questionIndex + 1} 题` : `选择第 ${questionIndex + 1} 题`"
+              :aria-pressed="selectedQuestionIds.has(question.id)"
+              class="mt-0.5 flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded border transition-colors"
               :class="
                 selectedQuestionIds.has(question.id)
                   ? 'border-brand-500 bg-brand-500 text-white'
@@ -779,11 +799,11 @@ onMounted(async () => {
               "
               @click.stop="toggleSelectQuestion(question.id)"
             >
-              <check :size="14" :stroke-width="3" />
+              <check :size="14" :stroke-width="3" aria-hidden="true" />
             </button>
 
             <div class="flex flex-wrap items-center gap-1.5">
-              <span class="font-mono text-sm font-bold text-slate-500 select-none">{{ questionIndex + 1 }}.</span>
+              <span class="font-mono text-sm font-bold text-slate-500 tabular-nums select-none">{{ questionIndex + 1 }}.</span>
               <el-tag size="small" round disable-transitions>
                 {{ $formatEnumLabel(QuestionType.Map, question.questionType) }}
               </el-tag>
@@ -823,11 +843,13 @@ onMounted(async () => {
           </div>
 
           <button
+            type="button"
             title="删除母题"
-            class="cursor-pointer border-none bg-transparent p-1 text-slate-400 opacity-0 transition-all group-hover:opacity-100 hover:text-red-500"
+            aria-label="删除母题"
+            class="cursor-pointer border-none bg-transparent p-1 text-slate-500 opacity-0 transition-[color,opacity] group-focus-within:opacity-100 group-hover:opacity-100 hover:text-red-500 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
             @click.stop="handleDeleteQuestion(question)"
           >
-            <trash2 :size="16" />
+            <trash2 :size="16" aria-hidden="true" />
           </button>
         </div>
 
@@ -839,9 +861,9 @@ onMounted(async () => {
         >
           <div class="flex items-center justify-between gap-2 font-medium text-slate-700">
             <span class="flex items-center gap-1.5 truncate">
-              <layers :size="13" class="text-brand-600 shrink-0" />
+              <layers :size="13" class="text-brand-600 shrink-0" aria-hidden="true" />
               <span class="truncate">所属情境：{{ question.groupTitle || '综合大题' }}</span>
-              <span v-if="question.subOrder" class="font-mono text-slate-400">第({{ question.subOrder }})问</span>
+              <span v-if="question.subOrder" class="font-mono text-slate-500 tabular-nums">第({{ question.subOrder }})问</span>
             </span>
             <span class="flex shrink-0 items-center gap-0.5 text-brand-600">
               <span>{{ expandedMaterialIds.has(question.id) ? '收起材料' : '预览材料' }}</span>
@@ -929,7 +951,7 @@ onMounted(async () => {
             </el-button>
             <span
               v-if="[question.sourceYear, question.sourceRegion, question.sourcePaperType].some(Boolean)"
-              class="text-xs text-slate-400"
+              class="text-xs text-slate-500 tabular-nums"
             >
               {{
                 [question.sourceYear, question.sourceRegion, $formatEnumLabel(PaperType.Map, question.sourcePaperType)]
@@ -964,7 +986,7 @@ onMounted(async () => {
         v-for="(group, groupIndex) in groups"
         :key="group.id"
         shadow="hover"
-        class="group hover:border-brand-200! cursor-pointer"
+        class="bank-card group hover:border-brand-200! cursor-pointer"
         body-class="p-5! flex flex-col gap-4"
         @click="openGroupDetail(group)"
       >
@@ -972,8 +994,8 @@ onMounted(async () => {
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div class="space-y-1.5">
             <div class="flex flex-wrap items-center gap-2">
-              <span class="font-mono text-sm font-bold text-slate-400">#{{ groupIndex + 1 }}</span>
-              <el-tag size="small" type="primary" effect="dark" disable-transitions>
+              <span class="font-mono text-sm font-bold text-slate-500 tabular-nums">#{{ groupIndex + 1 }}</span>
+              <el-tag size="small" type="primary" effect="dark" disable-transitions class="tabular-nums">
                 情境题组 · {{ group.subQuestions?.length || 0 }} 小题
               </el-tag>
               <h3 class="text-base font-bold text-slate-900">{{ group.title }}</h3>
@@ -993,7 +1015,7 @@ onMounted(async () => {
             <div class="flex flex-wrap items-center gap-2 text-xs text-slate-500">
               <span v-if="group.subject">{{ $formatEnumLabel(Subject.Map, group.subject) }}</span>
               <span v-if="group.grade">· {{ $formatEnumLabel(Grade.Map, group.grade) }}</span>
-              <span v-if="[group.sourceYear, group.sourceRegion, group.sourcePaperType].some(Boolean)">
+              <span v-if="[group.sourceYear, group.sourceRegion, group.sourcePaperType].some(Boolean)" class="tabular-nums">
                 · 来源：{{
                   [group.sourceYear, group.sourceRegion, $formatEnumLabel(PaperType.Map, group.sourcePaperType)]
                     .filter((v) => v && v !== '-')
@@ -1004,11 +1026,13 @@ onMounted(async () => {
           </div>
 
           <button
+            type="button"
             title="删除情境题组"
-            class="cursor-pointer border-none bg-transparent p-1 text-slate-400 opacity-0 transition-all group-hover:opacity-100 hover:text-red-500"
+            aria-label="删除情境题组"
+            class="cursor-pointer border-none bg-transparent p-1 text-slate-500 opacity-0 transition-[color,opacity] group-focus-within:opacity-100 group-hover:opacity-100 hover:text-red-500 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
             @click.stop="handleDeleteGroup(group)"
           >
-            <trash2 :size="16" />
+            <trash2 :size="16" aria-hidden="true" />
           </button>
         </div>
 
@@ -1017,12 +1041,13 @@ onMounted(async () => {
           <div class="mb-2 flex items-center justify-between text-xs">
             <span class="font-semibold text-slate-600">共享情境材料</span>
             <button
+              type="button"
               class="text-brand-600 flex cursor-pointer items-center gap-1 border-none bg-transparent font-medium"
               @click="toggleMaterialExpand(`g_${group.id}`)"
             >
               <span>{{ expandedMaterialIds.has(`g_${group.id}`) ? '收起全文' : '展开全文' }}</span>
-              <chevron-up v-if="expandedMaterialIds.has(`g_${group.id}`)" :size="14" />
-              <chevron-down v-else :size="14" />
+              <chevron-up v-if="expandedMaterialIds.has(`g_${group.id}`)" :size="14" aria-hidden="true" />
+              <chevron-down v-else :size="14" aria-hidden="true" />
             </button>
           </div>
           <div
@@ -1037,7 +1062,8 @@ onMounted(async () => {
         <div v-if="group.subQuestions && group.subQuestions.length > 0" class="space-y-2" @click.stop>
           <div class="flex items-center justify-between">
             <button
-              class="text-brand-600 flex cursor-pointer items-center gap-1 border-none bg-transparent p-0 text-xs font-semibold"
+              type="button"
+              class="text-brand-600 flex cursor-pointer items-center gap-1 border-none bg-transparent p-0 text-xs font-semibold tabular-nums"
               @click="toggleGroupSubExpand(group.id)"
             >
               <span>{{
@@ -1045,8 +1071,8 @@ onMounted(async () => {
                   ? `收起全部 ${group.subQuestions.length} 道子题`
                   : `展开查看 ${group.subQuestions.length} 道递进子题`
               }}</span>
-              <chevron-up v-if="expandedGroupIds.has(group.id)" :size="14" />
-              <chevron-down v-else :size="14" />
+              <chevron-up v-if="expandedGroupIds.has(group.id)" :size="14" aria-hidden="true" />
+              <chevron-down v-else :size="14" aria-hidden="true" />
             </button>
           </div>
 
@@ -1057,9 +1083,9 @@ onMounted(async () => {
               class="rounded-lg border border-slate-100 bg-white p-3 text-sm"
             >
               <div class="mb-1.5 flex flex-wrap items-center gap-1.5">
-                <span class="text-brand-600 font-mono text-xs font-bold">（{{ sub.subOrder ?? sIdx + 1 }}）</span>
+                <span class="text-brand-600 font-mono text-xs font-bold tabular-nums">（{{ sub.subOrder ?? sIdx + 1 }}）</span>
                 <el-tag size="small">{{ $formatEnumLabel(QuestionType.Map, sub.questionType) }}</el-tag>
-                <span v-if="sub.recommendedScore" class="text-xs text-slate-500">({{ sub.recommendedScore }}分)</span>
+                <span v-if="sub.recommendedScore" class="text-xs text-slate-500 tabular-nums">({{ sub.recommendedScore }}分)</span>
                 <span
                   v-if="sub.difficultyLevel"
                   class="rounded border px-1.5 py-0.5 text-[10px] font-bold"
@@ -1146,14 +1172,14 @@ onMounted(async () => {
     <!-- 加载中 / 结束状态 -->
     <div
       v-if="loading && currentListLength > 0"
-      class="flex w-full items-center justify-center gap-2 py-4 text-center text-sm text-slate-400"
+      class="flex w-full items-center justify-center gap-2 py-4 text-center text-sm text-slate-500"
     >
-      <loader2 :size="24" class="animate-spin" />
+      <loader2 :size="24" class="animate-spin" aria-hidden="true" />
       <span>正在加载更多...</span>
     </div>
     <div
       v-if="!hasMore && currentListLength > 0"
-      class="flex w-full items-center justify-center gap-2 py-4 text-center text-sm text-slate-400"
+      class="flex w-full items-center justify-center gap-2 py-4 text-center text-sm text-slate-500"
     >
       没有更多数据了
     </div>
@@ -1161,10 +1187,10 @@ onMounted(async () => {
     <!-- 空状态 -->
     <div
       v-if="!loading && currentListLength === 0"
-      class="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-white py-24 text-slate-400"
+      class="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-white py-24 text-slate-500"
     >
       <div class="mb-4 rounded-full bg-slate-50 p-4">
-        <search :size="32" class="opacity-40" />
+        <search :size="32" class="opacity-40" aria-hidden="true" />
       </div>
       <p class="text-lg font-medium text-slate-600">未找到匹配数据</p>
       <p class="mt-1 text-sm">请尝试调整搜索关键词或多维细目表筛选条件</p>
@@ -1181,6 +1207,11 @@ onMounted(async () => {
 </template>
 
 <style lang="scss">
+.bank-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 260px;
+}
+
 .order-select {
   --el-input-icon-color: var(--color-gray-900);
   --el-input-text-color: var(--color-gray-900);

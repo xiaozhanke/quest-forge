@@ -119,10 +119,12 @@ const goToStudioProofread = async (jobId?: string) => {
           <p class="mt-1 text-xs text-slate-500">上传 PDF / DOCX 原卷，转换后进入试卷工坊人工校对与 AI 结构化拆题</p>
         </div>
         <button
-          class="cursor-pointer border-none bg-transparent text-slate-400 transition-colors hover:text-slate-600"
+          type="button"
+          aria-label="关闭弹窗"
+          class="cursor-pointer border-none bg-transparent text-slate-500 transition-colors hover:text-slate-700"
           @click="handleClose"
         >
-          <x :size="20" />
+          <x :size="20" aria-hidden="true" />
         </button>
       </div>
     </template>
@@ -144,12 +146,12 @@ const goToStudioProofread = async (jobId?: string) => {
         >
           <div class="flex flex-col items-center justify-center py-4">
             <div
-              class="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-white shadow-sm transition-transform duration-300 group-hover:scale-110"
+              class="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-white shadow-sm transition-transform duration-300 group-hover:scale-110 motion-reduce:transition-none"
             >
-              <upload-cloud :size="32" class="text-brand-500" />
+              <upload-cloud :size="32" class="text-brand-500" aria-hidden="true" />
             </div>
             <h4 class="mb-1 font-bold text-slate-700">点击或拖拽上传试卷原文件</h4>
-            <p class="text-xs text-slate-400">支持 Word (.docx) 和 PDF (.pdf)，单文件最大 100MB</p>
+            <p class="text-xs text-slate-500">支持 Word (.docx) 和 PDF (.pdf)，单文件最大 100MB</p>
           </div>
         </el-upload>
       </div>
@@ -179,7 +181,7 @@ const goToStudioProofread = async (jobId?: string) => {
           </div>
         </div>
 
-        <p class="mb-5 text-xs text-slate-400">共成功提交 {{ successCount }} 份导入任务</p>
+        <p class="mb-5 text-xs text-slate-500 tabular-nums">共成功提交 {{ successCount }} 份导入任务</p>
 
         <div class="flex flex-wrap justify-center gap-3">
           <el-button @click="handleClose">稍后处理</el-button>
@@ -216,11 +218,11 @@ const goToStudioProofread = async (jobId?: string) => {
     border: 2px dashed var(--color-slate-300);
     border-radius: 0.75rem;
     padding: 2rem;
-    transition: all 0.3s;
+    transition: border-color 0.3s, background-color 0.3s;
 
     &:hover {
       border-color: var(--color-brand-400);
-      background-color: rgb(var(--color-brand-50) / 0.3);
+      background-color: color-mix(in oklab, var(--color-brand-50) 30%, transparent);
     }
 
     &.is-dragover {

@@ -116,6 +116,15 @@ const handleSearch = async () => {
 }
 
 /**
+ * IME 输入法组合态安全的回车搜索处理
+ */
+const handleSearchKeydown = (e: KeyboardEvent | Event) => {
+  const keyEvent = e as KeyboardEvent
+  if (keyEvent.isComposing || keyEvent.keyCode === 229) return
+  void handleSearch()
+}
+
+/**
  * 重置搜索
  */
 const handleReset = async () => {
@@ -294,29 +303,30 @@ onMounted(async () => {
 <template>
   <div class="animate-slide-up mx-auto flex max-w-full flex-col gap-3 py-6">
     <!-- 筛选栏 -->
-    <el-form
-      ref="queryFormRef"
-      :model="queryForm"
-      class="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm"
-      @submit.prevent
-    >
-      <div class="order-1 min-w-[140px] flex-1 transition-all duration-300 ease-in-out lg:w-56 lg:flex-none">
-        <el-form-item prop="title">
-          <el-input
-            v-model="queryForm.title"
-            placeholder="搜索试卷标题..."
-            class="w-full"
-            clearable
-            @keyup.enter="handleSearch"
-            @clear="handleSearch"
-            @blur="handleSearch"
-          >
-            <template #prefix>
-              <Search :size="18" class="text-slate-400" />
-            </template>
-          </el-input>
-        </el-form-item>
-      </div>
+    <search aria-label="试卷筛选">
+      <el-form
+        ref="queryFormRef"
+        :model="queryForm"
+        class="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm"
+        @submit.prevent
+      >
+        <div class="order-1 min-w-[140px] flex-1 transition-all duration-300 ease-in-out lg:w-56 lg:flex-none">
+          <el-form-item prop="title">
+            <el-input
+              v-model="queryForm.title"
+              placeholder="搜索试卷标题..."
+              class="w-full"
+              clearable
+              @keydown.enter="handleSearchKeydown"
+              @clear="handleSearch"
+              @blur="handleSearch"
+            >
+              <template #prefix>
+                <Search :size="18" class="text-slate-500" aria-hidden="true" />
+              </template>
+            </el-input>
+          </el-form-item>
+        </div>
 
       <div class="order-2 flex flex-none gap-3 lg:order-3">
         <transition name="el-fade-in-linear">
@@ -454,12 +464,15 @@ onMounted(async () => {
           </el-form-item>
         </div>
       </div>
-    </el-form>
+      </el-form>
+    </search>
 
     <!-- 操作栏 -->
     <div class="flex items-center justify-between transition-all duration-300 ease-in-out">
       <div class="flex items-center gap-2">
         <button
+          type="button"
+          :aria-pressed="isAllSelected"
           class="group flex cursor-pointer items-center gap-2 rounded-lg border-none bg-transparent p-1.5 transition-colors hover:bg-black/5 active:scale-95"
           @click="handleSelectAll(!(isAllSelected || selectedPaperIds.size > 0))"
         >
@@ -471,7 +484,7 @@ onMounted(async () => {
                 : 'group-hover:border-brand-400 border-2 border-slate-300 bg-white'
             "
           >
-            <check v-if="isAllSelected" :size="14" :stroke-width="3" />
+            <check v-if="isAllSelected" :size="14" :stroke-width="3" aria-hidden="true" />
             <div
               v-else-if="selectedPaperIds.size > 0 && selectedPaperIds.size < paperList.length"
               class="h-0.5 w-3 bg-white"
@@ -489,10 +502,10 @@ onMounted(async () => {
 
         <div class="flex items-center gap-2 text-sm font-medium">
           <span v-if="selectedPaperIds.size > 0" class="text-brand-600">
-            已选择 <span class="font-mono font-bold">{{ selectedPaperIds.size }}</span> 项
+            已选择 <span class="font-mono font-bold tabular-nums">{{ selectedPaperIds.size }}</span> 项
           </span>
           <span v-else class="text-slate-500">
-            共 <span class="text-brand-600 font-mono font-bold">{{ total }}</span> 份试卷
+            共 <span class="text-brand-600 font-mono font-bold tabular-nums">{{ total }}</span> 份试卷
           </span>
         </div>
 
@@ -531,16 +544,19 @@ onMounted(async () => {
         :key="paper.id"
         shadow="hover"
         body-class="p-0!"
-        class="group hover:border-brand-200!"
+        class="paper-card group hover:border-brand-200!"
         :class="selectedPaperIds.has(paper.id) ? 'border-brand-500! ring-brand-500! ring-2!' : ''"
       >
         <!-- 选择复选框 -->
         <div
-          class="absolute top-3 left-3 z-30 opacity-0 transition-opacity group-hover:opacity-100"
+          class="absolute top-3 left-3 z-30 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
           :class="{ 'opacity-100': selectedPaperIds.has(paper.id) }"
         >
           <button
-            class="flex h-5 w-5 cursor-pointer items-center justify-center rounded border transition-colors"
+            type="button"
+            :aria-label="selectedPaperIds.has(paper.id) ? `取消选择 ${paper.title}` : `选择 ${paper.title}`"
+            :aria-pressed="selectedPaperIds.has(paper.id)"
+            class="flex h-6 w-6 cursor-pointer items-center justify-center rounded border transition-colors"
             :class="
               selectedPaperIds.has(paper.id)
                 ? 'border-brand-500 bg-brand-500 text-white'
@@ -548,84 +564,104 @@ onMounted(async () => {
             "
             @click.stop="toggleSelectPaper(paper.id)"
           >
-            <check :size="14" :stroke-width="3" />
+            <check :size="14" :stroke-width="3" aria-hidden="true" />
           </button>
         </div>
 
         <!-- 操作按钮 -->
-        <div class="absolute top-3 right-3 z-30 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+        <div
+          class="absolute top-3 right-3 z-30 flex gap-1 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+        >
           <button
+            type="button"
             title="在试卷工坊编排与导出"
-            class="hover:text-brand-600 cursor-pointer border-none bg-transparent p-1 text-slate-400 transition-colors"
+            aria-label="在试卷工坊编排与导出"
+            class="hover:text-brand-600 cursor-pointer border-none bg-transparent p-1 text-slate-500 transition-colors"
             @click.stop="handleOpenInStudio(paper)"
           >
-            <table-properties :size="18" />
+            <table-properties :size="18" aria-hidden="true" />
           </button>
 
           <button
             v-if="paper.fileId"
+            type="button"
             title="下载试卷"
-            class="cursor-pointer border-none bg-transparent p-1 text-slate-400 transition-colors hover:text-green-600"
+            aria-label="下载试卷"
+            class="cursor-pointer border-none bg-transparent p-1 text-slate-500 transition-colors hover:text-green-600"
             @click.stop="handleDownloadPaper(paper)"
           >
-            <download :size="18" />
+            <download :size="18" aria-hidden="true" />
           </button>
 
           <button
+            type="button"
             title="编辑信息"
-            class="hover:text-brand-600 cursor-pointer border-none bg-transparent p-1 text-slate-400 transition-colors"
+            aria-label="编辑信息"
+            class="hover:text-brand-600 cursor-pointer border-none bg-transparent p-1 text-slate-500 transition-colors"
             @click.stop="handleEditPaper(paper)"
           >
-            <pencil :size="18" />
+            <pencil :size="18" aria-hidden="true" />
           </button>
           <button
+            type="button"
             title="删除试卷"
-            class="cursor-pointer border-none bg-transparent p-1 text-slate-400 transition-colors hover:text-red-500"
+            aria-label="删除试卷"
+            class="cursor-pointer border-none bg-transparent p-1 text-slate-500 transition-colors hover:text-red-500"
             @click.stop="handleDeletePaper(paper)"
           >
-            <trash2 :size="18" />
+            <trash2 :size="18" aria-hidden="true" />
           </button>
         </div>
 
         <!-- 预览/缩略图 -->
-        <div
-          class="relative flex h-40 cursor-pointer items-center justify-center overflow-hidden border-b border-slate-100 bg-slate-100 transition-colors group-hover:bg-slate-50"
+        <button
+          type="button"
+          :aria-label="`预览试卷 ${paper.title}`"
+          class="focus-visible:outline-brand-500 relative flex h-40 w-full cursor-pointer items-center justify-center overflow-hidden border-0 border-b border-slate-100 bg-slate-100 p-0 text-left transition-colors group-hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-[-2px]"
           @click.stop="handleViewPaper(paper)"
         >
-          <div
+          <span
             v-if="paper.sourceType === 'UPLOAD'"
-            class="group-hover:text-brand-500 flex flex-col items-center gap-2 text-slate-300 transition-colors"
+            class="group-hover:text-brand-500 flex flex-col items-center gap-2 text-slate-500 transition-colors"
           >
-            <file-check :size="48" />
+            <file-check :size="48" aria-hidden="true" />
             <span class="text-xs font-medium tracking-wider uppercase">
               {{ $formatEnumLabel(PaperSourceType.Map, paper.sourceType) }}
             </span>
-          </div>
-          <div v-else class="relative h-full w-full p-6">
-            <div
-              class="flex h-full w-full scale-90 flex-col items-center gap-2 rounded border border-slate-200 bg-white pt-4 opacity-80 shadow-sm transition-transform group-hover:scale-100"
+          </span>
+          <span v-else class="relative block h-full w-full p-6">
+            <span
+              class="flex h-full w-full scale-90 flex-col items-center gap-2 rounded border border-slate-200 bg-white pt-4 opacity-80 shadow-sm transition-transform group-hover:scale-100 motion-reduce:transition-none"
             >
-              <div class="h-2 w-16 rounded bg-slate-200"></div>
-              <div class="h-2 w-24 rounded bg-slate-100"></div>
-              <div class="mt-2 w-full space-y-2 px-4">
-                <div class="h-1 w-full bg-slate-100"></div>
-                <div class="h-1 w-full bg-slate-100"></div>
-                <div class="h-1 w-3/4 bg-slate-100"></div>
-              </div>
-            </div>
-            <div
+              <span class="block h-2 w-16 rounded bg-slate-200"></span>
+              <span class="block h-2 w-24 rounded bg-slate-100"></span>
+              <span class="mt-2 block w-full space-y-2 px-4">
+                <span class="block h-1 w-full bg-slate-100"></span>
+                <span class="block h-1 w-full bg-slate-100"></span>
+                <span class="block h-1 w-3/4 bg-slate-100"></span>
+              </span>
+            </span>
+            <span
               class="absolute inset-0 flex items-center justify-center bg-green-50/20 text-green-600 opacity-0 transition-opacity group-hover:opacity-100"
             >
-              <div
+              <span
                 class="flex items-center gap-1 rounded-full border border-green-100 bg-white/90 px-3 py-1 text-xs font-bold shadow-sm backdrop-blur"
               >
-                <eye :size="12" /> 预览
-              </div>
-            </div>
-          </div>
-        </div>
+                <eye :size="12" aria-hidden="true" /> 预览
+              </span>
+            </span>
+          </span>
+        </button>
 
-        <div class="flex flex-1 cursor-pointer flex-col justify-between gap-4 p-4" @click.stop="handleViewPaper(paper)">
+        <div
+          role="button"
+          tabindex="0"
+          :aria-label="`查看试卷详情：${paper.title}`"
+          class="focus-visible:outline-brand-500 flex flex-1 cursor-pointer flex-col justify-between gap-4 p-4 focus-visible:outline-2 focus-visible:outline-offset-[-2px]"
+          @click.stop="handleViewPaper(paper)"
+          @keydown.enter.prevent="handleViewPaper(paper)"
+          @keydown.space.prevent="handleViewPaper(paper)"
+        >
           <!-- 试卷标题 -->
           <h3 class="text-lg leading-snug font-bold text-slate-900" :title="paper.title">
             {{ paper.title }}
@@ -679,13 +715,13 @@ onMounted(async () => {
             </div>
 
             <!-- 卡片底部 -->
-            <div class="mt-auto flex items-center justify-between border-t border-slate-50 pt-2 text-xs text-slate-400">
+            <div class="mt-auto flex items-center justify-between border-t border-slate-50 pt-2 text-xs text-slate-500">
               <div class="flex items-center gap-4">
-                <span class="flex items-center gap-1 font-medium text-slate-500" title="题目数量">
-                  <file-text :size="14" /> {{ paper.questionCount || 0 }} 题
+                <span class="flex items-center gap-1 font-medium text-slate-500 tabular-nums" title="题目数量">
+                  <file-text :size="14" aria-hidden="true" /> {{ paper.questionCount || 0 }} 题
                 </span>
               </div>
-              <div class="flex items-center gap-2">
+              <div class="flex items-center gap-2 tabular-nums">
                 <span v-if="paper.creator" class="font-medium">{{ paper.creator }}</span>
                 <span>{{ $formatDateTime(paper.createTime) }}</span>
               </div>
@@ -698,14 +734,14 @@ onMounted(async () => {
     <!-- 加载中 / 结束状态 -->
     <div
       v-if="loading && paperList.length > 0"
-      class="flex w-full items-center justify-center gap-2 py-4 text-center text-sm text-slate-400"
+      class="flex w-full items-center justify-center gap-2 py-4 text-center text-sm text-slate-500"
     >
-      <loader2 :size="24" class="animate-spin" />
+      <loader2 :size="24" class="animate-spin" aria-hidden="true" />
       <span>正在加载更多...</span>
     </div>
     <div
       v-if="!hasMore && paperList.length > 0"
-      class="flex w-full items-center justify-center gap-2 py-4 text-center text-sm text-slate-400"
+      class="flex w-full items-center justify-center gap-2 py-4 text-center text-sm text-slate-500"
     >
       没有更多数据了
     </div>
@@ -713,10 +749,10 @@ onMounted(async () => {
     <!-- 空状态 -->
     <div
       v-if="!loading && paperList.length === 0"
-      class="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-white py-24 text-slate-400"
+      class="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-white py-24 text-slate-500"
     >
       <div class="mb-4 rounded-full bg-slate-50 p-4">
-        <search :size="32" class="opacity-40" />
+        <search :size="32" class="opacity-40" aria-hidden="true" />
       </div>
       <p class="text-lg font-medium text-slate-600">未找到匹配数据</p>
       <p class="mt-1 text-sm">请尝试调整搜索关键字或筛选条件</p>
@@ -736,6 +772,11 @@ onMounted(async () => {
 </template>
 
 <style lang="scss">
+.paper-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 280px;
+}
+
 .order-select {
   --el-input-icon-color: var(--color-gray-900);
   --el-input-text-color: var(--color-gray-900);

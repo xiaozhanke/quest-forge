@@ -308,7 +308,7 @@ onBeforeUnmount(() => {
         />
       </el-select>
 
-      <div v-loading="loadingList" class="flex-1 space-y-2.5 overflow-y-auto pr-1" style="max-height: calc(100vh - 300px)">
+      <div v-loading="loadingList" class="flex-1 space-y-2.5 overflow-y-auto pr-1" style="max-height: calc(100dvh - 300px)">
         <div
           v-for="job in jobs"
           :key="job.id"
@@ -325,7 +325,7 @@ onBeforeUnmount(() => {
               <div class="truncate text-xs font-bold text-slate-800" :title="job.fileName || `任务 #${job.id}`">
                 {{ job.fileName || `导入任务 #${job.id}` }}
               </div>
-              <div class="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-400">
+              <div class="mt-0.5 flex items-center gap-1.5 text-[11px] text-slate-500 tabular-nums">
                 <span>{{ job.fileType }}</span>
                 <span v-if="job.createTime">· {{ $formatDateTime(job.createTime, 'MM-DD HH:mm') }}</span>
               </div>
@@ -350,6 +350,7 @@ onBeforeUnmount(() => {
               <check-circle2 :size="12" /> 已生成试卷 #{{ job.generatedPaperId }}
             </span>
             <button
+              type="button"
               class="text-brand-600 flex cursor-pointer items-center gap-0.5 border-none bg-transparent p-0 font-medium hover:underline"
               @click.stop="emit('openCompose', job.generatedPaperId!)"
             >
@@ -361,7 +362,7 @@ onBeforeUnmount(() => {
 
         <div
           v-if="!loadingList && jobs.length === 0"
-          class="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 py-12 text-center text-xs text-slate-400"
+          class="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 py-12 text-center text-xs text-slate-500"
         >
           <clock :size="24" class="mb-2 opacity-40" />
           <p>暂无导入任务</p>
@@ -454,7 +455,7 @@ onBeforeUnmount(() => {
       </div>
 
       <!-- 编辑器区域 -->
-      <div v-loading="loadingJob" class="h-[calc(100vh-250px)] min-h-[480px]">
+      <div v-loading="loadingJob" class="h-[calc(100dvh-250px)] min-h-[480px]">
         <markdown-editor
           v-model="content"
           :title="importJob?.fileName ? `${importJob.fileName} - Markdown 人工校对` : 'Markdown 校对编辑器'"

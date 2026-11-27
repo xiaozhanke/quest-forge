@@ -230,11 +230,17 @@ const parseSubOverrides = (
 }
 
 /**
+ * 为尚未启用 ES2023 lib 的 TypeScript 环境补充原生 Array.prototype.toSorted 类型定义
+ */
+const withToSorted = <T>(arr: readonly T[]) =>
+  arr as readonly T[] & { toSorted(compareFn?: (a: T, b: T) => number): T[] }
+
+/**
  * 将后端 Paper + PaperItemView 组装为可编辑的大题栏目与编排列表
  */
 const buildLocalSections = (paper: Paper, items: PaperItemView[]) => {
   const sectionMap = new Map<string, LocalComposeSection>()
-  const sortedSections = [...(paper.sections ?? [])].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+  const sortedSections = withToSorted(paper.sections ?? []).toSorted((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
 
   for (const sec of sortedSections) {
     sectionMap.set(sec.id, {
@@ -246,7 +252,7 @@ const buildLocalSections = (paper: Paper, items: PaperItemView[]) => {
     })
   }
 
-  const sortedItems = [...items].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+  const sortedItems = withToSorted(items).toSorted((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
   for (const item of sortedItems) {
     const secKey = item.sectionId || '__default__'
     if (!sectionMap.has(secKey)) {
@@ -757,7 +763,7 @@ onMounted(async () => {
           <el-option v-for="p in paperList" :key="p.id" :label="p.title" :value="p.id">
             <div class="flex items-center justify-between gap-2">
               <span class="truncate">{{ p.title }}</span>
-              <span class="text-xs text-slate-400">{{ p.fullScore ?? 100 }}分</span>
+              <span class="text-xs text-slate-500 tabular-nums">{{ p.fullScore ?? 100 }}分</span>
             </div>
           </el-option>
         </el-select>
@@ -890,8 +896,8 @@ onMounted(async () => {
           <div class="flex items-center gap-2 text-brand-800">
             <shopping-bag :size="15" />
             <span>
-              当前试题篮有 <strong>{{ paperStore.count }}</strong> 项待编排试题（共约
-              <strong>{{ paperStore.totalScore }}</strong> 分），可一键导入到：
+              当前试题篮有 <strong class="tabular-nums">{{ paperStore.count }}</strong> 项待编排试题（共约
+              <strong class="tabular-nums">{{ paperStore.totalScore }}</strong> 分），可一键导入到：
             </span>
             <el-select v-model="targetSectionKey" size="small" class="w-48">
               <el-option v-for="sec in sections" :key="sec.localKey" :label="sec.name" :value="sec.localKey" />
@@ -924,7 +930,7 @@ onMounted(async () => {
               />
             </div>
 
-            <div class="flex items-center gap-2 text-xs text-slate-500">
+            <div class="flex items-center gap-2 text-xs text-slate-500 tabular-nums">
               <span>
                 {{ sec.items.length }} 项 ·
                 {{ sec.items.reduce((sum, item) => sum + (Number(item.score) || 0), 0) }} 分
@@ -935,7 +941,7 @@ onMounted(async () => {
             </div>
           </div>
 
-          <div v-if="sec.items.length === 0" class="rounded-xl border border-dashed border-slate-200 py-8 text-center text-xs text-slate-400">
+          <div v-if="sec.items.length === 0" class="rounded-xl border border-dashed border-slate-200 py-8 text-center text-xs text-slate-500">
             该大题暂无编排题目，可点击上方“导入试题篮”批量加入独立题或情境题组
           </div>
 
@@ -1043,12 +1049,12 @@ onMounted(async () => {
                   class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white px-3 py-1.5 text-xs"
                 >
                   <div class="flex min-w-0 flex-1 items-center gap-2">
-                    <span class="font-mono font-bold text-brand-600">（{{ sub.subOrder ?? subIdx + 1 }}）</span>
+                    <span class="font-mono font-bold text-brand-600 tabular-nums">（{{ sub.subOrder ?? subIdx + 1 }}）</span>
                     <el-tag size="small">{{ $formatEnumLabel(QuestionType.Map, sub.questionType) }}</el-tag>
                     <span class="truncate text-slate-700">{{ sub.stem }}</span>
                   </div>
                   <div class="flex items-center gap-1.5">
-                    <span class="text-slate-400">子问分值:</span>
+                    <span class="text-slate-500">子问分值:</span>
                     <el-input-number
                       :model-value="item.subItemOverrides[sub.id] ?? sub.recommendedScore ?? 2"
                       size="small"
@@ -1081,7 +1087,7 @@ onMounted(async () => {
               link
               @click="showSpecRowsDialog = true"
             >
-              逐题细目表 ({{ specTable.rows.length }})
+              <span class="tabular-nums">逐题细目表 ({{ specTable.rows.length }})</span>
             </el-button>
           </div>
 
@@ -1090,22 +1096,22 @@ onMounted(async () => {
             <div class="rounded-xl border border-slate-100 bg-slate-50 p-3 text-center">
               <div class="text-[11px] text-slate-500">总分闭环</div>
               <div
-                class="mt-1 font-mono text-lg font-bold"
+                class="mt-1 font-mono text-lg font-bold tabular-nums"
                 :class="specTotalScore === targetFullScore ? 'text-green-600' : 'text-amber-600'"
               >
                 {{ specTotalScore }}
-                <span class="text-xs font-normal text-slate-400">/ {{ targetFullScore }}</span>
+                <span class="text-xs font-normal text-slate-500">/ {{ targetFullScore }}</span>
               </div>
             </div>
             <div class="rounded-xl border border-slate-100 bg-slate-50 p-3 text-center">
               <div class="text-[11px] text-slate-500">预估 P 值</div>
-              <div class="mt-1 font-mono text-lg font-bold text-brand-600">
+              <div class="mt-1 font-mono text-lg font-bold text-brand-600 tabular-nums">
                 {{ specEstimatedP }}
               </div>
             </div>
             <div class="rounded-xl border border-slate-100 bg-slate-50 p-3 text-center">
               <div class="text-[11px] text-slate-500">编排题数</div>
-              <div class="mt-1 font-mono text-lg font-bold text-slate-800">
+              <div class="mt-1 font-mono text-lg font-bold text-slate-800 tabular-nums">
                 {{ specTable?.totalQuestionCount ?? localTotalItems }}
               </div>
             </div>
@@ -1122,6 +1128,7 @@ onMounted(async () => {
               v-if="
                 currentBlueprintConfig?.targetPValueMin != null && currentBlueprintConfig?.targetPValueMax != null
               "
+              class="tabular-nums"
             >
               目标 P 值：{{ currentBlueprintConfig.targetPValueMin }} ~ {{ currentBlueprintConfig.targetPValueMax }}
             </span>
@@ -1154,7 +1161,7 @@ onMounted(async () => {
             <div v-for="stat in normalizedDifficultyStats" :key="stat.code || stat.label" class="space-y-1 text-xs">
               <div class="flex justify-between text-slate-600">
                 <span>{{ stat.label }}</span>
-                <span class="font-mono">
+                <span class="font-mono tabular-nums">
                   {{ stat.score }}分 ({{ Math.round((stat.actualRatio ?? 0) * 100) / 100 }}%
                   <template v-if="stat.targetRatio != null"> / 目标 {{ stat.targetRatio }}%</template>)
                 </span>
@@ -1177,7 +1184,7 @@ onMounted(async () => {
                 class="rounded-lg border border-slate-100 bg-slate-50 px-2.5 py-1.5 text-xs"
               >
                 <div class="truncate text-slate-500">{{ cog.label }}</div>
-                <div class="mt-0.5 font-mono font-bold text-slate-800">{{ cog.score }} 分</div>
+                <div class="mt-0.5 font-mono font-bold text-slate-800 tabular-nums">{{ cog.score }} 分</div>
               </div>
             </div>
           </div>
@@ -1192,6 +1199,7 @@ onMounted(async () => {
                 size="small"
                 type="success"
                 effect="plain"
+                class="tabular-nums"
               >
                 {{ item.name }} × {{ item.count }}
               </el-tag>
@@ -1204,7 +1212,7 @@ onMounted(async () => {
     <!-- 空试卷提示 -->
     <div
       v-else
-      class="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-white py-20 text-center text-slate-400"
+      class="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-white py-20 text-center text-slate-500"
     >
       <download :size="36" class="mb-3 opacity-30" />
       <p class="text-base font-medium text-slate-600">请选择已有试卷，或从试题篮新建一份组卷</p>
@@ -1267,10 +1275,12 @@ onMounted(async () => {
         <div class="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-6 py-4">
           <h3 class="text-base font-bold text-slate-800">逐题命题多维细目表预览</h3>
           <button
-            class="cursor-pointer border-none bg-transparent text-slate-400 hover:text-slate-600"
+            type="button"
+            aria-label="关闭弹窗"
+            class="cursor-pointer border-none bg-transparent text-slate-500 hover:text-slate-700"
             @click="showSpecRowsDialog = false"
           >
-            <x :size="20" />
+            <x :size="20" aria-hidden="true" />
           </button>
         </div>
       </template>
