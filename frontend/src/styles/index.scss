@@ -14,6 +14,9 @@
   height: calc(
     100vh - var(--system-header-height) - 2 * var(--layout-common-padding) - var(--el-font-size-medium) - 1px
   );
+  height: calc(
+    100dvh - var(--system-header-height) - 2 * var(--layout-common-padding) - var(--el-font-size-medium) - 1px
+  );
   display: flex;
   flex-direction: column;
   gap: 10px;

@@ -140,7 +140,7 @@ watch(editorView, (viewInstance) => {
 <template>
   <div
     class="flex h-full w-full flex-col overflow-hidden rounded-xl border transition-colors duration-300"
-    :class="isDark ? 'border-slate-700 bg-slate-900' : 'border-slate-200 bg-white'"
+    :class="isDark ? 'border-slate-700 bg-slate-900 [color-scheme:dark]' : 'border-slate-200 bg-white'"
   >
     <!-- 顶部工具栏 -->
     <div
@@ -151,14 +151,17 @@ watch(editorView, (viewInstance) => {
         <span class="text-sm font-bold transition-colors" :class="isDark ? 'text-slate-200' : 'text-slate-700'">
           {{ props.title }}
         </span>
-        <div class="hidden text-xs text-slate-400 sm:block">支持 LaTeX 公式与实时预览</div>
+        <div class="hidden text-xs sm:block" :class="isDark ? 'text-slate-400' : 'text-slate-500'">
+          支持 LaTeX 公式与实时预览
+        </div>
       </div>
 
       <!-- 功能按钮组 -->
       <div class="flex items-center gap-2">
         <!-- 切换空格显示 -->
         <button
-          class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-md transition-all active:scale-95"
+          type="button"
+          class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-md transition-[color,background-color,transform] active:scale-95 motion-reduce:transition-none"
           :class="[
             showWhitespace
               ? 'bg-brand-100 text-brand-600'
@@ -167,20 +170,25 @@ watch(editorView, (viewInstance) => {
                 : 'text-slate-500 hover:bg-slate-200',
           ]"
           title="显示/隐藏空格"
+          aria-label="显示或隐藏空格"
+          :aria-pressed="showWhitespace"
           @click="showWhitespace = !showWhitespace"
         >
-          <space-icon :size="16" />
+          <space-icon :size="16" aria-hidden="true" />
         </button>
 
         <!-- 切换暗色模式 -->
         <button
-          class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-md transition-all active:scale-95"
+          type="button"
+          class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-md transition-[color,background-color,transform] active:scale-95 motion-reduce:transition-none"
           :class="isDark ? 'bg-slate-700 text-yellow-400' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'"
           title="切换主题"
+          :aria-label="isDark ? '切换到浅色主题' : '切换到暗色主题'"
+          :aria-pressed="isDark"
           @click="isDark = !isDark"
         >
-          <sun v-if="isDark" :size="16" />
-          <moon v-else :size="16" />
+          <sun v-if="isDark" :size="16" aria-hidden="true" />
+          <moon v-else :size="16" aria-hidden="true" />
         </button>
       </div>
     </div>

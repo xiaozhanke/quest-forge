@@ -1,7 +1,46 @@
-<script setup lang="ts">
+<script lang="ts">
 import MarkdownIt from 'markdown-it'
 import mk from '@traptitech/markdown-it-katex'
 import DOMPurify from 'dompurify'
+
+// 创建可复用的 Markdown 解析器单例，避免每个组件实例重复初始化开销
+const createMarkdownParser = (disableList: boolean) => {
+  const parser = new MarkdownIt({
+    html: true, // 允许 HTML 标签
+    breaks: true, // 换行符转换为 <br>
+    linkify: true, // 自动识别链接
+    typographer: true, // 优化排版
+  }).use(mk)
+
+  if (disableList) {
+    parser.disable(['list'])
+  }
+
+  return parser
+}
+
+const defaultMd = createMarkdownParser(false)
+const noListMd = createMarkdownParser(true)
+
+// 注册一次性 DOMPurify 钩子，防止模块热更新时重复注册
+const TARGET_BLANK_HOOK_KEY = Symbol.for('quest-forge.dompurify.target-blank-hook')
+const domPurifyWithFlag = DOMPurify as typeof DOMPurify & Record<symbol, boolean | undefined>
+
+if (!domPurifyWithFlag[TARGET_BLANK_HOOK_KEY]) {
+  DOMPurify.addHook('afterSanitizeAttributes', (node) => {
+    // 强制为所有新窗口打开的外链补充安全属性，防止 tabnabbing 攻击
+    if (node.tagName === 'A' && node.getAttribute('target') === '_blank') {
+      const relValues = new Set((node.getAttribute('rel') ?? '').split(/\s+/).filter(Boolean))
+      relValues.add('noopener')
+      relValues.add('noreferrer')
+      node.setAttribute('rel', Array.from(relValues).join(' '))
+    }
+  })
+  domPurifyWithFlag[TARGET_BLANK_HOOK_KEY] = true
+}
+</script>
+
+<script setup lang="ts">
 import 'katex/dist/katex.min.css'
 
 defineOptions({
@@ -20,32 +59,13 @@ const props = defineProps<{
 // 计算主题类名
 const themeClass = computed(() => (props.theme === 'black' ? 'prose-black' : 'prose-slate'))
 
-// 初始化 Markdown 解析器
-const md = new MarkdownIt({
-  html: true, // 允许 HTML 标签
-  breaks: true, // 换行符转换为 <br>
-  linkify: true, // 自动识别链接
-  typographer: true, // 优化排版
-})
-
-// 加载 KaTeX 插件
-md.use(mk)
-
-// 根据 prop 禁用列表渲染
-if (props.disableList) {
-  md.disable(['list'])
-}
-
 const htmlContent = computed(() => {
-  // 先把 Markdown 转为 原始 HTML (此时包含潜在危险代码)
-  const rawHtml = md.render(props.content || '')
-  // 使用 DOMPurify 进行清洗 (移除 <script> 等危险标签)
-  // 配置项说明：
-  // ADD_TAGS: 如果公式渲染使用了特殊标签（如 mathml），需要加在这里防止被洗掉
-  // ADD_ATTR: 允许 target="_blank" 等属性
+  // 复用模块级解析器单例将 Markdown 转为原始 HTML
+  const parser = props.disableList ? noListMd : defaultMd
+  const rawHtml = parser.render(props.content || '')
+  // 使用 DOMPurify 进行清洗（严禁放行 iframe，仅保留安全链接属性 target/rel）
   return DOMPurify.sanitize(rawHtml, {
-    ADD_TAGS: ['iframe'], // 如果你需要允许视频嵌入，可以在这里加 iframe
-    ADD_ATTR: ['target'], // 允许链接在新窗口打开
+    ADD_ATTR: ['target', 'rel'],
   })
 })
 </script>

@@ -34,6 +34,13 @@
 
   --color-heading: var(--vt-c-text-light-1);
   --color-text: var(--vt-c-text-light-1);
+
+  /* 滚动条语义化变量（确保 >= 3:1 非文本对比度，并通过标准属性向滚动容器继承） */
+  --scrollbar-thumb: #64748b;
+  --scrollbar-thumb-hover: #475569;
+  --scrollbar-track: transparent;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  scrollbar-width: auto;
 }
 
 html {
@@ -42,6 +49,7 @@ html {
 
 body {
   min-height: 100vh;
+  min-height: 100dvh;
   overflow-y: hidden;
   color: var(--color-text);
   background: var(--color-background);
@@ -78,21 +86,23 @@ body {
   overflow-x: hidden;
 }
 
-/* 自定义滚动条样式，使其更美观 */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
+/* 仅在不支持标准 scrollbar-color 的浏览器下启用 WebKit 滚动条回退 */
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
 
-::-webkit-scrollbar-track {
-  background: transparent;
-}
+  ::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
 
-::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 3px;
-}
+  ::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 3px;
+  }
 
-::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--scrollbar-thumb-hover);
+  }
 }

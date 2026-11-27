@@ -121,6 +121,35 @@
   --tw-prose-invert-td-borders: var(--color-black);
 }
 
+/* 在系统开启减弱动态效果时降级位移动画并禁用循环脉冲，同时保持最终可见状态 */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --animate-fade-in: fadeIn 0.15s ease-out;
+    --animate-fade-out: fadeOut 0.15s ease-in;
+    --animate-slide-up: fadeIn 0.15s ease-out;
+    --animate-switch-in: fadeIn 0.15s ease-out;
+    --animate-switch-out: fadeOut 0.15s ease-in;
+    --animate-pulse-slow: none;
+  }
+
+  .animate-slide-up,
+  .animate-switch-in {
+    animation-name: fadeIn;
+    animation-duration: 0.15s;
+    animation-timing-function: ease-out;
+  }
+
+  .animate-switch-out {
+    animation-name: fadeOut;
+    animation-duration: 0.15s;
+    animation-timing-function: ease-in;
+  }
+
+  .animate-pulse-slow {
+    animation: none;
+  }
+}
+
 #app {
   margin: 0 auto;
   font-weight: normal;

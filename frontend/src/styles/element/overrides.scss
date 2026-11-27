@@ -53,7 +53,9 @@
   .el-input__wrapper {
     background-color: var(--el-input-bg-color);
     box-shadow: 0 0 0 1px var(--color-slate-200) inset;
-    transition: all 0.2s ease-in-out;
+    transition:
+      background-color 0.2s ease-in-out,
+      box-shadow 0.2s ease-in-out;
 
     // 悬停状态
     &:hover {
@@ -74,12 +76,17 @@
     padding-bottom: 0.5rem;
     line-height: 1.25rem;
 
-    // 处理浏览器自动填充背景色问题
-    &:-webkit-autofill,
-    &:-webkit-autofill:hover,
-    &:-webkit-autofill:focus,
-    &:-webkit-autofill:active {
-      transition: background-color 99999s ease-in-out 0s;
+    // 使用现代 :autofill 伪类与内阴影覆盖背景，避免长延时 transition hack
+    &:is(:autofill, :-webkit-autofill) {
+      -webkit-text-fill-color: var(--el-text-color-regular);
+      caret-color: var(--el-text-color-regular);
+      box-shadow: 0 0 0 1000px var(--el-input-bg-color) inset;
+
+      &:hover,
+      &:focus,
+      &:active {
+        box-shadow: 0 0 0 1000px var(--color-white) inset;
+      }
     }
   }
 }
@@ -106,7 +113,9 @@
     padding-bottom: 0.5rem;
     line-height: 1.25rem;
     box-shadow: 0 0 0 1px var(--color-slate-200) inset;
-    transition: all 0.2s ease-in-out;
+    transition:
+      background-color 0.2s ease-in-out,
+      box-shadow 0.2s ease-in-out;
 
     &:hover {
       background-color: var(--color-white);
@@ -130,7 +139,9 @@
     height: auto;
     min-height: 38px;
     box-shadow: 0 0 0 1px var(--color-slate-200);
-    transition: all 0.2s ease-in-out;
+    transition:
+      background-color 0.2s ease-in-out,
+      box-shadow 0.2s ease-in-out;
 
     &:hover {
       background-color: var(--color-white);
@@ -185,7 +196,10 @@
   --el-card-border-radius: 1rem;
   --el-card-padding: 1.5rem;
   box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  transition:
+    box-shadow 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+    transform 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+    border-color 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   transform: translateY(0);
   display: flex;
   flex-direction: column;
@@ -207,6 +221,16 @@
 
   &.is-never-shadow {
     box-shadow: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition:
+      box-shadow 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+      border-color 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+
+    &.is-hover-shadow:hover {
+      transform: none;
+    }
   }
 
   .el-card__body {
