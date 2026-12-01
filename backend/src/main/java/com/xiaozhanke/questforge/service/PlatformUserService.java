@@ -1,5 +1,6 @@
 package com.xiaozhanke.questforge.service;
 
+import com.xiaozhanke.questforge.constant.UserRole;
 import com.xiaozhanke.questforge.constant.UserStatus;
 import com.xiaozhanke.questforge.exception.DuplicateResourceException;
 import com.xiaozhanke.questforge.exception.InvalidOperationException;
@@ -11,21 +12,29 @@ import com.xiaozhanke.questforge.model.request.UpdatePasswordRequest;
 import com.xiaozhanke.questforge.model.response.PageResult;
 import com.xiaozhanke.questforge.model.vo.PlatformUserVO;
 import com.xiaozhanke.questforge.repository.PlatformUserRepository;
+import com.xiaozhanke.questforge.security.user.UserAuthorityCacheService;
 import com.xiaozhanke.questforge.util.AuthenticationHelper;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.session.FindByIndexNameSessionRepository;
+import org.springframework.session.Session;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
 /**
  * 用户服务类
@@ -37,10 +46,15 @@ import java.util.List;
 @RequiredArgsConstructor
 public class PlatformUserService {
 
+    private static final int MAX_FAILED_LOGIN_ATTEMPTS = 5;
+    private static final Duration LOCK_DURATION = Duration.ofMinutes(30);
+
     private final PlatformUserRepository userRepository;
     private final PlatformUserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
     private final AuthenticationHelper authenticationHelper;
+    private final ObjectProvider<FindByIndexNameSessionRepository<? extends Session>> sessionRepositoryProvider;
+    private final UserAuthorityCacheService userAuthorityCacheService;
 
     /**
      * 创建用户
@@ -106,7 +120,37 @@ public class PlatformUserService {
     }
 
     /**
-     * 通过用户 ID 更新用户
+     * 登录成功时原子重置失败计数并记录最后登录时间
+     *
+     * @param username 用户名
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void recordLoginSuccess(String username) {
+        userRepository.resetFailedLoginAttempts(username, LocalDateTime.now());
+        userAuthorityCacheService.evictUserAuthorities(username);
+    }
+
+    /**
+     * 密码错误时原子递增失败计数（连续 5 次触发锁定 30 分钟）
+     *
+     * @param username 用户名
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void recordLoginFailure(String username) {
+        if (!StringUtils.hasText(username)) {
+            return;
+        }
+        LocalDateTime now = LocalDateTime.now();
+        userRepository.incrementFailedLoginAttempts(
+                username.trim(),
+                now,
+                now.plus(LOCK_DURATION),
+                MAX_FAILED_LOGIN_ATTEMPTS
+        );
+    }
+
+    /**
+     * 通过用户 ID 更新用户；若停用/锁定用户、修改角色或修改用户名，实时踢出活跃会话
      *
      * @param id  用户 ID
      * @param dto 更新参数
@@ -115,12 +159,18 @@ public class PlatformUserService {
     @Transactional(rollbackFor = Exception.class)
     public PlatformUserVO updateUserById(Long id, PlatformUserDTO dto) {
         PlatformUser user = getUser(id);
-        log.info("管理员更新用户信息: [userId={}, username={}]", id, user.getUsername());
-        return updateUser(dto, user);
+        String previousUsername = user.getUsername();
+        UserStatus previousStatus = user.getStatus();
+        Set<UserRole> previousRoles = user.getRoles() != null ? Set.copyOf(user.getRoles()) : Set.of();
+
+        log.info("管理员更新用户信息: [userId={}, username={}]", id, previousUsername);
+        PlatformUserVO updatedVo = updateUser(dto, user);
+        evictIfAccessChanged(previousUsername, previousStatus, previousRoles, user);
+        return updatedVo;
     }
 
     /**
-     * 删除用户
+     * 删除用户并实时清理其活跃会话
      *
      * @param id 用户 ID
      */
@@ -138,11 +188,13 @@ public class PlatformUserService {
             throw new InvalidOperationException("不能删除当前登录用户");
         }
         userRepository.delete(user);
+        userAuthorityCacheService.evictUserAuthorities(deleteUserName);
+        evictUserSessions(deleteUserName);
         log.info("删除用户成功: [operator={}, userId={}, username={}]", currentUserName, id, deleteUserName);
     }
 
     /**
-     * 批量删除用户
+     * 批量删除用户并实时清理被删用户的活跃会话
      *
      * @param ids 用户 ID 列表
      */
@@ -160,7 +212,12 @@ public class PlatformUserService {
                 throw new InvalidOperationException("不能删除当前登录用户");
             }
         }
+        List<String> deletedUsernames = users.stream().map(PlatformUser::getUsername).toList();
         userRepository.deleteAll(users);
+        deletedUsernames.forEach(name -> {
+            userAuthorityCacheService.evictUserAuthorities(name);
+            evictUserSessions(name);
+        });
         log.info("批量删除用户成功: [operator={}, count={}, ids={}]", currentUserName, users.size(), ids);
     }
 
@@ -198,6 +255,55 @@ public class PlatformUserService {
         user.setPassword(password);
         PlatformUser updated = userRepository.save(user);
         return userMapper.entityToVo(updated);
+    }
+
+    private void evictIfAccessChanged(String previousUsername,
+                                      UserStatus previousStatus,
+                                      Set<UserRole> previousRoles,
+                                      PlatformUser updatedUser) {
+        Set<UserRole> currentRoles = updatedUser.getRoles() != null
+                ? Set.copyOf(updatedUser.getRoles())
+                : Set.of();
+        boolean statusRestricted = updatedUser.getStatus() == UserStatus.DISABLED
+                || updatedUser.getStatus() == UserStatus.LOCKED;
+        boolean statusChanged = !Objects.equals(previousStatus, updatedUser.getStatus());
+        boolean rolesChanged = !Objects.equals(previousRoles, currentRoles);
+        boolean usernameChanged = !Objects.equals(previousUsername, updatedUser.getUsername());
+        if (statusRestricted || statusChanged || rolesChanged || usernameChanged) {
+            userAuthorityCacheService.evictUserAuthorities(previousUsername);
+            if (usernameChanged) {
+                userAuthorityCacheService.evictUserAuthorities(updatedUser.getUsername());
+            }
+        }
+        // 仅修改角色时只清 Caffeine 权限缓存，不踢在线会话；停用/锁定/状态变更/修改用户名时同步销毁会话
+        if (statusRestricted || statusChanged || usernameChanged) {
+            evictUserSessions(previousUsername);
+            if (usernameChanged) {
+                evictUserSessions(updatedUser.getUsername());
+            }
+        }
+    }
+
+    /**
+     * 按用户名实时清理活跃的 Spring Session 记录，确保停用、锁定、改权与重置密码立即生效
+     *
+     * @param username 用户名
+     */
+    public void evictUserSessions(String username) {
+        if (!StringUtils.hasText(username)) {
+            return;
+        }
+        FindByIndexNameSessionRepository<? extends Session> sessionRepository =
+                sessionRepositoryProvider.getIfAvailable();
+        if (sessionRepository == null) {
+            return;
+        }
+        Map<String, ? extends Session> sessions = sessionRepository.findByPrincipalName(username);
+        if (sessions == null || sessions.isEmpty()) {
+            return;
+        }
+        sessions.keySet().forEach(sessionRepository::deleteById);
+        log.info("已实时清理用户活跃会话: [username={}, count={}]", username, sessions.size());
     }
 
     /**
@@ -285,54 +391,12 @@ public class PlatformUserService {
     }
 
     /**
-     * 记录登录失败
-     *
-     * @param username 用户名
-     */
-    @Transactional(rollbackFor = Exception.class)
-    public void recordLoginFailure(String username) {
-        userRepository.findByUsername(username).ifPresent(user -> {
-            int attempts = user.getFailedLoginAttempts() == null ? 0 : user.getFailedLoginAttempts();
-            user.setFailedLoginAttempts(attempts + 1);
-            log.warn("用户登录失败记录: [username={}, failedLoginAttempts={}]", username, user.getFailedLoginAttempts());
-            if (user.getFailedLoginAttempts() >= 5) {
-                user.setStatus(UserStatus.LOCKED);
-                user.setLockExpireTime(LocalDateTime.now().plusMinutes(30));
-                log.warn("用户触发安全锁定机制: [username={}, lockTime=30m]", username);
-            }
-            userRepository.save(user);
-        });
-    }
-
-    /**
-     * 记录登录成功
-     *
-     * @param username 用户名
-     */
-    @Transactional(rollbackFor = Exception.class)
-    public void recordLoginSuccess(String username) {
-        userRepository.findByUsername(username).ifPresent(user -> {
-            if (user.getFailedLoginAttempts() > 0 || user.getStatus() == UserStatus.LOCKED) {
-                log.info("用户登录成功，状态重置: [username={}, failedLoginAttempts={}]", username, user.getFailedLoginAttempts());
-            }
-            user.setFailedLoginAttempts(0);
-            user.setLockExpireTime(null);
-            user.setLastLoginTime(LocalDateTime.now());
-            // 如果是锁定状态但已过期（通过了校验），则重置为正常
-            if (user.getStatus() == UserStatus.LOCKED) {
-                user.setStatus(UserStatus.ENABLED);
-            }
-            userRepository.save(user);
-        });
-    }
-
-    /**
-     * 重置用户密码（管理员）
+     * 重置用户密码（管理员）并实时踢出其活跃会话
      *
      * @param userId      用户 ID
      * @param newPassword 新密码
      */
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void resetPassword(Long userId, String newPassword) {
         PlatformUser user = getUser(userId);
         user.setPassword(passwordEncoder.encode(newPassword));
@@ -343,6 +407,8 @@ public class PlatformUserService {
             user.setStatus(UserStatus.ENABLED);
         }
         userRepository.save(user);
+        userAuthorityCacheService.evictUserAuthorities(user.getUsername());
+        evictUserSessions(user.getUsername());
         String currentUsername = authenticationHelper.getCurrentUserName().orElse("system");
         log.info("管理员重置用户密码: [operator={}, userId={}, username={}]", currentUsername, userId, user.getUsername());
     }

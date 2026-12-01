@@ -1,7 +1,7 @@
 package com.xiaozhanke.questforge.llm;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.xiaozhanke.questforge.constant.enums.DifficultyLevel;
 import com.xiaozhanke.questforge.constant.enums.QuestionType;
 import com.xiaozhanke.questforge.llm.StructuredPaperResult.ItemType;

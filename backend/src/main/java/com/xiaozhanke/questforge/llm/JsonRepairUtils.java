@@ -1,8 +1,8 @@
 package com.xiaozhanke.questforge.llm;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.util.StringUtils;
 
@@ -52,13 +52,13 @@ public final class JsonRepairUtils {
 
         try {
             return objectMapper.readTree(cleaned);
-        } catch (JsonProcessingException initialEx) {
+        } catch (JacksonException initialEx) {
             log.warn("LLM 返回 JSON 首次解析失败，尝试执行截断修复: {}", initialEx.getOriginalMessage());
             String repaired = repairTruncatedJson(cleaned);
             if (StringUtils.hasText(repaired)) {
                 try {
                     return objectMapper.readTree(repaired);
-                } catch (JsonProcessingException repairEx) {
+                } catch (JacksonException repairEx) {
                     log.warn("JSON 截断修复后仍无法解析，降级返回空节点: {}", repairEx.getOriginalMessage());
                 }
             }

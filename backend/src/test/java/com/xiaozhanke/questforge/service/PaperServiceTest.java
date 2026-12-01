@@ -1,6 +1,6 @@
 package com.xiaozhanke.questforge.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.xiaozhanke.questforge.constant.enums.ExamSpec;
 import com.xiaozhanke.questforge.constant.enums.PaperSourceType;
 import com.xiaozhanke.questforge.constant.enums.ReviewStatus;

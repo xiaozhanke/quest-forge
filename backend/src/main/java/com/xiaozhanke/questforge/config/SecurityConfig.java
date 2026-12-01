@@ -1,11 +1,15 @@
 package com.xiaozhanke.questforge.config;
 
-import com.xiaozhanke.questforge.security.token.JwtToSecurityUserConverter;
+import com.xiaozhanke.questforge.security.filter.CaffeineAuthorityRefreshFilter;
+import com.xiaozhanke.questforge.security.user.UserAuthorityCacheService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.session.autoconfigure.DefaultCookieSerializerCustomizer;
+import org.springframework.boot.web.server.Cookie;
+import org.springframework.boot.web.server.autoconfigure.ServerProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Profile;
-import org.springframework.core.Ordered;
-import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
@@ -13,275 +17,158 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.annotation.web.configurers.CsrfConfigurer;
 import org.springframework.security.config.annotation.web.configurers.HeadersConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.oauth2.core.oidc.OidcUserInfo;
-import org.springframework.security.oauth2.server.authorization.config.annotation.web.configurers.OAuth2AuthorizationServerConfigurer;
-import org.springframework.security.oauth2.server.authorization.oidc.authentication.OidcUserInfoAuthenticationContext;
-import org.springframework.security.oauth2.server.authorization.oidc.authentication.OidcUserInfoAuthenticationToken;
-import org.springframework.security.oauth2.server.authorization.settings.AuthorizationServerSettings;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
-import org.springframework.security.web.authentication.logout.HeaderWriterLogoutHandler;
-import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
-import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
-import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
-import org.springframework.security.web.header.writers.ClearSiteDataHeaderWriter;
-import org.springframework.security.web.session.HttpSessionEventPublisher;
+import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import java.util.Collections;
-import java.util.function.Function;
+import java.util.List;
 
 /**
- * Spring Security 配置类
+ * Spring Security 7.2 安全配置：
+ * 基于有状态 Session + HttpOnly Cookie（Spring Session JDBC）+ SPA CSRF（XSRF-TOKEN）构建单条统一过滤链。
  *
  * @author xiaozhanke
  */
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
+@EnableConfigurationProperties({CorsProperties.class, ServerProperties.class})
+@RequiredArgsConstructor
 public class SecurityConfig {
 
     private final AuthenticationEntryPoint authenticationEntryPoint;
     private final AccessDeniedHandler accessDeniedHandler;
-    private final JwtToSecurityUserConverter jwtToSecurityUserConverter;
-
-    public SecurityConfig(AuthenticationEntryPoint authenticationEntryPoint, AccessDeniedHandler accessDeniedHandler,
-                          JwtToSecurityUserConverter jwtToSecurityUserConverter) {
-        this.authenticationEntryPoint = authenticationEntryPoint;
-        this.accessDeniedHandler = accessDeniedHandler;
-        this.jwtToSecurityUserConverter = jwtToSecurityUserConverter;
-    }
+    private final CorsProperties corsProperties;
+    private final UserAuthorityCacheService userAuthorityCacheService;
 
     /**
-     * 配置 OAuth2 授权服务器的安全过滤链
-     *
-     * @param http 安全配置
-     * @return 安全过滤链
-     * @throws Exception 异常处理
+     * 配置统一安全过滤链
      */
     @Bean
-    @Order(Ordered.HIGHEST_PRECEDENCE)
-    public SecurityFilterChain authorizationServerSecurityFilterChain(HttpSecurity http) throws Exception {
-        // 自定义 OIDC 用户信息
-        Function<OidcUserInfoAuthenticationContext, OidcUserInfo> userInfoMapper = (context) -> {
-            OidcUserInfoAuthenticationToken authentication = context.getAuthentication();
-            JwtAuthenticationToken principal = (JwtAuthenticationToken) authentication.getPrincipal();
-            return new OidcUserInfo(principal.getToken().getClaims());
-        };
-
-        OAuth2AuthorizationServerConfigurer authorizationServerConfigurer =
-                OAuth2AuthorizationServerConfigurer.authorizationServer();
+    public SecurityFilterChain securityFilterChain(
+            HttpSecurity http,
+            HttpSessionSecurityContextRepository securityContextRepository) throws Exception {
         http
-                .securityMatcher(authorizationServerConfigurer.getEndpointsMatcher())
-                .with(authorizationServerConfigurer, authorizationServer ->
-                        authorizationServer
-                                // 启用 OpenID Connect 1.0
-                                .oidc(oidc -> oidc
-                                        .userInfoEndpoint(userInfo -> userInfo
-                                                .userInfoMapper(userInfoMapper)
-                                        )
-                                )
-                )
                 .authorizeHttpRequests(authorize -> authorize
-                        // 所有请求都需要认证
-                        .anyRequest().authenticated()
-                )
-                .headers(headers -> headers
-                        // 禁用 X-Frame-Options，改用 CSP
-                        .frameOptions(HeadersConfigurer.FrameOptionsConfig::disable)
-                        // 配置内容安全策略 (CSP)
-                        .contentSecurityPolicy(csp -> csp
-                                // 允许来自 'self' 的页面嵌入
-                                .policyDirectives("frame-ancestors 'self'")
-                        )
-                )
-                // 开启 CORS 支持
-                .cors(Customizer.withDefaults())
-                // 关闭 CSRF 防护
-                .csrf(csrf -> csrf
-                        .ignoringRequestMatchers(authorizationServerConfigurer.getEndpointsMatcher())
-                )
-                // 使用基于 HttpSession 的有状态会话管理策略
-                .securityContext(context -> context
-                        .securityContextRepository(new HttpSessionSecurityContextRepository())
-                )
-                // 异常处理
-                .exceptionHandling(exceptions -> exceptions
-                        .authenticationEntryPoint(authenticationEntryPoint)
-                        .accessDeniedHandler(accessDeniedHandler)
-                );
-
-        return http.build();
-    }
-
-    /**
-     * 默认的安全过滤链
-     */
-    @Bean
-    @Order(2)
-    public SecurityFilterChain defaultSecurityFilterChain(HttpSecurity http) throws Exception {
-        http
-                // 匹配规则：只处理认证API和UI资源
-                .securityMatcher("/ui/**", "/.well-known/**", "/api/auth/login", "/api/auth/logout")
-                .authorizeHttpRequests(authorize -> authorize
-                        // 允许公共资源访问
-                        .requestMatchers("/ui/**", "/.well-known/**", "/api/auth/login").permitAll()
-                        .anyRequest().authenticated()
-                )
-                .headers(headers -> headers
-                        // 禁用 X-Frame-Options，改用 CSP
-                        .frameOptions(HeadersConfigurer.FrameOptionsConfig::disable)
-                        // 配置内容安全策略 (CSP)
-                        .contentSecurityPolicy(csp -> csp
-                                // 允许来自 'self' 的页面嵌入
-                                .policyDirectives("frame-ancestors 'self'")
-                        )
-                )
-                // 开启 CSRF 防护
-                .csrf(csrf -> csrf
-                        .ignoringRequestMatchers("/api/auth/login")
-                        .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
-                        .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
-                )
-                // 登出
-                .logout(logout -> logout
-                        // 登出端点 URI
-                        .logoutUrl("/api/auth/logout").permitAll()
-                        // 显示配置清理 JSESSIONID 和 XSRF-TOKEN 的 Cookie
-                        .deleteCookies("JSESSIONID", "XSRF-TOKEN")
-                        // 使用 Clear-Site-Data 清理 Cookie
-                        .addLogoutHandler(new HeaderWriterLogoutHandler(
-                                new ClearSiteDataHeaderWriter(ClearSiteDataHeaderWriter.Directive.COOKIES)))
-                        // 登出成功返回 HTTP 状态码
-                        .logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler())
-                )
-                // 使用基于 HttpSession 的有状态会话管理策略
-                .securityContext(context -> context
-                        .securityContextRepository(new HttpSessionSecurityContextRepository())
-                )
-                .sessionManagement(session -> session
-                        // 限制最大并发会话数为 1
-                        .maximumSessions(1)
-                )
-                // 异常处理
-                .exceptionHandling(exceptions -> exceptions
-                        .authenticationEntryPoint(authenticationEntryPoint)
-                        .accessDeniedHandler(accessDeniedHandler)
-                );
-        return http.build();
-    }
-
-    /**
-     * 配置 OAuth2 资源服务器的安全过滤链
-     */
-    @Bean
-    @Order(1)
-    public SecurityFilterChain resourceServerFilterChain(HttpSecurity http) throws Exception {
-        http
-                .securityMatcher("/api/**", "/actuator/**")
-                .authorizeHttpRequests(authorize -> authorize
-                        // 仅放行登录与登出端点，文件访问与其余业务接口统一要求认证
-                        .requestMatchers("/api/auth/login", "/api/auth/logout").permitAll()
-                        // 仅管理员可访问 actuator
+                        .requestMatchers(HttpMethod.GET, "/api/auth/csrf", "/api/auth/session").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/logout").permitAll()
+                        .requestMatchers("/error").permitAll()
                         .requestMatchers("/actuator/**").hasRole("ADMIN")
                         .anyRequest().authenticated()
                 )
-                // 禁用 Http Basic 认证
                 .httpBasic(AbstractHttpConfigurer::disable)
-                // 禁用表单登录
                 .formLogin(AbstractHttpConfigurer::disable)
-                // 禁用表单登出
                 .logout(AbstractHttpConfigurer::disable)
-                // 关闭 CSRF 防护
-                .csrf(AbstractHttpConfigurer::disable)
-                // 禁用匿名身份访问
-                .anonymous(AbstractHttpConfigurer::disable)
-                // 会话管理, 创建策略设为无状态
-                .sessionManagement(session -> session
-                        .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
-                )
-                // 资源服务器
-                .oauth2ResourceServer(resourceServer -> resourceServer
-                        // 配置 JWT
-                        .jwt(jwt -> jwt
-                                .jwtAuthenticationConverter(jwtToSecurityUserConverter)
+                .requestCache(AbstractHttpConfigurer::disable)
+                .cors(Customizer.withDefaults())
+                .csrf(CsrfConfigurer::spa)
+                .headers(headers -> headers
+                        .frameOptions(HeadersConfigurer.FrameOptionsConfig::disable)
+                        .contentSecurityPolicy(csp -> csp
+                                .policyDirectives("frame-ancestors 'self'")
                         )
-                        // 异常处理
-                        .authenticationEntryPoint(authenticationEntryPoint)
-                        .accessDeniedHandler(accessDeniedHandler)
                 )
-                // 异常处理
+                .securityContext(context -> context
+                        .securityContextRepository(securityContextRepository)
+                )
+                .sessionManagement(session -> session
+                        .sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED)
+                )
+                .addFilterAfter(
+                        new CaffeineAuthorityRefreshFilter(userAuthorityCacheService),
+                        SecurityContextHolderFilter.class
+                )
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint(authenticationEntryPoint)
                         .accessDeniedHandler(accessDeniedHandler)
                 );
+
         return http.build();
     }
 
     /**
-     * 暴露 AuthenticationManager Bean
+     * 暴露认证管理器供登录控制器调用
      */
     @Bean
-    public AuthenticationManager authenticationManager(AuthenticationConfiguration authenticationConfiguration)
-            throws Exception {
-        return authenticationConfiguration.getAuthenticationManager();
+    public AuthenticationManager authenticationManager(AuthenticationConfiguration configuration) throws Exception {
+        return configuration.getAuthenticationManager();
     }
 
     /**
-     * 密码编码器
+     * 暴露基于 HttpSession 的安全上下文仓储，供登录建立会话与过滤链读取共用
      */
+    @Bean
+    public HttpSessionSecurityContextRepository httpSessionSecurityContextRepository() {
+        return new HttpSessionSecurityContextRepository();
+    }
+
+    /**
+     * 将 {@code server.servlet.session.cookie.*} 配置同步至 Spring Session 的 Cookie 序列化器，
+     * 确保 MockMvc 测试环境与嵌入式容器下均下发一致的 {@code QUEST_FORGE_SESSION} Cookie 属性。
+     */
+    @Bean
+    public DefaultCookieSerializerCustomizer sessionCookieSerializerCustomizer(ServerProperties serverProperties) {
+        return cookieSerializer -> {
+            Cookie cookie = serverProperties.getServlet().getSession().getCookie();
+            if (cookie.getName() != null) {
+                cookieSerializer.setCookieName(cookie.getName());
+            }
+            if (cookie.getDomain() != null) {
+                cookieSerializer.setDomainName(cookie.getDomain());
+            }
+            if (cookie.getPath() != null) {
+                cookieSerializer.setCookiePath(cookie.getPath());
+            }
+            if (cookie.getHttpOnly() != null) {
+                cookieSerializer.setUseHttpOnlyCookie(cookie.getHttpOnly());
+            }
+            if (cookie.getSecure() != null) {
+                cookieSerializer.setUseSecureCookie(cookie.getSecure());
+            }
+            if (cookie.getMaxAge() != null) {
+                cookieSerializer.setCookieMaxAge(Math.toIntExact(cookie.getMaxAge().getSeconds()));
+            }
+            if (cookie.getSameSite() != null) {
+                cookieSerializer.setSameSite(cookie.getSameSite().attributeValue());
+            }
+            if (cookie.getPartitioned() != null) {
+                cookieSerializer.setPartitioned(cookie.getPartitioned());
+            }
+        };
+    }
+
     @Bean
     public PasswordEncoder passwordEncoder() {
         return PasswordEncoderFactories.createDelegatingPasswordEncoder();
     }
 
-    @Bean
-    public AuthorizationServerSettings authorizationServerSettings() {
-        return AuthorizationServerSettings.builder().build();
-    }
-
     /**
-     * 配置 CORS 规则，仅在开发环境装载
+     * 配置全局 CORS 策略，由 {@code app.security.cors.allowed-origins} 统一控制
      */
     @Bean
-    @Profile("dev")
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        // 允许的源
-        configuration.setAllowedOrigins(Collections.singletonList("http://localhost:5173"));
-        // 允许的方法
-        configuration.setAllowedMethods(Collections.singletonList("*"));
-        // 允许的头部
+        configuration.setAllowedOrigins(corsProperties.getAllowedOrigins());
+        configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(Collections.singletonList("*"));
-        // 允许凭据
+        configuration.setExposedHeaders(List.of("Content-Disposition"));
         configuration.setAllowCredentials(true);
-        // 预检请求缓存时间
         configuration.setMaxAge(3600L);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-        // 对所有路径应用此配置
         source.registerCorsConfiguration("/**", configuration);
         return source;
-    }
-
-    /**
-     * 使 Spring Security 能够感知到 HttpSession 的创建和销毁事件。
-     * 这是实现并发会话控制所必需的。
-     *
-     * @return HttpSessionEventPublisher 实例
-     */
-    @Bean
-    public HttpSessionEventPublisher httpSessionEventPublisher() {
-        return new HttpSessionEventPublisher();
     }
 
 }

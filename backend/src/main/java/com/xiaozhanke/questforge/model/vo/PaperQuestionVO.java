@@ -1,7 +1,7 @@
 package com.xiaozhanke.questforge.model.vo;
 
-import com.fasterxml.jackson.databind.annotation.JsonSerialize;
-import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
+import tools.jackson.databind.annotation.JsonSerialize;
+import tools.jackson.databind.ser.std.ToStringSerializer;
 import com.xiaozhanke.questforge.constant.enums.CognitiveLevel;
 import com.xiaozhanke.questforge.constant.enums.DifficultyLevel;
 import com.xiaozhanke.questforge.constant.enums.Grade;

@@ -1,8 +1,8 @@
 package com.xiaozhanke.questforge.service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import com.xiaozhanke.questforge.constant.enums.ExamSpec;
 import com.xiaozhanke.questforge.constant.enums.PaperItemType;
 import com.xiaozhanke.questforge.constant.enums.PaperSourceType;
@@ -377,7 +377,7 @@ public class PaperService {
                 }
             }
             return result;
-        } catch (JsonProcessingException ex) {
+        } catch (JacksonException ex) {
             log.warn("解析 subItemOverrides JSON 失败，将忽略微调配置: [error={}]", ex.getMessage());
             return Collections.emptyMap();
         }
@@ -540,7 +540,7 @@ public class PaperService {
         }
         try {
             return objectMapper.writeValueAsString(overrides);
-        } catch (JsonProcessingException ex) {
+        } catch (JacksonException ex) {
             throw new BusinessException("序列化子题微调配置失败", ex);
         }
     }

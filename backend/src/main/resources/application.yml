@@ -1,6 +1,15 @@
 server:
   port: 6060
-  forward-headers-strategy: framework
+  request:
+    header:
+      forwarded:
+        strategy: framework
+  servlet:
+    session:
+      cookie:
+        name: QUEST_FORGE_SESSION
+        http-only: true
+        same-site: lax
 logging:
   file:
     name: ./logs/${spring.application.name}.log
@@ -16,6 +25,11 @@ spring:
     version: 1.0.0
   profiles:
     active: @spring.profiles.active@
+  session:
+    timeout: 8h
+    jdbc:
+      initialize-schema: never
+      table-name: SPRING_SESSION
   servlet:
     multipart:
       enabled: true
@@ -43,8 +57,6 @@ springdoc:
 # 平台自定义安全与存储配置
 app:
   security:
-    jwt:
-      key-location: ${JWT_KEY_LOCATION:./config/jwt-rsa.pem}
     crypto:
       secret: ${APP_CRYPTO_SECRET:quest-forge-dev-only-secret-change-in-prod}
   storage:

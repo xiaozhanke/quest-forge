@@ -1,3 +1,8 @@
+server:
+  servlet:
+    session:
+      cookie:
+        secure: false
 logging:
   level:
     root: warn
@@ -20,36 +25,16 @@ spring:
     enabled: true
     clean-disabled: false
     locations: classpath:db/migration
-  security:
-    oauth2:
-      authorizationserver:
-        client:
-          oidc-client:
-            registration:
-              client-id: "oidc-client"
-              client-authentication-methods:
-                - "none"
-              authorization-grant-types:
-                - "authorization_code"
-                - "refresh_token"
-              redirect-uris:
-                - "http://localhost:5173/ui/login/callback"
-              post-logout-redirect-uris:
-                - "http://localhost:5173/ui/login"
-              scopes:
-                - "openid"
-                - "profile"
-                - "offline_access"
-            require-authorization-consent: false
-            require-proof-key: true
 
-# 测试专用 RSA 密钥、加密主密钥与本地存储路径（隔离在系统临时目录下）
+# 测试专用加密主密钥、跨域配置与本地存储路径（隔离在系统临时目录下）
 app:
   security:
-    jwt:
-      key-location: ${java.io.tmpdir}/quest-forge-test/jwt-rsa.pem
     crypto:
       secret: quest-forge-test-aes-gcm-secret-key-2026
+    cors:
+      allowed-origins:
+        - http://localhost:5173
+        - https://localhost:5173
   storage:
     local-dir: ${java.io.tmpdir}/quest-forge-test/storage
   doc-worker:

@@ -1,7 +1,7 @@
 package com.xiaozhanke.questforge.service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import com.xiaozhanke.questforge.constant.enums.ContextType;
 import com.xiaozhanke.questforge.constant.enums.ExamSpec;
 import com.xiaozhanke.questforge.constant.enums.PaperSourceType;
@@ -423,7 +423,7 @@ public class PaperImportStructuringHandler implements StructuringHandler {
         }
         try {
             return objectMapper.writeValueAsString(list);
-        } catch (JsonProcessingException ex) {
+        } catch (JacksonException ex) {
             throw new BusinessException("序列化结构化题目列表字段失败", ex);
         }
     }

@@ -1,17 +1,19 @@
 package com.xiaozhanke.questforge.config;
 
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.datatype.jsr310.deser.LocalDateDeserializer;
-import com.fasterxml.jackson.datatype.jsr310.deser.LocalDateTimeDeserializer;
-import com.fasterxml.jackson.datatype.jsr310.deser.LocalTimeDeserializer;
-import com.fasterxml.jackson.datatype.jsr310.ser.LocalDateSerializer;
-import com.fasterxml.jackson.datatype.jsr310.ser.LocalDateTimeSerializer;
-import com.fasterxml.jackson.datatype.jsr310.ser.LocalTimeSerializer;
-import org.springframework.boot.autoconfigure.jackson.Jackson2ObjectMapperBuilderCustomizer;
+import org.springframework.boot.jackson.autoconfigure.JsonMapperBuilderCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.cfg.DateTimeFeature;
+import tools.jackson.databind.ext.javatime.deser.LocalDateDeserializer;
+import tools.jackson.databind.ext.javatime.deser.LocalDateTimeDeserializer;
+import tools.jackson.databind.ext.javatime.deser.LocalTimeDeserializer;
+import tools.jackson.databind.ext.javatime.ser.LocalDateSerializer;
+import tools.jackson.databind.ext.javatime.ser.LocalDateTimeSerializer;
+import tools.jackson.databind.ext.javatime.ser.LocalTimeSerializer;
+import tools.jackson.databind.module.SimpleModule;
 
+import java.text.SimpleDateFormat;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -34,54 +36,52 @@ public class JacksonConfig {
     private static final String DEFAULT_TIME_PATTERN = "HH:mm:ss";
 
     /**
-     * Jackson 自动配置定制器
+     * Jackson 3 自动配置定制器
      * <p>
-     * Spring Boot 会自动发现这个 Bean，并用它来配置默认的 ObjectMapper
+     * Spring Boot 会自动发现这个 Bean，并用它来配置默认的 JsonMapper
      *
-     * @return Jackson2ObjectMapperBuilderCustomizer 实例
+     * @return JsonMapperBuilderCustomizer 实例
      */
     @Bean
-    public Jackson2ObjectMapperBuilderCustomizer jackson2ObjectMapperBuilderCustomizer() {
+    public JsonMapperBuilderCustomizer jsonMapperBuilderCustomizer() {
         return builder -> {
             // 设置时区
-            builder.timeZone(TimeZone.getDefault());
+            builder.defaultTimeZone(TimeZone.getDefault());
 
-            // 配置日期时间格式化
-            // 配置 LocalDateTime 序列化和反序列化
-            builder.serializerByType(
+            // 注册日期时间格式化模块，保持与原接口一致的格式契约
+            SimpleModule javaTimeModule = new SimpleModule("QuestForgeJavaTimeModule");
+            javaTimeModule.addSerializer(
                     LocalDateTime.class,
                     new LocalDateTimeSerializer(DateTimeFormatter.ofPattern(DEFAULT_DATE_TIME_PATTERN))
             );
-            builder.deserializerByType(
+            javaTimeModule.addDeserializer(
                     LocalDateTime.class,
                     new LocalDateTimeDeserializer(DateTimeFormatter.ofPattern(DEFAULT_DATE_TIME_PATTERN))
             );
-            // 配置 LocalDate 序列化和反序列化
-            builder.serializerByType(
+            javaTimeModule.addSerializer(
                     LocalDate.class,
                     new LocalDateSerializer(DateTimeFormatter.ofPattern(DEFAULT_DATE_PATTERN))
             );
-            builder.deserializerByType(
+            javaTimeModule.addDeserializer(
                     LocalDate.class,
                     new LocalDateDeserializer(DateTimeFormatter.ofPattern(DEFAULT_DATE_PATTERN))
             );
-            // 配置 LocalTime 序列化和反序列化
-            builder.serializerByType(
+            javaTimeModule.addSerializer(
                     LocalTime.class,
                     new LocalTimeSerializer(DateTimeFormatter.ofPattern(DEFAULT_TIME_PATTERN))
             );
-            builder.deserializerByType(
+            javaTimeModule.addDeserializer(
                     LocalTime.class,
                     new LocalTimeDeserializer(DateTimeFormatter.ofPattern(DEFAULT_TIME_PATTERN))
             );
-            // 兼容 java.util.Date 的格式化
-            builder.simpleDateFormat(DEFAULT_DATE_TIME_PATTERN);
+            builder.addModule(javaTimeModule);
 
-            // 配置 ObjectMapper 的特性
-            // 不使用时间戳格式
-            builder.featuresToDisable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
-            // 遇到未知字段不报错
-            builder.featuresToDisable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+            // 兼容 java.util.Date 的格式化
+            builder.defaultDateFormat(new SimpleDateFormat(DEFAULT_DATE_TIME_PATTERN));
+
+            // 配置 JsonMapper 特性：不使用时间戳格式，遇到未知字段不报错
+            builder.disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS);
+            builder.disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
         };
     }
 

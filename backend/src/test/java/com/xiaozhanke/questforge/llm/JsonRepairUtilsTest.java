@@ -1,7 +1,8 @@
 package com.xiaozhanke.questforge.llm;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -13,7 +14,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class JsonRepairUtilsTest {
 
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper = JsonMapper.builder().build();
 
     @Test
     void 剥离_Markdown_代码块围栏与前导解释文本() {
@@ -26,7 +27,7 @@ class JsonRepairUtilsTest {
 
         JsonNode node = JsonRepairUtils.parseWithRepair(raw, objectMapper);
         assertThat(node.path("items")).hasSize(1);
-        assertThat(node.path("items").get(0).path("name").asText()).isEqualTo("一、选择题");
+        assertThat(node.path("items").get(0).path("name").asString()).isEqualTo("一、选择题");
     }
 
     @Test
@@ -40,8 +41,8 @@ class JsonRepairUtilsTest {
 
         JsonNode node = JsonRepairUtils.parseWithRepair(truncated, objectMapper);
         assertThat(node.path("items")).hasSize(2);
-        assertThat(node.path("items").get(0).path("name").asText()).isEqualTo("一、选择题");
-        assertThat(node.path("items").get(1).path("stem").asText()).isEqualTo("完整题干");
+        assertThat(node.path("items").get(0).path("name").asString()).isEqualTo("一、选择题");
+        assertThat(node.path("items").get(1).path("stem").asString()).isEqualTo("完整题干");
     }
 
     @Test
@@ -61,9 +62,9 @@ class JsonRepairUtilsTest {
         JsonNode node = JsonRepairUtils.parseWithRepair(truncated, objectMapper);
         assertThat(node.path("items")).hasSize(1);
         JsonNode group = node.path("items").get(0);
-        assertThat(group.path("title").asText()).isEqualTo("高寒草甸生态调控");
+        assertThat(group.path("title").asString()).isEqualTo("高寒草甸生态调控");
         assertThat(group.path("subQuestions")).hasSize(2);
-        assertThat(group.path("subQuestions").get(0).path("questionNo").asText()).isEqualTo("(1)");
-        assertThat(group.path("subQuestions").get(1).path("questionNo").asText()).isEqualTo("(2)");
+        assertThat(group.path("subQuestions").get(0).path("questionNo").asString()).isEqualTo("(1)");
+        assertThat(group.path("subQuestions").get(1).path("questionNo").asString()).isEqualTo("(2)");
     }
 }

@@ -1,6 +1,7 @@
 package com.xiaozhanke.questforge.blueprint;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import com.xiaozhanke.questforge.blueprint.SpecificationTableVO.DimensionStatVO;
 import com.xiaozhanke.questforge.constant.enums.CognitiveLevel;
 import com.xiaozhanke.questforge.constant.enums.ContextType;
@@ -61,7 +62,7 @@ class SpecificationTableServiceTest {
 
     @BeforeEach
     void setUp() {
-        objectMapper = new ObjectMapper();
+        objectMapper = JsonMapper.builder().build();
         specificationTableService = new SpecificationTableService(
                 paperRepository,
                 paperQuestionRepository,

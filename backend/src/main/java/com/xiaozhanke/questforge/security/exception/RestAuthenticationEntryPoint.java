@@ -1,6 +1,6 @@
 package com.xiaozhanke.questforge.security.exception;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.xiaozhanke.questforge.model.response.RestErrorResponse;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;

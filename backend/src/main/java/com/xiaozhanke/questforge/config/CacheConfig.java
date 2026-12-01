@@ -19,7 +19,17 @@ import java.util.concurrent.TimeUnit;
 public class CacheConfig {
 
     /**
-     * Caffeine 缓存管理器
+     * 用户实时授权快照缓存名称
+     */
+    public static final String USER_AUTHORITIES_CACHE = "userAuthorities";
+
+    /**
+     * 角色细粒度权限编码缓存名称
+     */
+    public static final String ROLE_PERMISSIONS_CACHE = "rolePermissions";
+
+    /**
+     * Caffeine 缓存管理器：普通业务缓存保持 30 分钟有效期，授权缓存采用 5 分钟短 TTL 兜底一致性
      */
     @Bean
     public CacheManager cacheManager() {
@@ -33,6 +43,19 @@ public class CacheConfig {
                 .expireAfterWrite(30, TimeUnit.MINUTES)
                 // 记录统计信息（可用于监控）
                 .recordStats());
+
+        cacheManager.registerCustomCache(USER_AUTHORITIES_CACHE, Caffeine.newBuilder()
+                .initialCapacity(100)
+                .maximumSize(10_000)
+                .expireAfterWrite(5, TimeUnit.MINUTES)
+                .recordStats()
+                .build());
+        cacheManager.registerCustomCache(ROLE_PERMISSIONS_CACHE, Caffeine.newBuilder()
+                .initialCapacity(16)
+                .maximumSize(256)
+                .expireAfterWrite(5, TimeUnit.MINUTES)
+                .recordStats()
+                .build());
         return cacheManager;
     }
 

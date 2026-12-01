@@ -1,7 +1,7 @@
 package com.xiaozhanke.questforge.exporter;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.xiaozhanke.questforge.constant.PermissionCode;
 import com.xiaozhanke.questforge.constant.enums.FileBizType;
 import com.xiaozhanke.questforge.service.FileStorageService;
@@ -9,7 +9,7 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -29,6 +29,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -104,6 +105,7 @@ class PaperExportContractTest {
                 }
                 """;
         MvcResult qResult = mockMvc.perform(post("/api/v2/questions")
+                        .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(standalonePayload))
                 .andExpect(status().isCreated())
@@ -151,6 +153,7 @@ class PaperExportContractTest {
                 """.formatted(imageFileId);
 
         MvcResult gResult = mockMvc.perform(post("/api/v2/questions/groups")
+                        .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(groupPayload))
                 .andExpect(status().isCreated())
@@ -169,6 +172,7 @@ class PaperExportContractTest {
                 }
                 """;
         MvcResult paperRes = mockMvc.perform(post("/api/papers")
+                        .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(createPaperPayload))
                 .andExpect(status().isCreated())
@@ -203,6 +207,7 @@ class PaperExportContractTest {
                 """.formatted(standaloneId, groupId);
 
         mockMvc.perform(put("/api/papers/" + paperId + "/items")
+                        .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(itemsPayload))
                 .andExpect(status().isOk())
@@ -223,6 +228,7 @@ class PaperExportContractTest {
 
         // 6. 绑定 SH_BIO_GRADING 蓝图并校验实时细目表接口
         mockMvc.perform(put("/api/papers/" + paperId + "/blueprint")
+                        .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"templateCode\":\"SH_BIO_GRADING\"}"))
                 .andExpect(status().isOk())
@@ -286,29 +292,33 @@ class PaperExportContractTest {
 
         // 8. 三审三校状态流转校验：禁止跳过流转，允许顺序流转
         mockMvc.perform(patch("/api/papers/" + paperId + "/status")
+                        .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"status\":\"PUBLISHED\"}"))
                 .andExpect(status().isBadRequest());
 
         mockMvc.perform(patch("/api/papers/" + paperId + "/status")
+                        .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"status\":\"PENDING_REVIEW\",\"comment\":\"初审提交\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("PENDING_REVIEW"));
 
         mockMvc.perform(patch("/api/papers/" + paperId + "/status")
+                        .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"status\":\"APPROVED\",\"comment\":\"教研复审通过\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("APPROVED"));
 
         MvcResult publishedRes = mockMvc.perform(patch("/api/papers/" + paperId + "/status")
+                        .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"status\":\"PUBLISHED\",\"comment\":\"正式归档发布\"}"))
                 .andExpect(status().isOk())
                 .andReturn();
         JsonNode publishedJson = objectMapper.readTree(publishedRes.getResponse().getContentAsString());
-        assertThat(publishedJson.get("status").asText()).isEqualTo("PUBLISHED");
+        assertThat(publishedJson.get("status").asString()).isEqualTo("PUBLISHED");
     }
 
     @Test
@@ -318,11 +328,13 @@ class PaperExportContractTest {
                 .andExpect(status().isForbidden());
 
         mockMvc.perform(put("/api/papers/1/items")
+                        .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isForbidden());
 
         mockMvc.perform(patch("/api/papers/1/status")
+                        .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"status\":\"PENDING_REVIEW\"}"))
                 .andExpect(status().isForbidden());

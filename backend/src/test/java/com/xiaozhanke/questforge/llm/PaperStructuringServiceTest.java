@@ -1,6 +1,7 @@
 package com.xiaozhanke.questforge.llm;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import com.xiaozhanke.questforge.constant.enums.CognitiveLevel;
 import com.xiaozhanke.questforge.constant.enums.DifficultyLevel;
 import com.xiaozhanke.questforge.constant.enums.Grade;
@@ -48,7 +49,7 @@ class PaperStructuringServiceTest {
 
     @BeforeEach
     void setUp() {
-        objectMapper = new ObjectMapper();
+        objectMapper = JsonMapper.builder().build();
         promptBuilder = new PaperStructuringPromptBuilder();
     }
 

@@ -1,8 +1,8 @@
 package com.xiaozhanke.questforge.exporter;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import com.xiaozhanke.questforge.blueprint.SpecificationExcelExporter;
 import com.xiaozhanke.questforge.blueprint.SpecificationTableService;
 import com.xiaozhanke.questforge.blueprint.SpecificationTableVO;
@@ -330,7 +330,7 @@ public class PaperExportService {
         try {
             return objectMapper.readValue(rawOptions, new TypeReference<List<ExportOption>>() {
             });
-        } catch (JsonProcessingException ex) {
+        } catch (JacksonException ex) {
             log.debug("解析选项 JSON 失败: [error={}]", ex.getMessage());
             return List.of();
         }
@@ -345,7 +345,7 @@ public class PaperExportService {
             try {
                 return objectMapper.readValue(trimmed, new TypeReference<List<ExportScoringPoint>>() {
                 });
-            } catch (JsonProcessingException ex) {
+            } catch (JacksonException ex) {
                 log.debug("解析采分点 JSON 失败，退回文本模式: [error={}]", ex.getMessage());
             }
         }

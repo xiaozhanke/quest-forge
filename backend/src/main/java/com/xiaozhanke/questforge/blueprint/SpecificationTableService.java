@@ -1,8 +1,8 @@
 package com.xiaozhanke.questforge.blueprint;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import com.xiaozhanke.questforge.blueprint.BlueprintConfigDTO.DifficultyRatioTarget;
 import com.xiaozhanke.questforge.blueprint.SpecificationTableVO.DimensionStatVO;
 import com.xiaozhanke.questforge.blueprint.SpecificationTableVO.SectionSummaryVO;
@@ -92,7 +92,7 @@ public class SpecificationTableService {
 
         try {
             paper.setBlueprintConfig(objectMapper.writeValueAsString(merged));
-        } catch (JsonProcessingException ex) {
+        } catch (JacksonException ex) {
             throw new BusinessException("序列化试卷蓝图配置失败", ex);
         }
 
@@ -686,7 +686,7 @@ public class SpecificationTableService {
         }
         try {
             return objectMapper.readValue(rawJson, BlueprintConfigDTO.class);
-        } catch (JsonProcessingException ex) {
+        } catch (JacksonException ex) {
             log.warn("解析试卷 blueprintConfig JSON 失败: [error={}]", ex.getMessage());
             return null;
         }
@@ -750,7 +750,7 @@ public class SpecificationTableService {
                 List<String> list = objectMapper.readValue(trimmed, new TypeReference<List<String>>() {
                 });
                 return list.stream().filter(StringUtils::hasText).map(String::trim).distinct().toList();
-            } catch (JsonProcessingException ex) {
+            } catch (JacksonException ex) {
                 log.debug("解析核心素养 JSON 数组失败，退回分隔符解析: [raw={}]", trimmed);
             }
         }

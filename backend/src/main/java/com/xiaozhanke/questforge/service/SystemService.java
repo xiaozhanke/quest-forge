@@ -7,6 +7,7 @@ import com.xiaozhanke.questforge.model.mapper.PlatformPermissionMapper;
 import com.xiaozhanke.questforge.model.vo.PlatformPermissionVO;
 import com.xiaozhanke.questforge.repository.PlatformPermissionRepository;
 import com.xiaozhanke.questforge.repository.PlatformRolePermissionRepository;
+import com.xiaozhanke.questforge.security.user.UserAuthorityCacheService;
 import com.xiaozhanke.questforge.util.AuthenticationHelper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -36,6 +37,7 @@ public class SystemService {
     private final PlatformRolePermissionRepository rolePermissionRepository;
     private final PlatformPermissionMapper permissionMapper;
     private final AuthenticationHelper authenticationHelper;
+    private final UserAuthorityCacheService userAuthorityCacheService;
 
     /**
      * 获取所有系统定义的权限
@@ -130,26 +132,22 @@ public class SystemService {
         List<String> addedCodes = toAdd.stream()
                 .map(link -> link.getPermission().getCode())
                 .toList();
-        // 仅当发生实际变更时才打印详情
+        // 仅当发生实际变更时才打印详情并失效 Caffeine 实时权限缓存（在线用户下一次请求无缝生效，不踢下线）
         if (!removedCodes.isEmpty() || !addedCodes.isEmpty()) {
             log.info("角色权限更新完成: [operator={}, role={}, addedCount={}, removedCount={}, added={}, removed={}]",
                     operator, role, addedCodes.size(), removedCodes.size(), addedCodes, removedCodes);
+            userAuthorityCacheService.evictAllUserAuthorities();
         } else {
             log.info("角色权限更新完成: [operator={}, role={}]", operator, role);
         }
     }
 
     /**
-     * 根据角色列表获取所有权限编码
+     * 根据角色列表获取所有权限编码（复用 Caffeine 角色权限缓存）
      */
     @Transactional(readOnly = true)
     public Set<String> getPermissionsForRoles(List<UserRole> roles) {
-        if (roles == null || roles.isEmpty()) {
-            return Set.of();
-        }
-        return rolePermissionRepository.findByRoleIn(roles).stream()
-                .map(rolePermission -> rolePermission.getPermission().getCode())
-                .collect(Collectors.toSet());
+        return userAuthorityCacheService.loadPermissionsForRoles(roles);
     }
 
 }

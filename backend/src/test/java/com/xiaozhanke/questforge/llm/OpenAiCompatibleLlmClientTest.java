@@ -1,6 +1,6 @@
 package com.xiaozhanke.questforge.llm;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
@@ -34,7 +34,7 @@ class OpenAiCompatibleLlmClientTest {
     void setUp() {
         RestClient.Builder builder = RestClient.builder();
         mockServer = MockRestServiceServer.bindTo(builder).build();
-        client = new OpenAiCompatibleLlmClient(builder.build(), new ObjectMapper(), 2, 0L);
+        client = new OpenAiCompatibleLlmClient(builder.build(), JsonMapper.builder().build(), 2, 0L);
     }
 
     @Test

@@ -1,11 +1,11 @@
 package com.xiaozhanke.questforge.domain;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.xiaozhanke.questforge.constant.PermissionCode;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -15,6 +15,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -56,7 +57,7 @@ class DomainIntegrationContractTest {
         JsonNode roots = objectMapper.readTree(treeResult.getResponse().getContentAsString());
         assertThat(roots.isArray()).isTrue();
         assertThat(roots.size()).isEqualTo(5);
-        assertThat(roots.get(0).get("moduleType").asText()).isEqualTo("COMPULSORY");
+        assertThat(roots.get(0).get("moduleType").asString()).isEqualTo("COMPULSORY");
         assertThat(roots.get(0).get("children").size()).isGreaterThan(0);
     }
 
@@ -93,6 +94,7 @@ class DomainIntegrationContractTest {
                 """;
 
         MvcResult createResult = mockMvc.perform(post("/api/v2/questions/groups")
+                        .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(createGroupPayload))
                 .andExpect(status().isCreated())
@@ -104,8 +106,8 @@ class DomainIntegrationContractTest {
                 .andReturn();
 
         JsonNode groupJson = objectMapper.readTree(createResult.getResponse().getContentAsString());
-        String groupId = groupJson.get("id").asText();
-        String subQuestionId = groupJson.get("subQuestions").get(0).get("id").asText();
+        String groupId = groupJson.get("id").asString();
+        String subQuestionId = groupJson.get("subQuestions").get(0).get("id").asString();
 
         // 通过 keyword 匹配题组共享材料中的“围栏封育”应命中该子题
         mockMvc.perform(get("/api/v2/questions")
@@ -118,6 +120,7 @@ class DomainIntegrationContractTest {
 
         // 三审三校状态流转: DRAFT -> PENDING_REVIEW -> APPROVED
         mockMvc.perform(patch("/api/v2/questions/groups/" + groupId + "/status")
+                        .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"status\":\"PENDING_REVIEW\"}"))
                 .andExpect(status().isOk())
@@ -125,13 +128,14 @@ class DomainIntegrationContractTest {
                 .andExpect(jsonPath("$.subQuestions[0].status").value("PENDING_REVIEW"));
 
         mockMvc.perform(patch("/api/v2/questions/groups/" + groupId + "/status")
+                        .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"status\":\"APPROVED\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("APPROVED"));
 
         // 软删除情境题组后不可查询且数据库标记 deleted = 1
-        mockMvc.perform(delete("/api/v2/questions/groups/" + groupId))
+        mockMvc.perform(delete("/api/v2/questions/groups/" + groupId).with(csrf()))
                 .andExpect(status().isNoContent());
 
         mockMvc.perform(get("/api/v2/questions/groups/" + groupId))
@@ -158,6 +162,7 @@ class DomainIntegrationContractTest {
                 .andExpect(status().isForbidden());
 
         mockMvc.perform(post("/api/v2/questions")
+                        .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"questionType\":\"SINGLE_CHOICE\",\"stem\":\"测试题干\"}"))
                 .andExpect(status().isForbidden());

@@ -12,6 +12,7 @@ import java.io.Serializable;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeSet;
@@ -22,7 +23,7 @@ import java.util.TreeSet;
  * @author xiaozhanke
  */
 @Data
-public class SecurityUser implements UserDetails, CredentialsContainer {
+public class SecurityUser implements UserDetails, CredentialsContainer, Serializable {
 
     @Serial
     private static final long serialVersionUID = SpringSecurityCoreVersion.SERIAL_VERSION_UID;
@@ -48,24 +49,46 @@ public class SecurityUser implements UserDetails, CredentialsContainer {
      */
     private final Set<GrantedAuthority> authorities;
     /**
+     * 账户是否启用
+     */
+    private final boolean enabled;
+    /**
+     * 账户是否未锁定
+     */
+    private final boolean accountNonLocked;
+    /**
      * 密码
      */
     private String password;
 
+    /**
+     * 构造默认启用且未锁定的用户对象（保持兼容）
+     */
     public SecurityUser(String username, String password, String nickname, String phone, String email,
+                        Collection<? extends GrantedAuthority> authorities) {
+        this(username, password, nickname, phone, email, true, true, authorities);
+    }
+
+    /**
+     * 完整用户构造器（显式包含启用与锁定状态）
+     */
+    public SecurityUser(String username, String password, String nickname, String phone, String email,
+                        boolean enabled, boolean accountNonLocked,
                         Collection<? extends GrantedAuthority> authorities) {
         this.username = username;
         this.password = password;
         this.nickname = nickname;
         this.phone = phone;
         this.email = email;
-        this.authorities = Collections.unmodifiableSet(sortAuthorities(authorities));
+        this.enabled = enabled;
+        this.accountNonLocked = accountNonLocked;
+        // 先排序再拷贝到 LinkedHashSet，确保迭代顺序稳定且避免序列化 TreeSet 私有 Comparator
+        this.authorities = Collections.unmodifiableSet(new LinkedHashSet<>(sortAuthorities(authorities)));
     }
 
     private static SortedSet<GrantedAuthority> sortAuthorities(Collection<? extends GrantedAuthority> authorities) {
         Assert.notNull(authorities, "不能传入空的 GrantedAuthority 集合");
-        // 确保数组迭代顺序是可预测的（符合 UserDetails.getAuthorities() 约定，并参考 SEC-717）
-        SortedSet<GrantedAuthority> sortedAuthorities = new TreeSet<>(new SecurityUser.AuthorityComparator());
+        SortedSet<GrantedAuthority> sortedAuthorities = new TreeSet<>(new AuthorityComparator());
         for (GrantedAuthority grantedAuthority : authorities) {
             Assert.notNull(grantedAuthority, "GrantedAuthority 列表中不能包含空元素");
             sortedAuthorities.add(grantedAuthority);
@@ -93,6 +116,16 @@ public class SecurityUser implements UserDetails, CredentialsContainer {
         return this.username;
     }
 
+    @Override
+    public boolean isEnabled() {
+        return this.enabled;
+    }
+
+    @Override
+    public boolean isAccountNonLocked() {
+        return this.accountNonLocked;
+    }
+
     private static class AuthorityComparator implements Comparator<GrantedAuthority>, Serializable {
 
         @Serial
@@ -100,8 +133,6 @@ public class SecurityUser implements UserDetails, CredentialsContainer {
 
         @Override
         public int compare(GrantedAuthority g1, GrantedAuthority g2) {
-            // 每个条目在添加到集合之前都会经过检查，因此两者都不应该为空。
-            // 如果 authority 为 null，说明它是一个自定义权限，应该排在其他权限之前。
             if (g2.getAuthority() == null) {
                 return -1;
             }
