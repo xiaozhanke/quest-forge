@@ -123,21 +123,21 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+  <div class="flex flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs">
     <!-- 卡片头部 -->
-    <div class="border-b border-slate-200 bg-slate-50 p-4 sm:p-6 lg:p-8">
-      <h3 class="mb-2 text-lg font-bold text-slate-800">权限矩阵</h3>
+    <div class="border-b border-slate-200 bg-slate-50 p-4 sm:p-6">
+      <h3 class="mb-1 text-base font-bold text-slate-800">权限矩阵</h3>
       <p class="text-sm text-slate-500">配置不同角色的系统访问权限。点击开关可实时切换权限。</p>
     </div>
 
     <!-- 矩阵表格 -->
-    <div v-loading="loading" class="p-4 sm:p-8">
+    <div v-loading="loading" class="flex flex-1 flex-col p-4 sm:p-6">
       <div class="w-full overflow-x-auto">
         <table class="min-w-full border-collapse text-left">
           <thead>
             <tr>
               <th
-                class="w-auto pb-4 pl-1 text-xs font-bold tracking-wider text-slate-400 uppercase sm:pb-6 sm:pl-4 sm:text-sm"
+                class="w-auto pb-4 pl-1 text-xs font-bold tracking-wider text-slate-500 uppercase sm:pb-6 sm:pl-4 sm:text-sm"
               >
                 功能模块
               </th>
@@ -168,13 +168,16 @@ onMounted(async () => {
               <!-- 权限信息 -->
               <td class="py-3 pl-1 sm:py-4 sm:pl-4">
                 <p class="text-xs font-bold text-slate-800 sm:text-sm">{{ perm.name }}</p>
-                <p class="hidden text-[10px] text-slate-400 sm:block sm:text-xs">{{ perm.description }}</p>
+                <p class="hidden text-[10px] text-slate-500 sm:block sm:text-xs">{{ perm.description }}</p>
               </td>
 
               <!-- 角色开关 -->
               <td v-for="role in roles" :key="role.code" class="px-1 text-center">
                 <div class="flex justify-center">
                   <button
+                    type="button"
+                    :aria-label="`${role.name} - ${perm.name}`"
+                    :aria-pressed="hasPermission(role.code, perm.code)"
                     class="relative mx-auto h-5 w-8 rounded-full border-none transition-colors focus:outline-none sm:h-6 sm:w-10"
                     :class="[
                       role.code === 'ADMIN' ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
@@ -199,7 +202,12 @@ onMounted(async () => {
         </table>
 
         <!-- 空状态 -->
-        <div v-if="!loading && permissions.length === 0" class="py-10 text-center text-slate-400">暂无权限定义数据</div>
+        <div
+          v-if="!loading && permissions.length === 0"
+          class="flex min-h-[240px] flex-1 items-center justify-center text-sm text-slate-500"
+        >
+          暂无权限定义数据
+        </div>
       </div>
     </div>
   </div>

@@ -44,13 +44,12 @@
 }
 
 html {
-  overflow-y: hidden;
+  scrollbar-gutter: stable;
 }
 
 body {
   min-height: 100vh;
   min-height: 100dvh;
-  overflow-y: hidden;
   color: var(--color-text);
   background: var(--color-background);
   transition:
@@ -83,7 +82,7 @@ body {
   font-size: 16px;
   text-rendering: optimizeLegibility;
   -moz-osx-font-smoothing: grayscale;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 /* 仅在不支持标准 scrollbar-color 的浏览器下启用 WebKit 滚动条回退 */

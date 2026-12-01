@@ -22,6 +22,7 @@ import type { Paper, PaperForm } from '@/types/paper'
 import type { PageParams } from '@/types/api'
 import type { RegionOption } from '@/types/region'
 import { useInfiniteScroll } from '@vueuse/core'
+import PageEmptyState from '@/components/common/PageEmptyState.vue'
 import PaperFormDialog from './PaperFormDialog.vue'
 import PaperDetail from './PaperDetail.vue'
 import { downloadFile } from '@/utils/file'
@@ -74,6 +75,18 @@ const sortOptions = [
 const currentPaper = ref<Paper | null>(null)
 const editVisible = ref(false)
 const detailVisible = ref(false)
+
+const hasActiveFilters = computed(() => {
+  return Boolean(
+    queryForm.title?.trim() ||
+      queryForm.sourceType ||
+      queryForm.paperType ||
+      queryForm.year ||
+      queryForm.subject ||
+      queryForm.grade ||
+      queryForm.region,
+  )
+})
 
 /**
  * 加载试卷列表
@@ -284,9 +297,8 @@ const handleDownloadPaper = async (paper: Paper) => {
 }
 
 // 监听滚动
-const scrollContainer = inject<Ref<HTMLElement | null>>('SCROLL_CONTAINER')
 useInfiniteScroll(
-  scrollContainer,
+  window,
   async () => {
     await loadPaperList()
   },
@@ -301,13 +313,13 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="animate-slide-up mx-auto flex max-w-full flex-col gap-3 py-6">
+  <div class="animate-slide-up mx-auto flex w-full flex-1 flex-col gap-3 pt-6 pb-4">
     <!-- 筛选栏 -->
     <search aria-label="试卷筛选">
       <el-form
         ref="queryFormRef"
         :model="queryForm"
-        class="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm"
+        class="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs"
         @submit.prevent
       >
         <div class="order-1 min-w-[140px] flex-1 transition-all duration-300 ease-in-out lg:w-56 lg:flex-none">
@@ -747,16 +759,21 @@ onMounted(async () => {
     </div>
 
     <!-- 空状态 -->
-    <div
+    <page-empty-state
       v-if="!loading && paperList.length === 0"
-      class="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-white py-24 text-slate-500"
+      :icon="hasActiveFilters ? SearchIcon : FileText"
+      :title="hasActiveFilters ? '未找到匹配的试卷' : '暂无试卷数据'"
+      :description="
+        hasActiveFilters ? '请尝试调整搜索关键字或筛选条件' : '上传 Word / PDF 试卷或前往试卷工坊组卷，快速开始命题管理'
+      "
     >
-      <div class="mb-4 rounded-full bg-slate-50 p-4">
-        <search-icon :size="32" class="opacity-40" aria-hidden="true" />
-      </div>
-      <p class="text-lg font-medium text-slate-600">未找到匹配数据</p>
-      <p class="mt-1 text-sm">请尝试调整搜索关键字或筛选条件</p>
-    </div>
+      <template #actions>
+        <el-button v-if="hasActiveFilters" plain @click="handleReset">清空筛选条件</el-button>
+        <el-button v-else type="primary" @click="handleImportPaper">
+          <span class="flex items-center gap-1"><upload-cloud :size="15" /> 导入试卷</span>
+        </el-button>
+      </template>
+    </page-empty-state>
 
     <paper-form-dialog
       v-model="editVisible"

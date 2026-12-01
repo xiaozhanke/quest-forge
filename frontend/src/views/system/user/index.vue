@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Search as SearchIcon, Plus, Mail, Phone, UserCog, Lock, Loader2, Trash2 } from 'lucide-vue-next'
+import { Search as SearchIcon, Plus, Mail, Phone, UserCog, Lock, Loader2, Trash2, Users } from 'lucide-vue-next'
 import { WarningFilled } from '@element-plus/icons-vue'
 import { useInfiniteScroll } from '@vueuse/core'
 import { getUserPage, deleteUser, resetUserPassword } from '@/api/user'
@@ -7,6 +7,7 @@ import { getRoleList } from '@/api/system'
 import type { User, UserForm, UserRole } from '@/types/user'
 import type { PageParams } from '@/types/api'
 import type { FormInstance, FormRules } from 'element-plus'
+import PageEmptyState from '@/components/common/PageEmptyState.vue'
 import UserFormDialog from './UserFormDialog.vue'
 
 defineOptions({
@@ -257,58 +258,61 @@ const handleResetPasswordKeydown = (event: KeyboardEvent | Event) => {
   void handleResetPasswordSubmit()
 }
 
-const scrollContainer = inject<Ref<HTMLElement | null>>('SCROLL_CONTAINER')
 useInfiniteScroll(
-  scrollContainer,
+  window,
   () => {
     void loadUserList()
   },
   { distance: 50 },
 )
 
+const isMounted = ref(false)
+
 onMounted(async () => {
+  isMounted.value = true
   await loadUserList(true)
 })
 </script>
 
 <template>
-  <div>
-    <!-- 筛选栏 -->
-    <search
-      aria-label="用户筛选"
-      class="mb-6 flex items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm"
-    >
-      <el-input
-        v-model="searchKey"
-        name="search_keyword"
-        placeholder="搜索用户名、昵称、邮箱..."
-        class="w-full sm:w-96"
-        autocomplete="off"
-        clearable
-        @keydown.enter="handleSearchKeydown"
-        @clear="handleSearch"
-        @blur="handleSearch"
-      >
-        <template #prefix>
-          <search-icon :size="18" class="text-slate-500" aria-hidden="true" />
-        </template>
-      </el-input>
-      <el-button type="primary" class="px-3! sm:px-4!" @click="handleUserAdd">
-        <div class="flex items-center">
-          <plus :size="16" aria-hidden="true" />
-          <span class="ml-1 hidden sm:inline">添加用户</span>
+  <div class="flex flex-1 flex-col gap-3">
+    <!-- 顶部筛选与新建（融入系统管理顶栏右侧） -->
+    <Teleport v-if="isMounted" to="#system-header-actions">
+      <search aria-label="用户筛选" class="flex w-full items-center gap-3 sm:w-auto">
+        <div class="min-w-0 flex-1 sm:w-64 sm:flex-none">
+          <el-input
+            v-model="searchKey"
+            name="search_keyword"
+            placeholder="搜索用户名、昵称、邮箱..."
+            class="w-full [--el-input-bg-color:var(--color-white)]"
+            autocomplete="off"
+            clearable
+            @keydown.enter="handleSearchKeydown"
+            @clear="handleSearch"
+            @blur="handleSearch"
+          >
+            <template #prefix>
+              <search-icon :size="18" class="text-slate-500" aria-hidden="true" />
+            </template>
+          </el-input>
         </div>
-      </el-button>
-    </search>
+        <el-button type="primary" class="shrink-0 px-3! sm:px-4!" @click="handleUserAdd">
+          <div class="flex items-center">
+            <plus :size="16" aria-hidden="true" />
+            <span class="ml-1 hidden sm:inline">添加用户</span>
+          </div>
+        </el-button>
+      </search>
+    </Teleport>
 
     <!-- 查询结果 -->
-    <div class="mb-4 flex items-end justify-between px-2">
+    <div class="flex items-end justify-between px-1">
       <p class="text-sm font-medium text-slate-500">
         共 <span class="text-brand-600 font-bold tabular-nums">{{ total }}</span> 位用户
       </p>
     </div>
 
-    <div class="min-h-[200px]">
+    <div class="flex flex-1 flex-col">
       <!-- 骨架屏 -->
       <div v-if="loading && userList.length === 0" class="grid grid-cols-1 gap-6 py-1 md:grid-cols-2 lg:grid-cols-3">
         <el-card v-for="i in 6" :key="i" shadow="never">
@@ -347,7 +351,7 @@ onMounted(async () => {
         </el-card>
       </div>
 
-      <div class="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+      <div v-if="userList.length > 0" class="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
         <el-card v-for="user in userList" :key="user.id" class="hover:border-brand-200!" shadow="hover">
           <div class="flex flex-col gap-4">
             <div class="flex items-start justify-between">
@@ -492,12 +496,28 @@ onMounted(async () => {
       </div>
 
       <!-- 空状态 -->
-      <div
+      <page-empty-state
         v-if="!loading && userList.length === 0"
-        class="flex w-full items-center justify-center gap-2 py-4 text-center text-sm text-slate-500"
+        :icon="searchKey.trim() ? SearchIcon : Users"
+        :title="searchKey.trim() ? '未找到匹配的用户' : '暂无用户数据'"
+        :description="searchKey.trim() ? '请尝试更换用户名、昵称或邮箱关键词' : '点击下方按钮创建第一位系统用户'"
       >
-        暂无用户数据
-      </div>
+        <template #actions>
+          <el-button
+            v-if="searchKey.trim()"
+            plain
+            @click="
+              searchKey = '';
+              handleSearch()
+            "
+          >
+            清空搜索条件
+          </el-button>
+          <el-button v-else type="primary" @click="handleUserAdd">
+            <span class="flex items-center gap-1"><plus :size="15" /> 添加用户</span>
+          </el-button>
+        </template>
+      </page-empty-state>
     </div>
 
     <!-- 用户表单对话框 -->

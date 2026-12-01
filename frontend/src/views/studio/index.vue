@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useRoute, useRouter } from 'vue-router'
-import { FileText, FileEdit, TableProperties } from 'lucide-vue-next'
+import { FileEdit, TableProperties } from 'lucide-vue-next'
 import ImportProofreadPane from './components/ImportProofreadPane.vue'
 import SpecComposePane from './components/SpecComposePane.vue'
 import { usePaperStore } from '@/stores/paper'
@@ -102,21 +102,13 @@ watch(
 </script>
 
 <template>
-  <div class="mx-auto flex max-w-full flex-col gap-4 py-6">
-    <!-- 顶部标题与双标签页切换 -->
+  <div class="animate-slide-up mx-auto flex w-full flex-1 flex-col gap-3 pt-6 pb-4">
+    <!-- 顶部胶囊标签切换 -->
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <div class="flex items-center gap-3">
-        <h2 class="flex items-center gap-2 text-2xl font-bold text-slate-800">
-          <file-text :size="22" class="text-brand-600" />
-          <span>试卷工坊</span>
-        </h2>
-        <span class="hidden text-xs text-slate-500 sm:inline">
-          Markdown 人工校对 · AI 结构化入库 · 多维细目表组卷与三件套导出
-        </span>
-      </div>
-
       <div class="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-2xs">
         <button
+          type="button"
+          :aria-pressed="activeTab === 'proofread'"
           class="flex cursor-pointer items-center gap-1.5 rounded-lg border-none px-4 py-2 text-sm font-medium transition-all"
           :class="
             activeTab === 'proofread'
@@ -125,10 +117,12 @@ watch(
           "
           @click="switchTab('proofread')"
         >
-          <file-edit :size="15" />
+          <file-edit :size="15" aria-hidden="true" />
           <span>导入校对</span>
         </button>
         <button
+          type="button"
+          :aria-pressed="activeTab === 'compose'"
           class="flex cursor-pointer items-center gap-1.5 rounded-lg border-none px-4 py-2 text-sm font-medium transition-all"
           :class="
             activeTab === 'compose'
@@ -137,7 +131,7 @@ watch(
           "
           @click="switchTab('compose')"
         >
-          <table-properties :size="15" />
+          <table-properties :size="15" aria-hidden="true" />
           <span>细目表组卷</span>
           <el-badge v-if="paperStore.count > 0" :value="paperStore.count" type="primary" class="ml-1" />
         </button>

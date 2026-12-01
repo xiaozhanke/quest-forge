@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router'
-import { useAuthStore } from '@/stores/auth'
 import {
   UploadCloud,
   ChevronRight,
@@ -21,7 +20,6 @@ defineOptions({
 })
 
 const router = useRouter()
-const authStore = useAuthStore()
 const paperUploadVisible = ref(false)
 const balance = ref<DeepSeekBalance | null>(null)
 const loadingBalance = ref(false)
@@ -29,8 +27,6 @@ const loadingBalance = ref(false)
 // 注入打开用户中心的函数
 const openUserCenter = inject<(tab: 'profile' | 'security' | 'api') => void>('OPEN_USER_CENTER')
 const onUserCenterClosed = inject<(callback: () => void) => void>('ON_USER_CENTER_CLOSED')
-
-const userNickname = computed(() => authStore.profile?.nickname || '用户')
 
 const recentActivities = ref([
   {
@@ -95,15 +91,6 @@ const handleRefreshBalance = async () => {
   await loadBalance()
 }
 
-// 动态问候语
-const greeting = computed(() => {
-  const hour = new Date().getHours()
-  if (hour >= 5 && hour < 12) return '早上好'
-  if (hour >= 12 && hour < 14) return '中午好'
-  if (hour >= 14 && hour < 19) return '下午好'
-  return '晚上好'
-})
-
 // 余额状态文本
 const balanceStatusText = computed(() => {
   if (loadingBalance.value) return '加载中...'
@@ -123,24 +110,14 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="animate-slide-up mx-auto max-w-6xl px-6 pt-8 pb-20">
-    <header class="mb-12">
-      <h1 class="mb-2 text-3xl font-bold tracking-tight text-slate-900">
-        {{ greeting }}, <span class="text-brand-600">{{ userNickname }}</span>
-      </h1>
-      <p class="text-slate-500">
-        您的智能备课工作台已就绪。DeepSeek 智脑为您处理了
-        <span class="font-medium text-slate-900 tabular-nums">12</span> 道新试题。
-      </p>
-    </header>
-
+  <div class="animate-slide-up mx-auto flex w-full flex-1 flex-col pt-6 pb-4">
     <!-- 快捷操作网格 -->
-    <div class="mb-12 grid grid-cols-1 gap-6 md:grid-cols-3">
+    <div class="mb-6 grid grid-cols-1 gap-6 md:grid-cols-3">
       <!-- 操作卡片 1: 上传 -->
       <button
         type="button"
         aria-label="智能导入：拖拽上传 Word 试卷，AI 自动解析试题结构"
-        class="group from-brand-600 to-brand-700 relative flex min-h-64 cursor-pointer flex-col justify-between overflow-hidden rounded-3xl border-none bg-linear-to-br p-8 text-left shadow-lg transition-all duration-300 hover:-translate-y-1 hover:shadow-xl motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+        class="group from-brand-600 to-brand-700 relative flex min-h-64 cursor-pointer flex-col justify-between overflow-hidden rounded-2xl border-none bg-linear-to-br p-8 text-left shadow-lg transition-all duration-300 hover:-translate-y-1 hover:shadow-xl motion-reduce:transition-none motion-reduce:hover:translate-y-0"
         @click="openUploadModal"
       >
         <div
@@ -168,7 +145,7 @@ onMounted(() => {
       <button
         type="button"
         aria-label="资源题库：管理精选试题资源，支持编辑、打标、查重"
-        class="group hover:border-brand-200 relative flex min-h-64 cursor-pointer flex-col justify-between overflow-hidden rounded-3xl border border-slate-200 bg-white p-8 text-left shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-xl motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+        class="group hover:border-brand-200 relative flex min-h-64 cursor-pointer flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white p-8 text-left shadow-2xs transition-all duration-300 hover:-translate-y-1 hover:shadow-xl motion-reduce:transition-none motion-reduce:hover:translate-y-0"
         @click="navigateTo('/bank')"
       >
         <div
@@ -194,7 +171,7 @@ onMounted(() => {
       <button
         type="button"
         aria-label="试卷工坊：可视化组卷，拖拽排版与一键导出"
-        class="group relative flex min-h-64 cursor-pointer flex-col justify-between overflow-hidden rounded-3xl border border-slate-200 bg-white p-8 text-left shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-green-200 hover:shadow-xl motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+        class="group relative flex min-h-64 cursor-pointer flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white p-8 text-left shadow-2xs transition-all duration-300 hover:-translate-y-1 hover:border-green-200 hover:shadow-xl motion-reduce:transition-none motion-reduce:hover:translate-y-0"
         @click="navigateTo('/studio')"
       >
         <div
@@ -216,8 +193,8 @@ onMounted(() => {
     </div>
 
     <!-- 分析 / 动态区域 -->
-    <div class="grid grid-cols-1 gap-8 lg:grid-cols-3">
-      <div class="rounded-3xl border border-slate-100 bg-white p-8 shadow-sm lg:col-span-2">
+    <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
+      <div class="rounded-2xl border border-slate-200 bg-white p-8 shadow-2xs lg:col-span-2">
         <div class="mb-6 flex items-center justify-between">
           <h3 class="text-lg font-bold text-slate-800">最近动态</h3>
           <button
@@ -250,7 +227,7 @@ onMounted(() => {
       </div>
 
       <!-- AI 余额卡片 -->
-      <div class="relative flex flex-col overflow-hidden rounded-3xl bg-slate-900 p-8 text-white">
+      <div class="relative flex flex-col overflow-hidden rounded-2xl bg-slate-900 p-8 text-white">
         <div class="bg-brand-500 absolute top-0 right-0 -mt-16 -mr-16 h-64 w-64 rounded-full opacity-20 blur-3xl"></div>
 
         <!-- 标题 -->

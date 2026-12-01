@@ -273,7 +273,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="flex flex-col gap-4 lg:h-[calc(100dvh-192px)] lg:min-h-[460px] lg:flex-row">
+  <div class="flex flex-col gap-4 lg:h-[calc(100dvh-170px)] lg:min-h-[460px] lg:flex-row">
     <!-- 左侧导入任务列表 -->
     <aside class="flex w-full shrink-0 flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs lg:h-full lg:min-h-0 lg:w-80">
       <div class="mb-3 flex items-center justify-between gap-2">

@@ -122,10 +122,6 @@ const navigateTo = async (path: string) => {
 const paperStore = usePaperStore()
 const paperQuestionsCount = computed(() => paperStore.count)
 
-// 滚动容器 Ref
-const mainContentRef = ref<HTMLElement | null>(null)
-provide('SCROLL_CONTAINER', mainContentRef)
-
 // 缓存视图 (keep-alive)
 const cachedViews = ref<string[]>([])
 watch(
@@ -144,16 +140,11 @@ watch(
 </script>
 
 <template>
-  <div
-    class="selection:bg-brand-100 selection:text-brand-900 flex h-dvh w-screen flex-col overflow-hidden bg-slate-50 text-slate-900"
-  >
-    <!-- 主内容区域 (滚动容器) -->
-    <main
-      ref="mainContentRef"
-      class="relative flex w-full flex-1 flex-col items-center overflow-x-hidden overflow-y-scroll"
-    >
-      <!-- 顶部导航栏 (在滚动容器内部，sticky 才能生效) -->
-      <div class="pointer-events-none sticky top-0 z-40 flex w-full justify-center px-4 pt-4">
+  <div class="selection:bg-brand-100 selection:text-brand-900 flex min-h-dvh w-full flex-col bg-slate-50 text-slate-900">
+    <!-- 主内容区域 -->
+    <main class="relative flex w-full flex-1 flex-col items-center overflow-x-clip">
+      <!-- 顶部导航栏 -->
+      <div class="pointer-events-none sticky top-0 z-40 flex w-full shrink-0 justify-center px-4 pt-4">
         <nav
           aria-label="主导航"
           class="pointer-events-auto flex h-14 w-full max-w-5xl items-center justify-between gap-1 rounded-full border border-white/50 bg-white/90 px-2 shadow-lg shadow-slate-200/50 backdrop-blur-xl"
@@ -260,7 +251,7 @@ watch(
         </nav>
       </div>
 
-      <div class="mx-auto w-full max-w-screen-2xl px-4">
+      <div class="mx-auto flex w-full max-w-screen-2xl flex-1 flex-col px-4">
         <router-view v-slot="{ Component }">
           <keep-alive :include="cachedViews">
             <component :is="Component" />

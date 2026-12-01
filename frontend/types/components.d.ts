@@ -38,6 +38,7 @@ declare module 'vue' {
     ElUpload: typeof import('element-plus/es')['ElUpload']
     MarkdownEditor: typeof import('./../src/components/markdown/MarkdownEditor.vue')['default']
     MarkdownRender: typeof import('./../src/components/markdown/MarkdownRender.vue')['default']
+    PageEmptyState: typeof import('./../src/components/common/PageEmptyState.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
     TablePagination: typeof import('./../src/components/table-pagination/index.vue')['default']

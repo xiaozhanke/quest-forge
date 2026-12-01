@@ -32,6 +32,7 @@ import {
 } from '@/api/paper'
 import { bindPaperBlueprint, getBlueprintTemplates, getPaperSpecification } from '@/api/blueprint'
 import { usePaperStore, type PaperBasketItem } from '@/stores/paper'
+import PageEmptyState from '@/components/common/PageEmptyState.vue'
 import { Grade, ReviewStatus, Subject } from '@/enums/modules/common'
 import { ExamSpec } from '@/enums/modules/paper'
 import { DifficultyLevel, QuestionType } from '@/enums/modules/question'
@@ -748,7 +749,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="flex flex-col gap-4">
+  <div class="flex flex-1 flex-col gap-3">
     <!-- 顶部试卷选择与操作栏 -->
     <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
       <div class="flex flex-wrap items-center gap-2.5">
@@ -1210,17 +1211,18 @@ onMounted(async () => {
     </div>
 
     <!-- 空试卷提示 -->
-    <div
+    <page-empty-state
       v-else
-      class="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-white py-20 text-center text-slate-500"
+      :icon="Download"
+      title="请选择已有试卷，或从试题篮新建一份组卷"
+      description="支持套用上海生物学等级考 (7:2:1) / 合格考 (8:1:1) 蓝图并实时校验"
     >
-      <download :size="36" class="mb-3 opacity-30" />
-      <p class="text-base font-medium text-slate-600">请选择已有试卷，或从试题篮新建一份组卷</p>
-      <p class="mt-1 text-xs">支持套用上海生物学等级考 (7:2:1) / 合格考 (8:1:1) 蓝图并实时校验</p>
-      <el-button type="primary" class="mt-4" @click="openCreatePaperDialog">
-        <span class="flex items-center gap-1"><plus :size="15" /> 新建组卷</span>
-      </el-button>
-    </div>
+      <template #actions>
+        <el-button type="primary" @click="openCreatePaperDialog">
+          <span class="flex items-center gap-1"><plus :size="15" /> 新建组卷</span>
+        </el-button>
+      </template>
+    </page-empty-state>
 
     <!-- 新建组卷弹窗 -->
     <el-dialog v-model="createDialogVisible" title="从试题篮新建试卷" width="520px" align-center>

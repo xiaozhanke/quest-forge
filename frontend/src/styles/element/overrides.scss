@@ -171,6 +171,15 @@
   }
 }
 
+// DatePicker 日期选择器（与 Input / Select 保持 38px 等高）
+.el-date-editor.el-input {
+  height: auto;
+
+  .el-input__wrapper {
+    min-height: 38px;
+  }
+}
+
 // Input Number 数字输入框
 .el-input-number__increase,
 .el-input-number__decrease {
