@@ -24,10 +24,6 @@ public final class PermissionCode {
      */
     public static final String PAPER_GENERATE = "paper:generate";
     /**
-     * 数据分析
-     */
-    public static final String DATA_ANALYSIS = "data:analysis";
-    /**
      * 用户管理
      */
     public static final String USER_MANAGE = "user:manage";
