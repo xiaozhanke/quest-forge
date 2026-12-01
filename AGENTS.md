@@ -23,7 +23,8 @@
 
 项目已完成向 [architecture.md](./architecture.md) 目标架构的全阶段核心重构：
 
-* **基础设施与安全**：`PostgreSQL + Flyway (V1～V4)`、`ddl-auto: validate`、PostgreSQL 独立测试库（`quest_forge_test`，`test` profile）、JWT RSA PEM 密钥文件持久化、`FileStorage`/`LocalFileStorage` 固定目录分片、AES-256-GCM 加密存储 `UserAiCredential`、收窄接口鉴权并由 `ArchitectureConstraintTest` (ArchUnit) 守卫分层与软删除。
+* **基础设施与安全**：`PostgreSQL + Flyway (V1～V5)`、`ddl-auto: validate`、PostgreSQL 独立测试库（`quest_forge_test`，`test` profile）、有状态 Session + `HttpOnly` Cookie（`QUEST_FORGE_SESSION`）+ Spring Session JDBC（PostgreSQL 持久化 `SPRING_SESSION` / `SPRING_SESSION_ATTRIBUTES`）+ `csrf.spa()`（`XSRF-TOKEN` / `X-XSRF-TOKEN`）、用户状态/权限变更实时踢出活跃会话、`FileStorage`/`LocalFileStorage` 固定目录分片、AES-256-GCM 加密存储 `UserAiCredential`、收窄接口鉴权并由 `ArchitectureConstraintTest` (ArchUnit) 守卫分层与软删除。
+* **前后端解耦交付**：已解除前端构建产物打包入后端 `resources/static/` 的强绑定（`backend` 不再托管前端 SPA）；本地开发前端运行在 `http://localhost:5173/ui`，通过 Vite 代理（`/api`、`/swagger-ui`、`/v3/api-docs`）连接后端 `6060`。
 * **多阶段流水线与无状态 Worker**：`PaperImportJob` 状态机（`PENDING → PARSING_MD → MD_REVIEW → AI_STRUCTURING → COMPLETED/FAILED`）、`ai-service` 纯无状态 HTTP 文件流/ZIP 解析与上海 A4 规范 `.docx` 导出（`X-Internal-Token` 鉴权）、Java 后端 `llm/` 统一 LLM 编排与多维标注。
 * **新版题库、组卷蓝图与三件套导出**：`QuestionGroup` / `Question` / `PaperItem` 解耦模型、`KnowledgePoint` 多对多与 `CoreCompetencyDict`、三审三校流转、`SpecificationTableService` 蓝图校验与三件套（试卷 `.docx` + 答案评分 `.docx` + 多维细目表 `.xlsx`）导出。
 * **旧版兼容提示**：原有 `Paper` / `PaperQuestion` 接口保留做兼容过渡，**新增能力一律基于新版模型开发**，禁止回退使用旧的本地路径回调或向 Python 侧引入 LLM/数据库依赖。
@@ -34,8 +35,8 @@
 
 | 模块 | 目录 | 端口 | 技术栈 | 当前定位 |
 | :--- | :--- | :--- | :--- | :--- |
-| **Backend** | `backend/` | **6060** | Spring Boot 3.5.9 / Java 21 / Spring Security OAuth2 / JPA / PostgreSQL / Flyway / ArchUnit / PMD | 唯一业务大脑、认证中心、LLM 编排中心、细目表引擎、本地文件存储管理 |
-| **Frontend** | `frontend/` | **5173**（dev，打包挂载 `/ui`） | Vue 3 / TypeScript / Vite / Element Plus / TailwindCSS v4 / Pinia / CodeMirror 6 | 新版资源题库、试卷工坊（导入校对 + 细目表组卷与三件套导出）、试卷与系统管理 |
+| **Backend** | `backend/` | **6060** | Spring Boot 4.2.0 / Java 21 / Spring Security 7.2 (Session + HttpOnly Cookie + SPA CSRF) / Spring Session JDBC / JPA / PostgreSQL / Flyway / ArchUnit / PMD | 唯一业务大脑、有状态认证与会话中心（`/api/auth/*`）、LLM 编排中心、细目表引擎、本地文件存储管理 |
+| **Frontend** | `frontend/` | **5173**（独立部署/反向代理 `/ui`） | Vue 3 / TypeScript / Vite / Element Plus / TailwindCSS v4 / Pinia / CodeMirror 6 | 独立部署 SPA：Session Cookie + CSRF 认证客户端、新版资源题库、试卷工坊（导入校对 + 细目表组卷与三件套导出）、试卷与系统管理 |
 | **Doc Worker** | `ai-service/` | **6061** | FastAPI / MinerU（PDF）/ Pandoc & python-docx（DOCX） | 纯无状态文档 I/O Worker（文档转 Markdown+图片 ZIP；结构化 JSON 导出上海 A4 标准 `.docx`） |
 
 ### 常用开发与验收命令
@@ -50,11 +51,11 @@ docker compose up -d postgres
 # Backend（在 backend/ 目录下执行）
 ./mvnw spring-boot:run          # 开发启动（端口 6060，需 PostgreSQL 就绪）
 ./mvnw test pmd:check pmd:cpd-check   # 运行编译告警检查、全量测试（含 ArchUnit）与 PMD/CPD 扫描（需 PostgreSQL 就绪）
-./mvnw clean package            # 构建前端 dist/ 并拷贝至 static/ 后打一体化包
+./mvnw clean package            # 打包后端独立可执行 JAR（不再构建或打入前端静态产物）
 
 # Frontend（在 frontend/ 目录下执行）
 npm install                     # 安装依赖
-npm run dev                     # 启动 Vite 开发服务器（http://localhost:5173/ui）
+npm run dev                     # 启动 Vite 开发服务器（http://localhost:5173/ui，代理 /api 等至 6060）
 npm run type-check              # vue-tsc 类型检查
 npm run lint                    # ESLint 检查与修复
 npm run build                   # 类型检查 + 生产构建
@@ -71,10 +72,10 @@ uvicorn app.main:app --host 0.0.0.0 --port 6061 --reload
 
 ### 5.1 后端（`backend/`）
 * **注入与事务**：统一使用 `@Slf4j` 日志、`@RequiredArgsConstructor` 构造器注入与 `@Transactional` 声明式事务；保持 `spring.jpa.open-in-view: false`，严禁依赖 Controller/序列化阶段的懒加载。
-* **权限控制**：所有权限码集中定义在 `constant/PermissionCode.java`，业务接口按需挂载 `@PreAuthorize`。除明确标注的登录/OIDC/静态资源端点外，严禁对业务或内部上传接口配置宽泛的 `permitAll()`。
+* **权限控制**：所有权限码集中定义在 `constant/PermissionCode.java`，业务接口按需挂载 `@PreAuthorize`。除明确标注的认证引导端点（`GET /api/auth/csrf`、`GET /api/auth/session`、`POST /api/auth/login`、`POST /api/auth/logout`、`/error`）外，严禁对业务或内部上传接口配置宽泛的 `permitAll()`。
 * **软删除一致性**：基类 `BaseEntity` 包含 `deleted` 字段，实体迁移重构时必须显式配套 `@SQLDelete` 与 `@SQLRestriction("deleted = 0")`，禁止“有字段无过滤”的假软删。
 * **数据库变更**：迁入 PostgreSQL 后，所有表结构与索引变更统一通过 **Flyway** 迁移脚本管理，关闭无管控的 `ddl-auto: update`。
-* **密钥与凭证**：JWT RSA 密钥对持久化至外部 PEM/KeyStore 文件；用户级 AI API Key（`UserAiCredential`）必须加密落盘，且永不透传出 Java 后端。
+* **密钥与凭证**：Session 凭证通过 `HttpOnly` + `SameSite=Lax` Cookie 传输并持久化至 PostgreSQL `SPRING_SESSION`；用户级 AI API Key（`UserAiCredential`）必须经 AES-256-GCM 加密落盘，且永不透传出 Java 后端。
 
 ### 5.2 前端（`frontend/`）
 * **自动生成类型文件**：`frontend/types/auto-imports.d.ts` 与 `frontend/types/components.d.ts` 由 Vite 插件自动生成，**禁止手动编辑**。

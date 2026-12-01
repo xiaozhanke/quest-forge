@@ -16,11 +16,7 @@ if command -v docker >/dev/null 2>&1 && docker inspect -f '{{.State.Running}}' q
     docker exec quest-forge-postgres psql -U "${DB_USERNAME:-quest_forge}" -d postgres -c "CREATE DATABASE quest_forge_test;"
   fi
 fi
-MVN_ARGS=()
-if [ -f "/tmp/quest-forge-mvn-settings.xml" ] && [ ! -r "$HOME/.m2/settings.xml" ]; then
-  MVN_ARGS=(-s /tmp/quest-forge-mvn-settings.xml -o)
-fi
-./mvnw ${MVN_ARGS[@]+"${MVN_ARGS[@]}"} test pmd:check pmd:cpd-check
+./mvnw test pmd:check pmd:cpd-check
 
 echo "=========================================="
 echo "2/3 Frontend 质量门禁（vue-tsc + ESLint + Vite 构建）"

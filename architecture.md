@@ -14,7 +14,7 @@ Quest Forge（试题熔炉）是一套面向中学教研与教师群体的**试�
 2. **纯无状态文档 Worker**：Python 服务（`ai-service` / Doc Worker）剥离所有业务逻辑与 LLM 调用，收敛为纯粹、无状态的文档格式转换与排版引擎（MinerU / Pandoc / `python-docx`）。
 3. **人机协同的多阶段流水线**：将“原文件解析”与“AI 结构化拆题标注”解耦，把**试卷工坊 Markdown 人工校对**作为一等环节引入主链路，保证后续题库入库质量。
 4. **PostgreSQL 单库极简基础设施**：利用 PostgreSQL 关系约束、`JSONB`、递归 CTE 与全文检索能力同时承载结构化与半结构化数据，不引入 MongoDB；跨服务文件交互采用 HTTP 文件流与 ZIP 包，不引入 MinIO 等额外对象存储中间件。
-5. **安全边界收敛与可运维性**：保留 OAuth2 AS + OIDC 三链路认证并持久化 RSA 密钥；收窄内部接口暴露面；用 Flyway 管理数据库演进。
+5. **安全边界收敛与可运维性**：采用有状态 Session + `HttpOnly` Cookie + Spring Session JDBC + `csrf.spa()` 统一安全架构，收窄内部接口暴露面，用 Flyway 管理数据库演进。
 
 ---
 
@@ -24,11 +24,11 @@ Quest Forge（试题熔炉）是一套面向中学教研与教师群体的**试�
 
 ```mermaid
 flowchart TB
-    User["教师 / 教研员浏览器"] -->|"HTTPS / OIDC PKCE / REST & SSE"| FE["Frontend (Vue 3 + CodeMirror 6 + Element Plus)"]
-    FE -->|"REST API (/api/**) & SSE 进度流"| BE["Backend 业务大脑 (Spring Boot 3.5 + Java 21)"]
+    User["教师 / 教研员浏览器"] -->|"HTTPS / Cookie Session + CSRF / REST & SSE"| FE["Frontend (Vue 3 + CodeMirror 6 + Element Plus)"]
+    FE -->|"REST API (/api/**) & SSE 进度流"| BE["Backend 业务大脑 (Spring Boot 4.2 + Java 21)"]
 
     subgraph BackendCore["Backend 核心职责"]
-        Auth["认证中心 (OAuth2 AS + OIDC + 持久化 RSA)"]
+        Auth["认证与会话中心 (Session + HttpOnly Cookie + Spring Session JDBC)"]
         Job["导入状态机 (PaperImportJob)"]
         LLM["LLM 编排引擎 (DeepSeek / OpenAI 兼容)"]
         Domain["题库与组卷领域服务 (母题 / 题组 / 细目表)"]
@@ -56,8 +56,8 @@ flowchart TB
 
 | 模块 | 职责范围（应当做什么） | 明确禁止边界（不做什么） |
 | :--- | :--- | :--- |
-| **Frontend (`frontend/`)** | 用户交互、OIDC 登录态管理、试卷上传与 SSE 进度展示、**试卷工坊 Markdown 校对编辑器**、题库多维检索、**细目表蓝图驱动组卷与实时校验** | 不直接调用外部 LLM API、不存储明文密钥 |
-| **Backend (`backend/`)** | OAuth2/OIDC 认证授权、文件存储与鉴权分发、`PaperImportJob` 状态机、直接调用 LLM 完成结构化拆题与多维标注、母题/情境题组/试卷管理、细目表统计校验与三件套数据组装 | 不直接运行重型本地 PDF OCR（MinerU）或 Word 底层 XML/排版引擎 |
+| **Frontend (`frontend/`)** | 用户交互、Session + CSRF 登录态管理、试卷上传与 SSE 进度展示、**试卷工坊 Markdown 校对编辑器**、题库多维检索、**细目表蓝图驱动组卷与实时校验** | 不直接调用外部 LLM API、不存储明文密钥 |
+| **Backend (`backend/`)** | Session + HttpOnly Cookie 认证授权、文件存储与鉴权分发、`PaperImportJob` 状态机、直接调用 LLM 完成结构化拆题与多维标注、母题/情境题组/试卷管理、细目表统计校验与三件套数据组装 | 不直接运行重型本地 PDF OCR（MinerU）或 Word 底层 XML/排版引擎 |
 | **Doc Worker (`ai-service/`)** | ① 接收 `.pdf`/`.docx` 文件流，异步转换输出 `content.md` 与 `images/*` 并打包 ZIP；② 接收结构化试卷 JSON，渲染导出符合上海 A4 规范的 Word/PDF | **不连数据库、不保存业务枚举、不接收用户 API Key、不调用 LLM、不在单例上保留任务状态** |
 
 ### 2.2 解析/导出适配层抽象（面向未来演进）
@@ -240,13 +240,15 @@ Doc Worker 对内提供标准 REST 接口，所有请求必须在 Header 携带 
 
 ## 6. 认证、授权与安全架构
 
-1. **保留 OAuth2 Authorization Server + OIDC 三链路**：
-   * 继续保持 `authorizationServerSecurityFilterChain`（`HIGHEST_PRECEDENCE`）、`resourceServerFilterChain`（`@Order(1)`，无状态 JWT）、`defaultSecurityFilterChain`（`@Order(2)`，Session + CSRF）协同工作。
-2. **RSA 密钥持久化（修复重启 Token 失效）**：
-   * 废弃 `JwtConfig` 每次启动调用 `KeyPairGenerator` 随机生成内存密钥的做法。
-   * 新增配置 `app.security.jwt.key-location`（默认如 `./config/jwt-rsa.pem` 或 PKCS#12 KeyStore）：应用启动时优先加载该密钥文件；若首次启动文件不存在，则自动生成 2048 位 RSA 密钥对并以受限文件权限落盘复用；生产环境支持通过环境变量/挂载卷注入固定密钥。
+1. **统一单链有状态认证与会话持久化（Spring Session JDBC）**：
+   * `SecurityConfig` 仅维护一条 `SecurityFilterChain`，禁用 `formLogin`、`httpBasic` 与默认 `logout`，采用 `SessionCreationPolicy.IF_REQUIRED`，并通过 `HttpSessionSecurityContextRepository` 持久化认证上下文。
+   * 会话存储接入 Spring Session JDBC（`SPRING_SESSION` / `SPRING_SESSION_ATTRIBUTES`，Flyway `V5` 管理），`QUEST_FORGE_SESSION` Cookie 固定配置 `HttpOnly` 与 `SameSite=Lax`（生产环境强制 `Secure=true`），服务端登录成功执行 `request.changeSessionId()` 防止会话固定攻击。
+   * 仅放行 `GET /api/auth/csrf`、`POST /api/auth/login`、`POST /api/auth/logout` 与 `/error`；`/actuator/**` 限定 `ROLE_ADMIN`，其余接口一律 `.authenticated()`。
+2. **SPA CSRF 防护与登录安全策略**：
+   * 启用 Spring Security `CsrfConfigurer::spa`，通过 `GET /api/auth/csrf` 下发前端可读 `XSRF-TOKEN` Cookie，所有写请求校验 `X-XSRF-TOKEN` 请求头。
+   * 密码校验失败（`BadCredentialsException`）通过 `PlatformUserRepository.incrementFailedLoginAttempts` 原子累加失败次数，连续 5 次触发 30 分钟临时锁定；管理员停用、锁定、删除用户、修改角色或重置密码时，经 `FindByIndexNameSessionRepository` 实时清理目标用户活跃 Session，保证权限与状态变更立即生效。
 3. **收窄匿名放行与补齐接口级鉴权**：
-   * **移除 `/api/webhook/**` 与 `/api/files/**` 的 `permitAll()`**：Java 主动向 Worker 拉取结果，无需对外暴露免认证 Webhook；`/api/files/**` 恢复为需登录认证访问（对于 Markdown 内嵌图片，由前端或受控短期签名 Token/Cookie 携带鉴权）。
+   * **移除 `/api/webhook/**` 与 `/api/files/**` 的 `permitAll()`**：Java 主动向 Worker 拉取结果，无需对外暴露免认证 Webhook；`/api/files/**` 恢复为需登录认证访问（同源/代理会话 Cookie 自动携带鉴权）。
    * 在 `PaperController`、`QuestionController`、`ImportJobController` 等核心控制器全面落实 `@PreAuthorize("hasAuthority(...)")`。
 4. **用户 AI 凭证保护**：
    * `UserAiCredential.apiKey` 使用环境变量注入的主密钥（AES-256-GCM）加密后存库；仅在 Java 后端发起 LLM 请求的瞬间在内存中解密，**绝对不再向 Python Worker 或前端下发完整明文 Key**。
@@ -259,7 +261,7 @@ Doc Worker 对内提供标准 REST 接口，所有请求必须在 Header 携带 
 
 ### Phase 1：基础设施与安全加固
 * 接入 **PostgreSQL** 与 **Flyway**，建立首版基础迁移脚本，关闭 `ddl-auto: update`。
-* 修复 `JwtConfig`：**RSA 密钥持久化落盘**，确保重启不失效。
+* 重构认证体系为 **Session + HttpOnly Cookie + Spring Session JDBC + `csrf.spa()`**，支持会话防固定与用户变更实时踢出。
 * 统一 `FileStorage` 接口与 `app.storage.local-dir` 固定存储路径，整理历史 `./files` 与 `backend/files` 目录分裂。
 * 加密存储 `UserAiCredential`，收窄 `/api/files/**` 鉴权并清理不再使用的 `/api/webhook/**` 放行。
 
