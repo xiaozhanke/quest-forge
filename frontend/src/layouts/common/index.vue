@@ -109,6 +109,8 @@ const navItems = computed(() => [
   },
 ])
 
+const visibleNavItems = computed(() => navItems.value.filter((item) => item.show))
+
 const handleLogout = async () => {
   await authStore.logout()
   await router.push('/login')
@@ -170,26 +172,29 @@ watch(
 
           <!-- 导航链接 -->
           <div
-            class="flex flex-1 items-center justify-between rounded-full bg-slate-100/50 p-1 sm:flex-none sm:justify-start"
+            class="nav-pill-track relative flex flex-1 items-center justify-between rounded-full bg-slate-100/50 p-1 sm:flex-none sm:justify-start"
           >
-            <template v-for="item in navItems" :key="item.path">
-              <button
-                v-if="item.show"
-                type="button"
-                :aria-current="item.isActive ? 'page' : undefined"
-                class="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-full border-none bg-transparent px-1 py-1.5 text-sm font-medium whitespace-nowrap transition-all active:scale-95 sm:flex-none sm:px-3 lg:px-5"
-                :class="[
-                  item.isActive
-                    ? 'text-brand-600 bg-white shadow-sm'
-                    : 'text-slate-500 hover:bg-white/50 hover:text-slate-800',
-                ]"
-                @click="navigateTo(item.path)"
+            <button
+              v-for="item in visibleNavItems"
+              :key="item.path"
+              type="button"
+              :aria-current="item.isActive ? 'page' : undefined"
+              class="nav-pill-item group relative z-10 flex flex-1 cursor-pointer items-center justify-center rounded-full border border-transparent bg-transparent px-1 py-1.5 text-sm font-medium whitespace-nowrap transition-colors duration-200 sm:flex-none sm:px-3 lg:px-5"
+              :class="[
+                item.isActive
+                  ? 'text-brand-600'
+                  : 'text-slate-500 hover:bg-white/50 hover:text-slate-800',
+              ]"
+              @click="navigateTo(item.path)"
+            >
+              <span
+                class="flex items-center justify-center gap-2 motion-safe:transition-transform motion-safe:duration-150 motion-safe:group-active:scale-95"
               >
                 <!-- 动态组件渲染图标 -->
                 <component :is="item.icon" :size="16" aria-hidden="true" />
                 <span class="hidden sm:inline">{{ item.label }}</span>
-              </button>
-            </template>
+              </span>
+            </button>
           </div>
 
           <!-- 右侧操作区 -->
@@ -263,3 +268,50 @@ watch(
     <user-center v-model="userCenterVisible" :initial-tab="userCenterInitialTab" />
   </div>
 </template>
+
+<style scoped>
+.nav-pill-track {
+  anchor-scope: --qf-primary-nav-active;
+}
+
+.nav-pill-item[aria-current='page'] {
+  anchor-name: --qf-primary-nav-active;
+}
+
+.nav-pill-track:has(.nav-pill-item[aria-current='page'])::before {
+  content: '';
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+  position-anchor: --qf-primary-nav-active;
+  /* 使用逻辑 inset 与 self-start/self-end 贴合锚点四边，避免使用不可过渡的 position-area */
+  inset-block-start: anchor(self-start);
+  inset-block-end: anchor(self-end);
+  inset-inline-start: anchor(self-start);
+  inset-inline-end: anchor(self-end);
+  border-radius: 9999px;
+  background-color: #ffffff;
+  /* 透明边框在常规模式不可见，在 forced-colors 高对比度模式下自动渲染为可见选中边框 */
+  border: 1px solid transparent;
+  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .nav-pill-track:has(.nav-pill-item[aria-current='page'])::before {
+    transition: inset 0.3s cubic-bezier(0.32, 0.72, 0, 1);
+  }
+}
+
+/* 不支持 CSS Anchor Positioning 的浏览器优雅回退至静态白底胶囊 */
+@supports not (position-anchor: --qf-primary-nav-active) {
+  .nav-pill-track::before {
+    content: none;
+  }
+
+  .nav-pill-item[aria-current='page'] {
+    background-color: #ffffff;
+    border: 1px solid transparent;
+    box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  }
+}
+</style>
