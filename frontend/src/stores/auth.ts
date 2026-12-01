@@ -1,188 +1,127 @@
 import router from '@/router'
 import { defineStore } from 'pinia'
-import type { User } from 'oidc-client-ts'
-import { oidcService } from '@/services/oidcService'
 import type { LoginForm, UserProfile } from '@/types/auth'
 import * as AuthApi from '@/api/auth'
 
-interface AuthStore {
-  oidcUser: User | null
+interface AuthStoreState {
   userProfile: UserProfile | null
+  initialized: boolean
   isLoading: boolean
-  oidcEventsInitialized: boolean
   sessionAbortController: AbortController | null
 }
 
+/** 判断浏览器 Cookie 中是否已存在 XSRF-TOKEN */
+function hasXsrfCookie(): boolean {
+  if (typeof document === 'undefined' || !document.cookie) {
+    return false
+  }
+  return document.cookie.split(';').some((entry) => entry.trim().startsWith('XSRF-TOKEN='))
+}
+
+let inflightInitPromise: Promise<void> | null = null
+let inflightProfilePromise: Promise<void> | null = null
+
 export const useAuthStore = defineStore('auth', {
-  state: (): AuthStore => ({
-    oidcUser: null,
+  state: (): AuthStoreState => ({
     userProfile: null,
-    isLoading: true, // 应用启动时，默认为加载中
-    oidcEventsInitialized: false, // oidc 事件已初始化
-    sessionAbortController: null, // 会话中止控制器
+    initialized: false,
+    isLoading: false,
+    sessionAbortController: null,
   }),
 
   getters: {
-    // !!state.user 检查用户对象是否存在
-    // !state.user.expired 检查 token 是否过期
-    isAuthenticated: (state) => !!state.oidcUser && !state.oidcUser.expired,
-    // 直接从 user.profile 中获取用户信息
-    // userProfile: (state) => state.oidcUser?.profile,
-    // 获取 access token，用于 API 请求
-    accessToken: (state) => state.oidcUser?.access_token,
+    isAuthenticated: (state) => !!state.userProfile,
     profile: (state): UserProfile | null => state.userProfile,
   },
 
   actions: {
-    // 内部 action，用于处理用户成功加载后的所有逻辑
-    async handleUserLoaded(user: User | null) {
-      // 重置会话中止控制器
-      this.sessionAbortController = null
-      this.oidcUser = user
-      if (user && !user.expired) {
-        await this.fetchUserProfile()
+    /** 初始化会话：单次请求同步 CSRF Cookie 并静默探测登录态（支持并发去重，未登录零 401） */
+    async initSession() {
+      if (inflightInitPromise) {
+        return inflightInitPromise
       }
+      inflightInitPromise = (async () => {
+        this.isLoading = true
+        try {
+          const session = await AuthApi.getAuthSession()
+          if (session.authenticated && session.user) {
+            this.userProfile = session.user
+            this.sessionAbortController = null
+          } else {
+            this.userProfile = null
+          }
+        } catch {
+          this.userProfile = null
+        } finally {
+          this.initialized = true
+          this.isLoading = false
+          inflightInitPromise = null
+        }
+      })()
+      return inflightInitPromise
     },
 
-    // 内部 action，用于处理用户登出或会话失效后的所有清理逻辑
-    handleUserUnloaded() {
-      this.oidcUser = null
-      this.userProfile = null
-    },
-
-    // 初始化 OIDC 事件监听器
-    initOidcEvents() {
-      if (this.oidcEventsInitialized) return
-      this.oidcEventsInitialized = true
-
-      // 静默刷新或通过回调获取到新用户时触发
-      oidcService.events.addUserLoaded(async (user) => {
-        console.log('OIDC 事件：用户加载完成')
-        await this.handleUserLoaded(user)
-      })
-
-      // 用户登出或会话丢失时触发
-      oidcService.events.addUserUnloaded(() => {
-        console.log('OIDC 事件：用户卸载')
-        this.handleUserUnloaded()
-      })
-
-      // access token 过期且静默刷新失败时触发
-      oidcService.events.addAccessTokenExpired(async () => {
-        console.error('访问令牌已过期，无法续订。正在注销。')
-        await this.logout()
-      })
-    },
-
+    /** 刷新当前已登录用户的资料（用于个人资料修改后同步状态） */
     async fetchUserProfile() {
       if (!this.isAuthenticated) {
         this.userProfile = null
         return
       }
-      try {
-        const user = await AuthApi.getCurrentUser()
-        this.userProfile = {
-          id: user.id,
-          username: user.username,
-          nickname: user.nickname,
-          phone: user.phone,
-          email: user.email,
-          avatar: user.avatar,
-          description: user.description,
-          roles: user.roles,
+      if (inflightProfilePromise) {
+        return inflightProfilePromise
+      }
+      inflightProfilePromise = (async () => {
+        try {
+          this.userProfile = await AuthApi.getCurrentUser()
+        } catch (error) {
+          ElNotification.error('获取用户信息失败:' + String(error))
+          this.userProfile = null
+        } finally {
+          inflightProfilePromise = null
         }
-      } catch (error) {
-        ElNotification.error('获取用户信息失败:' + String(error))
-        this.userProfile = null
-      }
+      })()
+      return inflightProfilePromise
     },
 
-    // 应用加载时，从 authService 加载用户信息
-    async loadUser() {
-      this.initOidcEvents()
-      this.isLoading = true
-      try {
-        const user = await oidcService.getUser()
-        await this.handleUserLoaded(user)
-      } catch (error) {
-        console.error('加载用户信息失败:', error)
-        this.handleUserUnloaded()
-      } finally {
-        this.isLoading = false
-      }
-    },
-
-    // 用户名密码登录
-    async passwordLogin(params: LoginForm): Promise<void> {
-      // 重置会话中止控制器
+    /** 用户名密码登录：确保已获取 CSRF Cookie，登录成功后再次同步最新 CSRF Cookie */
+    async login(params: LoginForm) {
       this.sessionAbortController = null
-      // 调用后端登录接口
-      await AuthApi.login(params)
-      // 成功后，后端会在浏览器中设置会话 Cookie
+      if (!hasXsrfCookie()) {
+        await AuthApi.fetchCsrfToken()
+      }
+      const user = await AuthApi.login(params)
+      this.userProfile = user
+      this.initialized = true
+      await AuthApi.fetchCsrfToken()
+      return user
     },
 
-    // 触发 OAuth2 授权码流程
-    async oauth2Authorize() {
-      // 重置会话中止控制器
-      this.sessionAbortController = null
-      // 在重定向前保存目标路径
-      const redirectPath = router.currentRoute.value.query.fullPath
-      await oidcService.handleAuthorizationRedirect({ state: { redirectPath } })
-    },
-
-    // 登出
+    /** 退出登录：销毁服务端 Session，清理本地状态并跳转到登录页 */
     async logout() {
-      // 重置会话中止控制器
       this.sessionAbortController = null
       try {
-        // 先调用后端的登出API，让会话失效
         await AuthApi.logout()
-      } catch {
       } finally {
-        // 清理本地状态
-        this.handleUserUnloaded()
-        // 触发 OIDC 的登出重定向
-        await oidcService.handleLogoutRedirect()
-      }
-    },
-
-    // OAuth2 授权回调处理
-    async handleOAuth2Callback() {
-      try {
-        const user = await oidcService.handleAuthorizationCallback()
-        if (user && !user.expired) {
-          // 从 state 中获取重定向前保存的路径
-          const state = user.state as { redirectPath?: string } | undefined
-          const redirectPath = state?.redirectPath || '/'
-          await router.push(redirectPath)
-        } else {
-          throw new Error('登录成功，但获取到的用户信息无效或已过期。')
+        this.userProfile = null
+        if (router.currentRoute.value.name !== 'PasswordLogin') {
+          await router.replace('/login')
         }
-      } catch (error) {
-        console.error('登录回调处理失败:', error)
-        this.handleUserUnloaded()
-        await router.push('/login')
       }
     },
 
-    // 会话过期处理
+    /** 会话过期处理：中止在途请求、清理用户信息、弹窗提示并跳转登录页 */
     async handleSessionExpired() {
       if (this.sessionAbortController) {
-        console.warn('会话过期处理已在进行中，忽略重复调用。')
         return
       }
-      // 创建会话中止控制器并中止后续请求
       this.sessionAbortController = new AbortController()
       this.sessionAbortController.abort('由于会话过期，请求被取消。')
-      // 清理用户
-      this.handleUserUnloaded()
-      await oidcService.removeUser()
-      await ElMessageBox.alert('未授权或登录已过期，请重新登录', '认证失败', {
+      this.userProfile = null
+      await ElMessageBox.alert('登录状态已失效或被撤销，请重新登录', '认证失败', {
         type: 'error',
-        confirmButtonText: '重新登录',
+        confirmButtonText: '前往登录',
       })
-      // 重定向到登录页
-      await router.push('/login')
+      await router.replace('/login')
     },
   },
 })

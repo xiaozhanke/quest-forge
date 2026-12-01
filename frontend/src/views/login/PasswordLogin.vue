@@ -1,9 +1,17 @@
 <script setup lang="ts">
+import { reactive, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import type { FormInstance, FormRules } from 'element-plus'
+import { ArrowRight, Lock, User } from 'lucide-vue-next'
 import { useAuthStore } from '@/stores/auth'
 import type { LoginForm } from '@/types/auth'
-import { User, Lock, ArrowRight } from 'lucide-vue-next'
-import type { FormInstance, FormRules } from 'element-plus'
 
+defineOptions({
+  name: 'PasswordLogin',
+})
+
+const route = useRoute()
+const router = useRouter()
 const authStore = useAuthStore()
 const loginFormRef = ref<FormInstance>()
 
@@ -19,30 +27,48 @@ const loginRules = reactive<FormRules<LoginForm>>({
 
 const isLoading = ref(false)
 
-const handleLogin = async () => {
-  if (!loginFormRef.value) return
+/** 校验并归一化登录成功后的跳转路径，拒绝外链与 /login 死循环 */
+function resolveSafeRedirectPath(rawPath: unknown): string {
+  if (
+    typeof rawPath !== 'string' ||
+    !rawPath.startsWith('/') ||
+    rawPath.startsWith('//') ||
+    rawPath.startsWith('/login')
+  ) {
+    return '/'
+  }
+  return rawPath
+}
 
-  await loginFormRef.value.validate(async (valid) => {
-    if (valid) {
-      isLoading.value = true
-      try {
-        // 用户名密码登录
-        await authStore.passwordLogin(loginForm)
-        // 登录成功后，触发 OAuth2 授权流程
-        await authStore.oauth2Authorize()
-      } catch {
-      } finally {
-        isLoading.value = false
-      }
-    }
-  })
+const handleLogin = async () => {
+  if (isLoading.value || !loginFormRef.value) {
+    return
+  }
+
+  const valid = await loginFormRef.value.validate().catch(() => false)
+  if (!valid) {
+    return
+  }
+
+  isLoading.value = true
+  try {
+    await authStore.login({
+      username: loginForm.username.trim(),
+      password: loginForm.password,
+    })
+    await router.replace(resolveSafeRedirectPath(route.query.redirect))
+  } catch {
+    // 认证与网络异常已由 request.ts 全局响应拦截器统一提示
+  } finally {
+    isLoading.value = false
+  }
 }
 </script>
 
 <template>
   <div class="w-full">
     <div class="mb-10">
-      <h2 class="mb-2 text-3xl font-bold text-slate-900">欢迎回来</h2>
+      <h2 class="mb-2 text-3xl font-bold text-slate-900">试题熔炉</h2>
       <p class="text-slate-500">请登录您的账户以继续</p>
     </div>
 

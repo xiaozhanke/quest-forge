@@ -8,14 +8,35 @@ declare module 'axios' {
   interface AxiosRequestConfig {
     // 是否开启全局遮罩
     showLoading?: boolean
-    // 是否跳过认证
+    // 是否跳过认证过期处理
     noAuth?: boolean
+    // 是否静默异常（不触发全局 ElNotification）
+    silent?: boolean
   }
+}
+
+const CSRF_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
+
+/** 从 document.cookie 中读取并解码指定名称的 Cookie 值 */
+function readCookie(name: string): string | null {
+  if (typeof document === 'undefined' || !document.cookie) {
+    return null
+  }
+  const prefix = `${name}=`
+  for (const rawEntry of document.cookie.split(';')) {
+    const entry = rawEntry.trim()
+    if (entry.startsWith(prefix)) {
+      return decodeURIComponent(entry.slice(prefix.length))
+    }
+  }
+  return null
 }
 
 const instance = axios.create({
   timeout: 30000,
   withCredentials: true,
+  xsrfCookieName: 'XSRF-TOKEN',
+  xsrfHeaderName: 'X-XSRF-TOKEN',
   baseURL: import.meta.env.VITE_API_ROOT,
   // 自定义参数序列化逻辑，处理 GET 请求空参数
   paramsSerializer: {
@@ -57,10 +78,12 @@ instance.interceptors.request.use(
       // 将中止信号附加到请求上
       config.signal = authStore.sessionAbortController.signal
     }
-    if (config.noAuth !== true) {
-      const token = authStore.accessToken
-      if (token) {
-        config.headers.Authorization = `Bearer ${token}`
+    // 对变更类请求兜底写入 X-XSRF-TOKEN，配合 Spring Security csrf.spa()
+    const method = (config.method || 'GET').toUpperCase()
+    if (CSRF_METHODS.has(method)) {
+      const xsrfToken = readCookie('XSRF-TOKEN')
+      if (xsrfToken) {
+        config.headers['X-XSRF-TOKEN'] = xsrfToken
       }
     }
     return config
@@ -143,10 +166,15 @@ instance.interceptors.response.use(
           }
           break
         case 401:
-          // 401 Unauthorized 是一个特殊情况，需要进行强制登出操作
-          await useAuthStore().handleSessionExpired()
-          // 中断 Promise 链，防止业务代码的 catch 继续执行
-          return new Promise(() => {})
+          if (error.config?.noAuth !== true) {
+            // 401 Unauthorized 需要清理本地会话并触发过期提示
+            await useAuthStore().handleSessionExpired()
+            // 中断 Promise 链，防止业务代码的 catch 继续执行
+            return new Promise(() => {})
+          }
+          errorInfo.title = '认证失败'
+          errorInfo.message = backendMessage || '身份认证失败'
+          break
         case 403:
           errorInfo.title = '禁止访问'
           errorInfo.message = backendMessage || '您没有权限执行此操作'
@@ -192,11 +220,13 @@ instance.interceptors.response.use(
       errorInfo.message = error.message
     }
 
-    // 全局异常通知
-    ElNotification.error({
-      title: errorInfo.title,
-      message: errorInfo.message,
-    })
+    // 全局异常通知（静默探测请求跳过弹窗）
+    if (error.config?.silent !== true) {
+      ElNotification.error({
+        title: errorInfo.title,
+        message: errorInfo.message,
+      })
+    }
 
     // 将处理过的异常信息封装成 ApiError 抛出，供业务代码 catch 使用
     return Promise.reject(

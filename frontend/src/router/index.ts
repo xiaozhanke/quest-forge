@@ -5,6 +5,15 @@ const CommonLayout = () => import('@/layouts/common/index.vue')
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
+  scrollBehavior(to, from, savedPosition) {
+    if (savedPosition) {
+      return savedPosition
+    }
+    if (to.path === from.path) {
+      return false
+    }
+    return { top: 0 }
+  },
   routes: [
     {
       path: '/',
@@ -85,17 +94,10 @@ const router = createRouter({
         {
           path: 'password',
           name: 'PasswordLogin',
-          component: () => import('@/views/login/password/PasswordLogin.vue'),
-        },
-        {
-          path: 'oauth2',
-          name: 'OAuth2Login',
-          component: () => import('@/views/login/oauth2/OAuth2Login.vue'),
-        },
-        {
-          path: 'callback',
-          name: 'OAuth2Callback',
-          component: () => import('@/views/login/oauth2/OAuth2Callback.vue'),
+          component: () => import('@/views/login/PasswordLogin.vue'),
+          meta: {
+            title: '账号登录',
+          },
         },
       ],
     },
@@ -103,30 +105,30 @@ const router = createRouter({
   ],
 })
 
-router.beforeEach(async (to, from, next) => {
+router.beforeEach(async (to) => {
   const authStore = useAuthStore()
-  // 目标路由是否需要认证？（通过 meta 字段判断）
   const requiresAuth = to.matched.some((record) => record.meta.requiresAuth)
 
-  // 确保 OIDC 用户信息已加载（或尝试加载）
-  // 这一步很重要，首先检查 sessionStorage 中是否已有登录状态
-  if (!authStore.oidcEventsInitialized) {
-    await authStore.loadUser()
+  if (!authStore.initialized) {
+    await authStore.initSession()
   }
 
   if (requiresAuth && !authStore.isAuthenticated) {
-    // 需要认证，但 OIDC 令牌无效
-    // 保存用户想去的页面，登录后可以跳转回去
-    const redirectPath = to.fullPath
-    // 重定向到我们自己的前端登录页
-    next({ name: 'PasswordLogin', query: { redirect: redirectPath } })
-  } else if (to.name === 'PasswordLogin' && authStore.isAuthenticated) {
-    // 已登录用户访问登录页，路由到首页
-    next({ name: 'Home' })
-  } else {
-    // 无需认证，或者已认证，直接放行
-    next()
+    return {
+      name: 'PasswordLogin',
+      query: { redirect: to.fullPath },
+    }
   }
+
+  if (to.matched.some((record) => record.path === '/login') && authStore.isAuthenticated) {
+    const rawRedirect = to.query.redirect
+    if (typeof rawRedirect === 'string' && rawRedirect.startsWith('/') && !rawRedirect.startsWith('//') && !rawRedirect.startsWith('/login')) {
+      return rawRedirect
+    }
+    return { name: 'Home' }
+  }
+
+  return true
 })
 
 export default router

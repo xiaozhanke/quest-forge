@@ -14,18 +14,12 @@ import router from './router'
 import { registerGlobalFormat } from './utils'
 import { setupPermission } from './directives/permission'
 
-import { useAuthStore } from './stores/auth'
-
 const app = createApp(App)
 const pinia = createPinia()
 
 app.use(pinia)
+app.use(router)
+registerGlobalFormat(app)
+setupPermission(app)
 
-const authStore = useAuthStore(pinia)
-void authStore.loadUser().then(() => {
-  app.use(router)
-  registerGlobalFormat(app)
-  setupPermission(app)
-
-  app.mount('#app')
-})
+app.mount('#app')
