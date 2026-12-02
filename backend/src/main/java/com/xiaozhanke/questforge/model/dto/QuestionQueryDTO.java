@@ -1,13 +1,13 @@
 package com.xiaozhanke.questforge.model.dto;
 
-import com.xiaozhanke.questforge.constant.enums.CognitiveLevel;
-import com.xiaozhanke.questforge.constant.enums.ContextType;
-import com.xiaozhanke.questforge.constant.enums.DifficultyLevel;
-import com.xiaozhanke.questforge.constant.enums.Grade;
-import com.xiaozhanke.questforge.constant.enums.QuestionType;
-import com.xiaozhanke.questforge.constant.enums.ReviewStatus;
-import com.xiaozhanke.questforge.constant.enums.Subject;
-import com.xiaozhanke.questforge.constant.enums.ThinkingLevel;
+import com.xiaozhanke.questforge.enums.CognitiveLevel;
+import com.xiaozhanke.questforge.enums.ContextType;
+import com.xiaozhanke.questforge.enums.DifficultyLevel;
+import com.xiaozhanke.questforge.enums.Grade;
+import com.xiaozhanke.questforge.enums.QuestionType;
+import com.xiaozhanke.questforge.enums.ReviewStatus;
+import com.xiaozhanke.questforge.enums.Subject;
+import com.xiaozhanke.questforge.enums.ThinkingLevel;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 

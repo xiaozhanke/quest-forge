@@ -1,7 +1,7 @@
 package com.xiaozhanke.questforge.model.entity;
 
-import com.xiaozhanke.questforge.constant.enums.ImportFileType;
-import com.xiaozhanke.questforge.constant.enums.ImportJobStatus;
+import com.xiaozhanke.questforge.enums.ImportFileType;
+import com.xiaozhanke.questforge.enums.ImportJobStatus;
 import com.xiaozhanke.questforge.model.base.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

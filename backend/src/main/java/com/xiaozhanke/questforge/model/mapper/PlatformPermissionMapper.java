@@ -1,6 +1,5 @@
 package com.xiaozhanke.questforge.model.mapper;
 
-import com.xiaozhanke.questforge.model.base.BaseMapper;
 import com.xiaozhanke.questforge.model.dto.PlatformPermissionDTO;
 import com.xiaozhanke.questforge.model.entity.PlatformPermission;
 import com.xiaozhanke.questforge.model.vo.PlatformPermissionVO;

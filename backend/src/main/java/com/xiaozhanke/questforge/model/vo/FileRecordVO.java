@@ -1,6 +1,6 @@
 package com.xiaozhanke.questforge.model.vo;
 
-import com.xiaozhanke.questforge.constant.FileStorageType;
+import com.xiaozhanke.questforge.enums.FileStorageType;
 import com.xiaozhanke.questforge.model.base.BaseVO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;

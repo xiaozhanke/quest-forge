@@ -3,10 +3,10 @@ package com.xiaozhanke.questforge.service;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
-import com.xiaozhanke.questforge.constant.enums.ExamSpec;
-import com.xiaozhanke.questforge.constant.enums.PaperItemType;
-import com.xiaozhanke.questforge.constant.enums.PaperSourceType;
-import com.xiaozhanke.questforge.constant.enums.ReviewStatus;
+import com.xiaozhanke.questforge.enums.ExamSpec;
+import com.xiaozhanke.questforge.enums.PaperItemType;
+import com.xiaozhanke.questforge.enums.PaperSourceType;
+import com.xiaozhanke.questforge.enums.ReviewStatus;
 import com.xiaozhanke.questforge.exception.BusinessException;
 import com.xiaozhanke.questforge.exception.InvalidOperationException;
 import com.xiaozhanke.questforge.exception.ResourceNotFoundException;
@@ -35,7 +35,7 @@ import com.xiaozhanke.questforge.repository.PaperItemRepository;
 import com.xiaozhanke.questforge.repository.PaperQuestionRepository;
 import com.xiaozhanke.questforge.repository.PaperRepository;
 import com.xiaozhanke.questforge.repository.PaperSectionRepository;
-import com.xiaozhanke.questforge.util.AuthenticationHelper;
+import com.xiaozhanke.questforge.security.user.AuthenticationHelper;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -393,6 +393,9 @@ public class PaperService {
         return objectMapper.convertValue(value, SubItemOverrideDTO.class);
     }
 
+    /**
+     * 当请求携带大题栏目列表时重建栏目并维护旧 ID 与新 ID 映射；若为 null 则保留既有栏目
+     */
     private SectionMappingResult rebuildOrKeepSections(Long paperId, List<SectionSaveDTO> sectionDtos) {
         List<PaperSection> existingSections = paperSectionRepository.findByPaperIdOrderBySortOrderAsc(paperId);
         if (sectionDtos == null) {
@@ -427,6 +430,9 @@ public class PaperService {
         return new SectionMappingResult(savedSections, oldIdToNewId, validIds);
     }
 
+    /**
+     * 批量校验并持久化试卷编排项（独立单题与情境题组）
+     */
     private void persistPaperItems(Long paperId, List<ItemSaveDTO> itemDtos, SectionMappingResult sectionMapping) {
         if (CollectionUtils.isEmpty(itemDtos)) {
             return;
@@ -453,6 +459,9 @@ public class PaperService {
         paperItemRepository.saveAll(toSave);
     }
 
+    /**
+     * 根据保存 DTO 构建单个试卷编排项实体，绑定所属栏目并解析或汇总分值
+     */
     private PaperItem buildPaperItemEntity(Long paperId,
                                            ItemSaveDTO dto,
                                            int defaultOrder,
@@ -545,6 +554,9 @@ public class PaperService {
         }
     }
 
+    /**
+     * 将试卷编排项实体批量装配为视图对象，关联补全栏目名称、母题详情或情境题组详情
+     */
     private List<PaperItemVO> assemblePaperItemVos(List<PaperItem> items, List<PaperSection> sections) {
         if (CollectionUtils.isEmpty(items)) {
             return Collections.emptyList();
@@ -625,6 +637,9 @@ public class PaperService {
                 });
     }
 
+    /**
+     * 根据查询参数动态构建试卷 JPA Specification 多条件过滤条件
+     */
     private Specification<Paper> buildSpecification(PaperDTO params) {
         return (root, query, criteriaBuilder) -> {
             List<Predicate> predicateList = new ArrayList<>();

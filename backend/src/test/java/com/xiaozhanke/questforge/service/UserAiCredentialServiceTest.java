@@ -1,12 +1,12 @@
 package com.xiaozhanke.questforge.service;
 
-import com.xiaozhanke.questforge.constant.enums.AiProvider;
 import com.xiaozhanke.questforge.model.dto.UserAiCredentialDTO;
 import com.xiaozhanke.questforge.model.entity.UserAiCredential;
 import com.xiaozhanke.questforge.model.vo.UserAiCredentialVO;
 import com.xiaozhanke.questforge.repository.UserAiCredentialRepository;
 import com.xiaozhanke.questforge.security.crypto.AesGcmCryptoService;
-import com.xiaozhanke.questforge.util.AuthenticationHelper;
+import com.xiaozhanke.questforge.service.llm.DeepSeekClient;
+import com.xiaozhanke.questforge.security.user.AuthenticationHelper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -52,7 +52,7 @@ class UserAiCredentialServiceTest {
         Optional<String> result = userAiCredentialService.getCurrentUserApiKey();
 
         assertThat(result).isEmpty();
-        verify(userAiCredentialRepository, never()).findByUsernameAndProvider(eq("admin"), eq(AiProvider.DEEPSEEK));
+        verify(userAiCredentialRepository, never()).findByUsername(eq("admin"));
     }
 
     @Test
@@ -60,7 +60,7 @@ class UserAiCredentialServiceTest {
         UserAiCredential credential = new UserAiCredential();
         credential.setApiKey("ENC:v1:cipher-payload");
         when(authenticationHelper.getCurrentUserName()).thenReturn(Optional.of("alice"));
-        when(userAiCredentialRepository.findByUsernameAndProvider("alice", AiProvider.DEEPSEEK))
+        when(userAiCredentialRepository.findByUsername("alice"))
                 .thenReturn(Optional.of(credential));
         when(aesGcmCryptoService.decrypt("ENC:v1:cipher-payload")).thenReturn("sk-real-key");
 
@@ -72,7 +72,7 @@ class UserAiCredentialServiceTest {
     @Test
     void 已登录但未配置凭证时返回空() {
         when(authenticationHelper.getCurrentUserName()).thenReturn(Optional.of("alice"));
-        when(userAiCredentialRepository.findByUsernameAndProvider("alice", AiProvider.DEEPSEEK))
+        when(userAiCredentialRepository.findByUsername("alice"))
                 .thenReturn(Optional.empty());
 
         Optional<String> result = userAiCredentialService.getCurrentUserApiKey();
@@ -85,7 +85,7 @@ class UserAiCredentialServiceTest {
         UserAiCredentialDTO dto = new UserAiCredentialDTO();
         dto.setApiKey("sk-1234567890abcdef");
         when(authenticationHelper.getCurrentUserName()).thenReturn(Optional.of("alice"));
-        when(userAiCredentialRepository.findByUsernameAndProvider("alice", AiProvider.DEEPSEEK))
+        when(userAiCredentialRepository.findByUsername("alice"))
                 .thenReturn(Optional.empty());
         when(aesGcmCryptoService.encrypt("sk-1234567890abcdef")).thenReturn("ENC:v1:encrypted");
 
@@ -103,7 +103,7 @@ class UserAiCredentialServiceTest {
         UserAiCredential credential = new UserAiCredential();
         credential.setApiKey("ENC:v1:cipher-payload");
         when(authenticationHelper.getCurrentUserName()).thenReturn(Optional.of("alice"));
-        when(userAiCredentialRepository.findByUsernameAndProvider("alice", AiProvider.DEEPSEEK))
+        when(userAiCredentialRepository.findByUsername("alice"))
                 .thenReturn(Optional.of(credential));
         when(aesGcmCryptoService.decrypt("ENC:v1:cipher-payload")).thenReturn("sk-1234567890abcdef");
 

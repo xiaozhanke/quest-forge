@@ -1,7 +1,7 @@
 package com.xiaozhanke.questforge.controller;
 
 import com.xiaozhanke.questforge.constant.PermissionCode;
-import com.xiaozhanke.questforge.constant.UserRole;
+import com.xiaozhanke.questforge.enums.UserRole;
 import com.xiaozhanke.questforge.model.vo.PlatformPermissionVO;
 import com.xiaozhanke.questforge.model.vo.RegionVO;
 import com.xiaozhanke.questforge.service.RegionService;

@@ -51,6 +51,10 @@ public class CaffeineAuthorityRefreshFilter extends OncePerRequestFilter {
         filterChain.doFilter(request, response);
     }
 
+    /**
+     * 从 Caffeine 实时拉取账号状态与最新权限并刷新当前请求线程的安全上下文；
+     * 若账号已停用、锁定或不存在，则立即清空上下文并销毁 HttpSession。
+     */
     private void refreshContext(HttpServletRequest request,
                                 Authentication authentication,
                                 SecurityUser sessionUser) {

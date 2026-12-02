@@ -1,9 +1,8 @@
 package com.xiaozhanke.questforge.repository;
 
-import com.xiaozhanke.questforge.constant.enums.Grade;
-import com.xiaozhanke.questforge.constant.enums.PaperType;
-import com.xiaozhanke.questforge.constant.enums.Subject;
-import com.xiaozhanke.questforge.model.base.BaseRepository;
+import com.xiaozhanke.questforge.enums.Grade;
+import com.xiaozhanke.questforge.enums.PaperType;
+import com.xiaozhanke.questforge.enums.Subject;
 import com.xiaozhanke.questforge.model.entity.PaperQuestion;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;

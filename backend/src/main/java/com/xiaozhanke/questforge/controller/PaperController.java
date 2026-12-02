@@ -1,8 +1,8 @@
 package com.xiaozhanke.questforge.controller;
 
 import com.xiaozhanke.questforge.constant.PermissionCode;
-import com.xiaozhanke.questforge.exporter.PaperExportService;
-import com.xiaozhanke.questforge.exporter.PaperExportService.ExportedDocument;
+import com.xiaozhanke.questforge.service.PaperExportService;
+import com.xiaozhanke.questforge.service.PaperExportService.ExportedDocument;
 import com.xiaozhanke.questforge.model.dto.PaperDTO;
 import com.xiaozhanke.questforge.model.dto.PaperItemsSaveDTO;
 import com.xiaozhanke.questforge.model.dto.ReviewStatusUpdateDTO;

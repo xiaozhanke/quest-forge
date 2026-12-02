@@ -1,13 +1,13 @@
 package com.xiaozhanke.questforge.service;
 
-import com.xiaozhanke.questforge.constant.enums.AiProvider;
 import com.xiaozhanke.questforge.model.dto.UserAiCredentialDTO;
 import com.xiaozhanke.questforge.model.entity.UserAiCredential;
 import com.xiaozhanke.questforge.model.vo.DeepSeekBalanceVO;
 import com.xiaozhanke.questforge.model.vo.UserAiCredentialVO;
 import com.xiaozhanke.questforge.repository.UserAiCredentialRepository;
 import com.xiaozhanke.questforge.security.crypto.AesGcmCryptoService;
-import com.xiaozhanke.questforge.util.AuthenticationHelper;
+import com.xiaozhanke.questforge.service.llm.DeepSeekClient;
+import com.xiaozhanke.questforge.security.user.AuthenticationHelper;
 import com.xiaozhanke.questforge.util.MaskUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -26,11 +26,6 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class UserAiCredentialService {
 
-    /**
-     * 当前默认服务商
-     */
-    private static final AiProvider DEFAULT_PROVIDER = AiProvider.DEEPSEEK;
-
     private final UserAiCredentialRepository userAiCredentialRepository;
     private final AuthenticationHelper authenticationHelper;
     private final DeepSeekClient deepSeekClient;
@@ -48,8 +43,7 @@ public class UserAiCredentialService {
         String encryptedApiKey = aesGcmCryptoService.encrypt(dto.getApiKey());
 
         // 查找是否已存在
-        Optional<UserAiCredential> existing = userAiCredentialRepository
-                .findByUsernameAndProvider(currentUsername, DEFAULT_PROVIDER);
+        Optional<UserAiCredential> existing = userAiCredentialRepository.findByUsername(currentUsername);
 
         UserAiCredential credential;
         if (existing.isPresent()) {
@@ -61,7 +55,6 @@ public class UserAiCredentialService {
             // 新建
             credential = new UserAiCredential();
             credential.setUsername(currentUsername);
-            credential.setProvider(DEFAULT_PROVIDER);
             credential.setApiKey(encryptedApiKey);
             log.info("创建用户 AI 凭证: [username={}]", currentUsername);
         }
@@ -82,8 +75,7 @@ public class UserAiCredentialService {
     public UserAiCredentialVO getCredential() {
         String currentUsername = getCurrentUsername();
 
-        Optional<UserAiCredential> credential = userAiCredentialRepository
-                .findByUsernameAndProvider(currentUsername, DEFAULT_PROVIDER);
+        Optional<UserAiCredential> credential = userAiCredentialRepository.findByUsername(currentUsername);
 
         return credential.map(userAiCredential -> new UserAiCredentialVO(
                 MaskUtils.maskApiKey(aesGcmCryptoService.decrypt(userAiCredential.getApiKey()))
@@ -99,7 +91,7 @@ public class UserAiCredentialService {
     @Transactional(readOnly = true)
     public Optional<String> getApiKey(String username) {
         return userAiCredentialRepository
-                .findByUsernameAndProvider(username, DEFAULT_PROVIDER)
+                .findByUsername(username)
                 .map(credential -> aesGcmCryptoService.decrypt(credential.getApiKey()));
     }
 
@@ -127,7 +119,7 @@ public class UserAiCredentialService {
     @Transactional(rollbackFor = Exception.class)
     public void deleteCredential() {
         String currentUsername = getCurrentUsername();
-        userAiCredentialRepository.deleteByUsernameAndProvider(currentUsername, DEFAULT_PROVIDER);
+        userAiCredentialRepository.deleteByUsername(currentUsername);
         log.info("删除用户 AI 凭证: [username={}]", currentUsername);
     }
 

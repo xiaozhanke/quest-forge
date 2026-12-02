@@ -1,11 +1,8 @@
 package com.xiaozhanke.questforge.model.entity;
 
-import com.xiaozhanke.questforge.constant.enums.AiProvider;
 import com.xiaozhanke.questforge.model.base.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
@@ -29,9 +26,9 @@ import org.hibernate.annotations.SQLRestriction;
 @Entity
 @SQLDelete(sql = "UPDATE user_ai_credential SET deleted = 1 WHERE id = ? AND version = ?")
 @SQLRestriction("deleted = 0")
-@Table(name = "user_ai_credential", 
+@Table(name = "user_ai_credential",
         uniqueConstraints = {
-                @UniqueConstraint(name = "uk_ai_cred_user_provider", columnNames = {"username", "provider"})
+                @UniqueConstraint(name = "uk_ai_cred_username", columnNames = {"username"})
         },
         indexes = {
                 @Index(name = "idx_ai_cred_username", columnList = "username")
@@ -46,14 +43,6 @@ public class UserAiCredential extends BaseEntity {
     @Comment("用户名")
     @Column(nullable = false, length = 50)
     private String username;
-
-    /**
-     * AI 服务商
-     */
-    @Comment("AI 服务商")
-    @Column(length = 50, nullable = false)
-    @Enumerated(EnumType.STRING)
-    private AiProvider provider = AiProvider.DEEPSEEK;
 
     /**
      * API Key

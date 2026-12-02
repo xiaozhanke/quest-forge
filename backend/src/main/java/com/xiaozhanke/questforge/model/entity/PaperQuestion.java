@@ -1,13 +1,13 @@
 package com.xiaozhanke.questforge.model.entity;
 
-import com.xiaozhanke.questforge.constant.enums.CognitiveLevel;
-import com.xiaozhanke.questforge.constant.enums.DifficultyLevel;
-import com.xiaozhanke.questforge.constant.enums.Grade;
-import com.xiaozhanke.questforge.constant.enums.PaperType;
-import com.xiaozhanke.questforge.constant.enums.QuestionStatus;
-import com.xiaozhanke.questforge.constant.enums.QuestionType;
-import com.xiaozhanke.questforge.constant.enums.Subject;
-import com.xiaozhanke.questforge.constant.enums.ThinkingLevel;
+import com.xiaozhanke.questforge.enums.CognitiveLevel;
+import com.xiaozhanke.questforge.enums.DifficultyLevel;
+import com.xiaozhanke.questforge.enums.Grade;
+import com.xiaozhanke.questforge.enums.PaperType;
+import com.xiaozhanke.questforge.enums.QuestionStatus;
+import com.xiaozhanke.questforge.enums.QuestionType;
+import com.xiaozhanke.questforge.enums.Subject;
+import com.xiaozhanke.questforge.enums.ThinkingLevel;
 import com.xiaozhanke.questforge.model.base.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

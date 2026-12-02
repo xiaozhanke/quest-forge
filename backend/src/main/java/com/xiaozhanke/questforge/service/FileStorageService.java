@@ -1,13 +1,13 @@
 package com.xiaozhanke.questforge.service;
 
-import com.xiaozhanke.questforge.constant.FileStorageType;
-import com.xiaozhanke.questforge.constant.enums.FileBizType;
+import com.xiaozhanke.questforge.enums.FileStorageType;
+import com.xiaozhanke.questforge.enums.FileBizType;
 import com.xiaozhanke.questforge.exception.BusinessException;
 import com.xiaozhanke.questforge.exception.InvalidOperationException;
 import com.xiaozhanke.questforge.exception.ResourceNotFoundException;
 import com.xiaozhanke.questforge.model.entity.FileRecord;
 import com.xiaozhanke.questforge.repository.FileRecordRepository;
-import com.xiaozhanke.questforge.storage.FileStorage;
+import com.xiaozhanke.questforge.service.storage.FileStorage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.Resource;
@@ -113,6 +113,10 @@ public class FileStorageService {
         }
     }
 
+    /**
+     * 校验文件名安全性后流式写入本地存储，单次遍历同步计算 MD5/SHA-256 并持久化文件记录；
+     * 若写库或中间环节异常，主动删除已落盘物理文件以防产生孤儿文件。
+     */
     private Long storeStream(InputStream sourceStream,
                              String originalFilename,
                              long fileSize,

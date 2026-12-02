@@ -1,6 +1,6 @@
 package com.xiaozhanke.questforge.service;
 
-import com.xiaozhanke.questforge.constant.UserRole;
+import com.xiaozhanke.questforge.enums.UserRole;
 import com.xiaozhanke.questforge.model.entity.PlatformPermission;
 import com.xiaozhanke.questforge.model.entity.PlatformRolePermission;
 import com.xiaozhanke.questforge.model.mapper.PlatformPermissionMapper;
@@ -8,7 +8,7 @@ import com.xiaozhanke.questforge.model.vo.PlatformPermissionVO;
 import com.xiaozhanke.questforge.repository.PlatformPermissionRepository;
 import com.xiaozhanke.questforge.repository.PlatformRolePermissionRepository;
 import com.xiaozhanke.questforge.security.user.UserAuthorityCacheService;
-import com.xiaozhanke.questforge.util.AuthenticationHelper;
+import com.xiaozhanke.questforge.security.user.AuthenticationHelper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;

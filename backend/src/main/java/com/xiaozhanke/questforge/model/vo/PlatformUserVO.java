@@ -1,7 +1,7 @@
 package com.xiaozhanke.questforge.model.vo;
 
-import com.xiaozhanke.questforge.constant.UserRole;
-import com.xiaozhanke.questforge.constant.UserStatus;
+import com.xiaozhanke.questforge.enums.UserRole;
+import com.xiaozhanke.questforge.enums.UserStatus;
 import com.xiaozhanke.questforge.model.base.BaseVO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;

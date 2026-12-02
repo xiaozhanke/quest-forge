@@ -2,7 +2,7 @@ package com.xiaozhanke.questforge.model.vo;
 
 import tools.jackson.databind.annotation.JsonSerialize;
 import tools.jackson.databind.ser.std.ToStringSerializer;
-import com.xiaozhanke.questforge.constant.enums.PaperItemType;
+import com.xiaozhanke.questforge.enums.PaperItemType;
 import com.xiaozhanke.questforge.model.base.BaseVO;
 import com.xiaozhanke.questforge.model.dto.SubItemOverrideDTO;
 import io.swagger.v3.oas.annotations.media.Schema;

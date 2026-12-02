@@ -68,7 +68,7 @@ Backend 内部定义 `DocumentParser` 与 `DocumentExporter` 接口：
   * PDF 字节流直连 DeepSeek 独立 OCR API（`POST /v1/tools/ocr`，`purpose=rich_layout_recognition`，复用用户个人级加密凭证解密后的 API Key），获取按真实视觉版面排序的文本与归一化 `[0..1000]` 坐标；
   * Java 侧通过 Apache PDFBox（`PdfRegionCropper`）按需渲染含图页面并精准裁切插图落盘为 `/api/files/{fileId}`，彻底根治 Pandoc/MinerU 的图文错位与格式失真。
 * **本地离线回退（`app.parser.provider=doc-worker`）**：保留 `RemoteDocWorkerParser` 对接 `ai-service` MinerU/Pandoc，作为无公网或离线环境的切换回退。
-* **阶段 3 多模态拆题升级**：`OpenAiCompatibleLlmClient` 升级为 `deepseek-flash` + Responses API（`POST /responses`），支持 `text.format.json_schema` 强约束、思考模式强度控制，并自动附带校对稿中的 `/api/files/{id}` 插图执行**带图整卷结构化拆题**（1M 上下文窗口内免切块，彻底避免腰斩上海真实情境综合大题）。
+* **阶段 3 多模态拆题升级**：`DeepSeekLlmClient` 升级为 `deepseek-flash` + Responses API（`POST /responses`），支持 `text.format.json_schema` 强约束、思考模式强度控制，并自动附带校对稿中的 `/api/files/{id}` 插图执行**带图整卷结构化拆题**（1M 上下文窗口内免切块，彻底避免腰斩上海真实情境综合大题）。
 
 ---
 

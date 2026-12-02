@@ -1,9 +1,9 @@
 package com.xiaozhanke.questforge.service;
 
 import tools.jackson.databind.ObjectMapper;
-import com.xiaozhanke.questforge.constant.enums.ExamSpec;
-import com.xiaozhanke.questforge.constant.enums.PaperSourceType;
-import com.xiaozhanke.questforge.constant.enums.ReviewStatus;
+import com.xiaozhanke.questforge.enums.ExamSpec;
+import com.xiaozhanke.questforge.enums.PaperSourceType;
+import com.xiaozhanke.questforge.enums.ReviewStatus;
 import com.xiaozhanke.questforge.model.dto.PaperDTO;
 import com.xiaozhanke.questforge.model.entity.Paper;
 import com.xiaozhanke.questforge.model.mapper.PaperMapper;
@@ -14,7 +14,7 @@ import com.xiaozhanke.questforge.repository.PaperItemRepository;
 import com.xiaozhanke.questforge.repository.PaperQuestionRepository;
 import com.xiaozhanke.questforge.repository.PaperRepository;
 import com.xiaozhanke.questforge.repository.PaperSectionRepository;
-import com.xiaozhanke.questforge.util.AuthenticationHelper;
+import com.xiaozhanke.questforge.security.user.AuthenticationHelper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

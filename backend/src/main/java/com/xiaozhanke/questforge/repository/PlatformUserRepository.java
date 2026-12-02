@@ -1,6 +1,5 @@
 package com.xiaozhanke.questforge.repository;
 
-import com.xiaozhanke.questforge.model.base.BaseRepository;
 import com.xiaozhanke.questforge.model.entity.PlatformUser;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Modifying;
@@ -53,8 +52,8 @@ public interface PlatformUserRepository extends BaseRepository<PlatformUser, Lon
             SET u.failedLoginAttempts = 0,
                 u.lockExpireTime = null,
                 u.lastLoginTime = :lastLoginTime,
-                u.status = CASE WHEN u.status = com.xiaozhanke.questforge.constant.UserStatus.LOCKED
-                                THEN com.xiaozhanke.questforge.constant.UserStatus.ENABLED
+                u.status = CASE WHEN u.status = com.xiaozhanke.questforge.enums.UserStatus.LOCKED
+                                THEN com.xiaozhanke.questforge.enums.UserStatus.ENABLED
                                 ELSE u.status END
             WHERE u.username = :username AND u.deleted = 0
             """)
@@ -85,15 +84,15 @@ public interface PlatformUserRepository extends BaseRepository<PlatformUser, Lon
                 END,
                 u.status = CASE
                     WHEN (u.lockExpireTime IS NOT NULL AND u.lockExpireTime <= :now)
-                        THEN com.xiaozhanke.questforge.constant.UserStatus.ENABLED
+                        THEN com.xiaozhanke.questforge.enums.UserStatus.ENABLED
                     WHEN (COALESCE(u.failedLoginAttempts, 0) + 1 >= :maxAttempts
-                          AND u.status = com.xiaozhanke.questforge.constant.UserStatus.ENABLED)
-                        THEN com.xiaozhanke.questforge.constant.UserStatus.LOCKED
+                          AND u.status = com.xiaozhanke.questforge.enums.UserStatus.ENABLED)
+                        THEN com.xiaozhanke.questforge.enums.UserStatus.LOCKED
                     ELSE u.status
                 END
             WHERE u.username = :username
               AND u.deleted = 0
-              AND u.status <> com.xiaozhanke.questforge.constant.UserStatus.DISABLED
+              AND u.status <> com.xiaozhanke.questforge.enums.UserStatus.DISABLED
             """)
     int incrementFailedLoginAttempts(@Param("username") String username,
                                      @Param("now") LocalDateTime now,

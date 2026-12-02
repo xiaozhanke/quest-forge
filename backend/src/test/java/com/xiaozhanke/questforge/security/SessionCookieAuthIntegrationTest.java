@@ -1,8 +1,8 @@
 package com.xiaozhanke.questforge.security;
 
 import com.xiaozhanke.questforge.config.CacheConfig;
-import com.xiaozhanke.questforge.constant.UserRole;
-import com.xiaozhanke.questforge.constant.UserStatus;
+import com.xiaozhanke.questforge.enums.UserRole;
+import com.xiaozhanke.questforge.enums.UserStatus;
 import com.xiaozhanke.questforge.model.dto.PlatformUserDTO;
 import com.xiaozhanke.questforge.model.vo.PlatformUserVO;
 import com.xiaozhanke.questforge.service.PlatformUserService;

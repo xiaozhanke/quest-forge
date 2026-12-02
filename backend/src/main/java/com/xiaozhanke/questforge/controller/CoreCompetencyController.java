@@ -1,7 +1,7 @@
 package com.xiaozhanke.questforge.controller;
 
 import com.xiaozhanke.questforge.constant.PermissionCode;
-import com.xiaozhanke.questforge.constant.enums.Subject;
+import com.xiaozhanke.questforge.enums.Subject;
 import com.xiaozhanke.questforge.model.vo.CoreCompetencyVO;
 import com.xiaozhanke.questforge.service.CoreCompetencyService;
 import io.swagger.v3.oas.annotations.Operation;

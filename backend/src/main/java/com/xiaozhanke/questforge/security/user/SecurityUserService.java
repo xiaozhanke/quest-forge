@@ -1,6 +1,6 @@
 package com.xiaozhanke.questforge.security.user;
 
-import com.xiaozhanke.questforge.constant.UserStatus;
+import com.xiaozhanke.questforge.enums.UserStatus;
 import com.xiaozhanke.questforge.model.entity.PlatformUser;
 import com.xiaozhanke.questforge.repository.PlatformUserRepository;
 import lombok.RequiredArgsConstructor;

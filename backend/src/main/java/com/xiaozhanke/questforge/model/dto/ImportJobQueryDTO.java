@@ -1,7 +1,7 @@
 package com.xiaozhanke.questforge.model.dto;
 
-import com.xiaozhanke.questforge.constant.enums.ImportFileType;
-import com.xiaozhanke.questforge.constant.enums.ImportJobStatus;
+import com.xiaozhanke.questforge.enums.ImportFileType;
+import com.xiaozhanke.questforge.enums.ImportJobStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 

@@ -1,7 +1,7 @@
 package com.xiaozhanke.questforge.service;
 
-import com.xiaozhanke.questforge.constant.UserRole;
-import com.xiaozhanke.questforge.constant.UserStatus;
+import com.xiaozhanke.questforge.enums.UserRole;
+import com.xiaozhanke.questforge.enums.UserStatus;
 import com.xiaozhanke.questforge.exception.DuplicateResourceException;
 import com.xiaozhanke.questforge.exception.InvalidOperationException;
 import com.xiaozhanke.questforge.exception.ResourceNotFoundException;
@@ -13,7 +13,7 @@ import com.xiaozhanke.questforge.model.response.PageResult;
 import com.xiaozhanke.questforge.model.vo.PlatformUserVO;
 import com.xiaozhanke.questforge.repository.PlatformUserRepository;
 import com.xiaozhanke.questforge.security.user.UserAuthorityCacheService;
-import com.xiaozhanke.questforge.util.AuthenticationHelper;
+import com.xiaozhanke.questforge.security.user.AuthenticationHelper;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -257,6 +257,10 @@ public class PlatformUserService {
         return userMapper.entityToVo(updated);
     }
 
+    /**
+     * 用户访问权限变更后的缓存与会话联动清理：
+     * 角色、状态、用户名任一变化时驱逐 Caffeine 权限缓存；停用、锁定、状态变更或改名时同步踢出活跃会话。
+     */
     private void evictIfAccessChanged(String previousUsername,
                                       UserStatus previousStatus,
                                       Set<UserRole> previousRoles,

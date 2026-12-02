@@ -1,7 +1,5 @@
 package com.xiaozhanke.questforge.repository;
 
-import com.xiaozhanke.questforge.constant.enums.AiProvider;
-import com.xiaozhanke.questforge.model.base.BaseRepository;
 import com.xiaozhanke.questforge.model.entity.UserAiCredential;
 
 import java.util.Optional;
@@ -14,20 +12,18 @@ import java.util.Optional;
 public interface UserAiCredentialRepository extends BaseRepository<UserAiCredential, Long> {
 
     /**
-     * 根据用户名和服务商查询凭证
+     * 根据用户名查询 DeepSeek 凭证
      *
      * @param username 用户名
-     * @param provider 服务商
      * @return 凭证
      */
-    Optional<UserAiCredential> findByUsernameAndProvider(String username, AiProvider provider);
+    Optional<UserAiCredential> findByUsername(String username);
 
     /**
-     * 根据用户名和服务商删除凭证
+     * 根据用户名删除 DeepSeek 凭证
      *
      * @param username 用户名
-     * @param provider 服务商
      */
-    void deleteByUsernameAndProvider(String username, AiProvider provider);
+    void deleteByUsername(String username);
 
 }

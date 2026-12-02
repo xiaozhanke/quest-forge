@@ -27,9 +27,15 @@ public class QuestionKnowledgePointId implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
+    /**
+     * 试题 ID
+     */
     @Column(name = "question_id", nullable = false)
     private Long questionId;
 
+    /**
+     * 知识点 ID
+     */
     @Column(name = "knowledge_point_id", nullable = false)
     private Long knowledgePointId;
 

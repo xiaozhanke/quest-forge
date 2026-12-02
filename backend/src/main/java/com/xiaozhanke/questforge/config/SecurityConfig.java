@@ -1,5 +1,6 @@
 package com.xiaozhanke.questforge.config;
 
+import com.xiaozhanke.questforge.config.properties.CorsProperties;
 import com.xiaozhanke.questforge.security.filter.CaffeineAuthorityRefreshFilter;
 import com.xiaozhanke.questforge.security.user.UserAuthorityCacheService;
 import lombok.RequiredArgsConstructor;
@@ -148,6 +149,9 @@ public class SecurityConfig {
         };
     }
 
+    /**
+     * 配置密码编码器（基于 {@link PasswordEncoderFactories}，默认采用 bcrypt 并兼容多算法前缀校验）
+     */
     @Bean
     public PasswordEncoder passwordEncoder() {
         return PasswordEncoderFactories.createDelegatingPasswordEncoder();

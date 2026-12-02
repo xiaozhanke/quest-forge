@@ -1,6 +1,5 @@
 package com.xiaozhanke.questforge.model.mapper;
 
-import com.xiaozhanke.questforge.model.base.BaseMapper;
 import com.xiaozhanke.questforge.model.dto.PaperQuestionDTO;
 import com.xiaozhanke.questforge.model.entity.PaperQuestion;
 import com.xiaozhanke.questforge.model.vo.PaperQuestionVO;

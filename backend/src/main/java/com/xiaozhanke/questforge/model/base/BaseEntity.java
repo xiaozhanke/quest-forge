@@ -1,6 +1,6 @@
 package com.xiaozhanke.questforge.model.base;
 
-import com.xiaozhanke.questforge.constant.DeleteStatus;
+import com.xiaozhanke.questforge.enums.DeleteStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.EntityListeners;
 import jakarta.persistence.GeneratedValue;

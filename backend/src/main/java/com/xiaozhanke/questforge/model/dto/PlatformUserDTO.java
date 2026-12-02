@@ -1,7 +1,7 @@
 package com.xiaozhanke.questforge.model.dto;
 
-import com.xiaozhanke.questforge.constant.UserRole;
-import com.xiaozhanke.questforge.constant.UserStatus;
+import com.xiaozhanke.questforge.enums.UserRole;
+import com.xiaozhanke.questforge.enums.UserStatus;
 import com.xiaozhanke.questforge.model.base.BaseDTO;
 import com.xiaozhanke.questforge.model.validation.ValidationGroups;
 import io.swagger.v3.oas.annotations.media.Schema;

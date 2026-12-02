@@ -1,14 +1,7 @@
 import request from '@/utils/request'
-import type { BlueprintConfig, BlueprintTemplate, SpecificationTable } from '@/types/paper'
+import type { BlueprintConfig, SpecificationTable } from '@/types/paper'
 
 // ================= 多维细目表蓝图与校验 API =================
-
-/**
- * 获取上海标准预设考试蓝图模板列表
- */
-export function getBlueprintTemplates() {
-  return request.get<BlueprintTemplate[]>('/blueprints/templates')
-}
 
 /**
  * 绑定或更新试卷的多维细目表蓝图配置

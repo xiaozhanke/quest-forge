@@ -1,6 +1,6 @@
 package com.xiaozhanke.questforge.model.dto;
 
-import com.xiaozhanke.questforge.constant.enums.ReviewStatus;
+import com.xiaozhanke.questforge.enums.ReviewStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;

@@ -1,7 +1,7 @@
 package com.xiaozhanke.questforge.model.entity;
 
-import com.xiaozhanke.questforge.constant.FileStorageType;
-import com.xiaozhanke.questforge.constant.enums.FileBizType;
+import com.xiaozhanke.questforge.enums.FileStorageType;
+import com.xiaozhanke.questforge.enums.FileBizType;
 import com.xiaozhanke.questforge.model.base.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

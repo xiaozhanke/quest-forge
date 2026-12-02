@@ -1,14 +1,14 @@
 package com.xiaozhanke.questforge.model.entity;
 
-import com.xiaozhanke.questforge.constant.enums.CognitiveLevel;
-import com.xiaozhanke.questforge.constant.enums.ContextType;
-import com.xiaozhanke.questforge.constant.enums.DifficultyLevel;
-import com.xiaozhanke.questforge.constant.enums.Grade;
-import com.xiaozhanke.questforge.constant.enums.PaperType;
-import com.xiaozhanke.questforge.constant.enums.QuestionType;
-import com.xiaozhanke.questforge.constant.enums.ReviewStatus;
-import com.xiaozhanke.questforge.constant.enums.Subject;
-import com.xiaozhanke.questforge.constant.enums.ThinkingLevel;
+import com.xiaozhanke.questforge.enums.CognitiveLevel;
+import com.xiaozhanke.questforge.enums.ContextType;
+import com.xiaozhanke.questforge.enums.DifficultyLevel;
+import com.xiaozhanke.questforge.enums.Grade;
+import com.xiaozhanke.questforge.enums.PaperType;
+import com.xiaozhanke.questforge.enums.QuestionType;
+import com.xiaozhanke.questforge.enums.ReviewStatus;
+import com.xiaozhanke.questforge.enums.Subject;
+import com.xiaozhanke.questforge.enums.ThinkingLevel;
 import com.xiaozhanke.questforge.model.base.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -63,6 +63,9 @@ public class Question extends BaseEntity {
     @Column(name = "group_id", insertable = false, updatable = false)
     private Long groupId;
 
+    /**
+     * 所属情境题组实体引用（与 {@code groupId} 只读外键对应，独立单题为 null）
+     */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "group_id", foreignKey = @ForeignKey(name = "fk_question_group"))
     @ToString.Exclude

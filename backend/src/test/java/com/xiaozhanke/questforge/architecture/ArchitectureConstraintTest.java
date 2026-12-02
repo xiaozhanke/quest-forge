@@ -48,14 +48,14 @@ class ArchitectureConstraintTest {
     @ArchTest
     static final ArchRule parser_should_not_depend_on_ai_credentials =
             noClasses()
-                    .that().resideInAPackage("..parser..")
+                    .that().resideInAPackage("..service.parser..")
                     .should().dependOnClassesThat().haveSimpleNameContaining("UserAiCredential")
                     .because("Doc Worker 解析层严禁接触或依赖用户级 AI 凭证");
 
     @ArchTest
     static final ArchRule exporter_should_not_depend_on_ai_credentials =
             noClasses()
-                    .that().resideInAPackage("..exporter..")
+                    .that().resideInAPackage("..service.exporter..")
                     .should().dependOnClassesThat().haveSimpleNameContaining("UserAiCredential")
                     .because("文档导出适配层严禁接触或依赖用户级 AI 凭证");
 

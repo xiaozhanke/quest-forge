@@ -1,6 +1,6 @@
 package com.xiaozhanke.questforge.model.dto;
 
-import com.xiaozhanke.questforge.constant.enums.PaperItemType;
+import com.xiaozhanke.questforge.enums.PaperItemType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;

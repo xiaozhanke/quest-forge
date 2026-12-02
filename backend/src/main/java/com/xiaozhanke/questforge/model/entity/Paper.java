@@ -1,12 +1,12 @@
 package com.xiaozhanke.questforge.model.entity;
 
-import com.xiaozhanke.questforge.constant.enums.ExamSpec;
-import com.xiaozhanke.questforge.constant.enums.Grade;
-import com.xiaozhanke.questforge.constant.enums.PaperSourceType;
-import com.xiaozhanke.questforge.constant.enums.PaperType;
-import com.xiaozhanke.questforge.constant.enums.ReviewStatus;
-import com.xiaozhanke.questforge.constant.enums.Semester;
-import com.xiaozhanke.questforge.constant.enums.Subject;
+import com.xiaozhanke.questforge.enums.ExamSpec;
+import com.xiaozhanke.questforge.enums.Grade;
+import com.xiaozhanke.questforge.enums.PaperSourceType;
+import com.xiaozhanke.questforge.enums.PaperType;
+import com.xiaozhanke.questforge.enums.ReviewStatus;
+import com.xiaozhanke.questforge.enums.Semester;
+import com.xiaozhanke.questforge.enums.Subject;
 import com.xiaozhanke.questforge.model.base.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

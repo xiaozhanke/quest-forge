@@ -1,7 +1,7 @@
 package com.xiaozhanke.questforge.service;
 
-import com.xiaozhanke.questforge.constant.enums.ModuleType;
-import com.xiaozhanke.questforge.constant.enums.Subject;
+import com.xiaozhanke.questforge.enums.ModuleType;
+import com.xiaozhanke.questforge.enums.Subject;
 import com.xiaozhanke.questforge.exception.InvalidOperationException;
 import com.xiaozhanke.questforge.exception.ResourceNotFoundException;
 import com.xiaozhanke.questforge.model.dto.KnowledgePointDTO;

@@ -1,8 +1,8 @@
 package com.xiaozhanke.questforge.model.dto;
 
-import com.xiaozhanke.questforge.constant.enums.CognitiveLevel;
-import com.xiaozhanke.questforge.constant.enums.ModuleType;
-import com.xiaozhanke.questforge.constant.enums.Subject;
+import com.xiaozhanke.questforge.enums.CognitiveLevel;
+import com.xiaozhanke.questforge.enums.ModuleType;
+import com.xiaozhanke.questforge.enums.Subject;
 import com.xiaozhanke.questforge.model.base.BaseDTO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;

@@ -2,10 +2,10 @@ package com.xiaozhanke.questforge.model.vo;
 
 import tools.jackson.databind.annotation.JsonSerialize;
 import tools.jackson.databind.ser.std.ToStringSerializer;
-import com.xiaozhanke.questforge.constant.enums.ExamSpec;
-import com.xiaozhanke.questforge.constant.enums.Grade;
-import com.xiaozhanke.questforge.constant.enums.ReviewStatus;
-import com.xiaozhanke.questforge.constant.enums.Subject;
+import com.xiaozhanke.questforge.enums.ExamSpec;
+import com.xiaozhanke.questforge.enums.Grade;
+import com.xiaozhanke.questforge.enums.ReviewStatus;
+import com.xiaozhanke.questforge.enums.Subject;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 

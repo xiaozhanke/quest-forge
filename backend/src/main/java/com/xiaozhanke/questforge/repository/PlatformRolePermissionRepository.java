@@ -1,7 +1,6 @@
 package com.xiaozhanke.questforge.repository;
 
-import com.xiaozhanke.questforge.constant.UserRole;
-import com.xiaozhanke.questforge.model.base.BaseRepository;
+import com.xiaozhanke.questforge.enums.UserRole;
 import com.xiaozhanke.questforge.model.entity.PlatformRolePermission;
 import org.springframework.stereotype.Repository;
 

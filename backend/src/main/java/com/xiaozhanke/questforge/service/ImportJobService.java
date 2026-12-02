@@ -1,8 +1,8 @@
 package com.xiaozhanke.questforge.service;
 
-import com.xiaozhanke.questforge.constant.enums.FileBizType;
-import com.xiaozhanke.questforge.constant.enums.ImportFileType;
-import com.xiaozhanke.questforge.constant.enums.ImportJobStatus;
+import com.xiaozhanke.questforge.enums.FileBizType;
+import com.xiaozhanke.questforge.enums.ImportFileType;
+import com.xiaozhanke.questforge.enums.ImportJobStatus;
 import com.xiaozhanke.questforge.exception.BusinessException;
 import com.xiaozhanke.questforge.exception.InvalidOperationException;
 import com.xiaozhanke.questforge.exception.ResourceNotFoundException;
@@ -13,8 +13,9 @@ import com.xiaozhanke.questforge.model.entity.PlatformUser;
 import com.xiaozhanke.questforge.model.mapper.ImportJobMapper;
 import com.xiaozhanke.questforge.model.response.PageResult;
 import com.xiaozhanke.questforge.model.vo.ImportJobVO;
-import com.xiaozhanke.questforge.parser.DocumentParser;
-import com.xiaozhanke.questforge.parser.ParsedDocument;
+import com.xiaozhanke.questforge.service.llm.StructuringHandler;
+import com.xiaozhanke.questforge.service.parser.DocumentParser;
+import com.xiaozhanke.questforge.service.parser.ParsedDocument;
 import com.xiaozhanke.questforge.repository.FileRecordRepository;
 import com.xiaozhanke.questforge.repository.PaperImportJobRepository;
 import com.xiaozhanke.questforge.repository.PlatformUserRepository;

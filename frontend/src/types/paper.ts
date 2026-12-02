@@ -151,7 +151,6 @@ export interface BlueprintDifficultyRatio {
  * 试卷蓝图配置（对应 BlueprintConfigDTO）
  */
 export interface BlueprintConfig {
-  templateCode?: string
   templateName?: string
   examSpec?: string
   targetFullScore?: number
@@ -162,18 +161,6 @@ export interface BlueprintConfig {
   targetCognitiveRatio?: Record<string, number>
   requiredCompetencies?: string[]
   moduleRatioTargets?: Record<string, number>
-}
-
-/**
- * 预设考试蓝图模板（对应 BlueprintTemplateVO）
- */
-export interface BlueprintTemplate {
-  code: string
-  name: string
-  subject?: string | null
-  examSpec: string
-  description?: string
-  config: BlueprintConfig
 }
 
 /**

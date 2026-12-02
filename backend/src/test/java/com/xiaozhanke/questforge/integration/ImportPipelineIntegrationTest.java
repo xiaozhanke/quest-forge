@@ -1,11 +1,11 @@
 package com.xiaozhanke.questforge.integration;
 
-import com.xiaozhanke.questforge.constant.enums.ImportJobStatus;
-import com.xiaozhanke.questforge.constant.enums.PaperItemType;
-import com.xiaozhanke.questforge.constant.enums.QuestionType;
-import com.xiaozhanke.questforge.constant.enums.ReviewStatus;
-import com.xiaozhanke.questforge.constant.enums.Subject;
-import com.xiaozhanke.questforge.llm.LlmClient;
+import com.xiaozhanke.questforge.enums.ImportJobStatus;
+import com.xiaozhanke.questforge.enums.PaperItemType;
+import com.xiaozhanke.questforge.enums.QuestionType;
+import com.xiaozhanke.questforge.enums.ReviewStatus;
+import com.xiaozhanke.questforge.enums.Subject;
+import com.xiaozhanke.questforge.service.llm.LlmClient;
 import com.xiaozhanke.questforge.model.dto.QuestionQueryDTO;
 import com.xiaozhanke.questforge.model.dto.UserAiCredentialDTO;
 import com.xiaozhanke.questforge.model.entity.Paper;
@@ -17,8 +17,8 @@ import com.xiaozhanke.questforge.model.entity.QuestionKnowledgePoint;
 import com.xiaozhanke.questforge.model.response.PageResult;
 import com.xiaozhanke.questforge.model.vo.ImportJobVO;
 import com.xiaozhanke.questforge.model.vo.QuestionBankItemVO;
-import com.xiaozhanke.questforge.parser.DocumentParser;
-import com.xiaozhanke.questforge.parser.ParsedDocument;
+import com.xiaozhanke.questforge.service.parser.DocumentParser;
+import com.xiaozhanke.questforge.service.parser.ParsedDocument;
 import com.xiaozhanke.questforge.repository.PaperItemRepository;
 import com.xiaozhanke.questforge.repository.PaperRepository;
 import com.xiaozhanke.questforge.repository.PaperSectionRepository;

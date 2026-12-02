@@ -1,8 +1,8 @@
 package com.xiaozhanke.questforge.controller;
 
 import com.xiaozhanke.questforge.constant.PermissionCode;
-import com.xiaozhanke.questforge.constant.enums.ModuleType;
-import com.xiaozhanke.questforge.constant.enums.Subject;
+import com.xiaozhanke.questforge.enums.ModuleType;
+import com.xiaozhanke.questforge.enums.Subject;
 import com.xiaozhanke.questforge.model.dto.KnowledgePointDTO;
 import com.xiaozhanke.questforge.model.vo.KnowledgePointTreeVO;
 import com.xiaozhanke.questforge.service.KnowledgePointService;

@@ -1,6 +1,6 @@
 package com.xiaozhanke.questforge.service;
 
-import com.xiaozhanke.questforge.constant.enums.ReviewStatus;
+import com.xiaozhanke.questforge.enums.ReviewStatus;
 import com.xiaozhanke.questforge.exception.InvalidOperationException;
 import com.xiaozhanke.questforge.exception.ResourceNotFoundException;
 import com.xiaozhanke.questforge.model.dto.QuestionGroupSaveDTO;
@@ -18,7 +18,7 @@ import com.xiaozhanke.questforge.repository.KnowledgePointRepository;
 import com.xiaozhanke.questforge.repository.QuestionGroupRepository;
 import com.xiaozhanke.questforge.repository.QuestionKnowledgePointRepository;
 import com.xiaozhanke.questforge.repository.QuestionRepository;
-import com.xiaozhanke.questforge.util.AuthenticationHelper;
+import com.xiaozhanke.questforge.security.user.AuthenticationHelper;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
@@ -399,6 +399,9 @@ public class QuestionBankService {
                 ));
     }
 
+    /**
+     * 批量保存情境题组下属子题，未单独指定学科/年级/情境类型/审核状态时继承题组默认属性
+     */
     private void saveGroupSubQuestions(QuestionGroup group, List<QuestionSaveDTO> subDtos) {
         if (CollectionUtils.isEmpty(subDtos)) {
             return;
@@ -443,6 +446,9 @@ public class QuestionBankService {
         }
     }
 
+    /**
+     * 将题库母题保存参数中的题干、答案解析及多维命题属性拷贝到实体
+     */
     private void applyQuestionFields(Question target, QuestionSaveDTO dto) {
         target.setSubOrder(dto.getSubOrder() != null ? dto.getSubOrder() : 0);
         target.setLocalMaterial(dto.getLocalMaterial());
@@ -550,6 +556,9 @@ public class QuestionBankService {
                 .collect(Collectors.toMap(KnowledgePoint::getId, KnowledgePoint::getName, (a, b) -> a));
     }
 
+    /**
+     * 将母题实体装配为题库视图对象，补齐所属题组背景材料与关联知识点名称列表
+     */
     private QuestionBankItemVO toQuestionVo(Question q,
                                             QuestionGroup group,
                                             List<Long> kpIds,
@@ -597,6 +606,9 @@ public class QuestionBankService {
         return vo;
     }
 
+    /**
+     * 将情境题组实体及其子题列表装配为题组视图对象
+     */
     private QuestionGroupVO toGroupVo(QuestionGroup group,
                                       List<Question> subQuestions,
                                       Map<Long, List<Long>> kpIdsByQuestion,
@@ -625,6 +637,9 @@ public class QuestionBankService {
         return vo;
     }
 
+    /**
+     * 构建题库母题多维度动态查询条件（支持题型、多维标签、独立题过滤、知识点子查询及关键词模糊匹配）
+     */
     private Specification<Question> buildQuestionSpecification(QuestionQueryDTO params) {
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();

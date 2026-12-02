@@ -1,7 +1,7 @@
 package com.xiaozhanke.questforge.security;
 
 import com.xiaozhanke.questforge.constant.PermissionCode;
-import com.xiaozhanke.questforge.constant.enums.PaperSourceType;
+import com.xiaozhanke.questforge.enums.PaperSourceType;
 import com.xiaozhanke.questforge.model.entity.Paper;
 import com.xiaozhanke.questforge.repository.PaperRepository;
 import org.junit.jupiter.api.Test;

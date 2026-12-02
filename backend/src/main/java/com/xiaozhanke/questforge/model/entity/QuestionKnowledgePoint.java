@@ -31,6 +31,9 @@ import java.math.BigDecimal;
 @Comment("试题知识点关联表")
 public class QuestionKnowledgePoint {
 
+    /**
+     * 试题与知识点联合主键
+     */
     @EmbeddedId
     @EqualsAndHashCode.Include
     private QuestionKnowledgePointId id;

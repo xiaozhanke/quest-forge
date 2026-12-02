@@ -8,7 +8,7 @@ import com.xiaozhanke.questforge.model.vo.CsrfTokenVO;
 import com.xiaozhanke.questforge.model.vo.PlatformUserVO;
 import com.xiaozhanke.questforge.security.exception.AuthenticationErrorCode;
 import com.xiaozhanke.questforge.service.PlatformUserService;
-import com.xiaozhanke.questforge.util.AuthenticationHelper;
+import com.xiaozhanke.questforge.security.user.AuthenticationHelper;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;

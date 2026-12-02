@@ -1,6 +1,6 @@
 package com.xiaozhanke.questforge.service;
 
-import com.xiaozhanke.questforge.constant.enums.Subject;
+import com.xiaozhanke.questforge.enums.Subject;
 import com.xiaozhanke.questforge.model.entity.CoreCompetencyDict;
 import com.xiaozhanke.questforge.model.vo.CoreCompetencyVO;
 import com.xiaozhanke.questforge.repository.CoreCompetencyDictRepository;

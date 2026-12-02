@@ -23,9 +23,9 @@
 
 项目已完成向 [architecture.md](./architecture.md) 目标架构的全阶段核心重构：
 
-* **基础设施与安全**：`PostgreSQL + Flyway (V1～V5)`、`ddl-auto: validate`、PostgreSQL 独立测试库（`quest_forge_test`，`test` profile）、有状态 Session + `HttpOnly` Cookie（`QUEST_FORGE_SESSION`）+ Spring Session JDBC（PostgreSQL 持久化 `SPRING_SESSION` / `SPRING_SESSION_ATTRIBUTES`）+ `csrf.spa()`（`XSRF-TOKEN` / `X-XSRF-TOKEN`）、用户状态/权限变更实时踢出活跃会话、`FileStorage`/`LocalFileStorage` 固定目录分片、AES-256-GCM 加密存储 `UserAiCredential`、收窄接口鉴权并由 `ArchitectureConstraintTest` (ArchUnit) 守卫分层与软删除。
+* **基础设施与安全**：`PostgreSQL + Flyway (V1～V7)`、`ddl-auto: validate`、PostgreSQL 独立测试库（`quest_forge_test`，`test` profile）、有状态 Session + `HttpOnly` Cookie（`QUEST_FORGE_SESSION`）+ Spring Session JDBC（PostgreSQL 持久化 `SPRING_SESSION` / `SPRING_SESSION_ATTRIBUTES`）+ `csrf.spa()`（`XSRF-TOKEN` / `X-XSRF-TOKEN`）、用户状态/权限变更实时踢出活跃会话、`FileStorage`/`LocalFileStorage` 固定目录分片、AES-256-GCM 加密存储 `UserAiCredential`、收窄接口鉴权并由 `ArchitectureConstraintTest` (ArchUnit) 守卫分层与软删除。
 * **前后端解耦交付**：已解除前端构建产物打包入后端 `resources/static/` 的强绑定（`backend` 不再托管前端 SPA）；本地开发前端运行在 `http://localhost:5173/ui`，通过 Vite 代理（`/api`、`/swagger-ui`、`/v3/api-docs`）连接后端 `6060`。
-* **多阶段流水线与无状态 Worker**：`PaperImportJob` 状态机（`PENDING → PARSING_MD → MD_REVIEW → AI_STRUCTURING → COMPLETED/FAILED`）；默认由 `DeepSeekOcrDocumentParser`（DOCX 经 `ai-service` `POST /api/v1/convert/docx-to-pdf` 转 PDF → DeepSeek `/v1/tools/ocr` → Java PDFBox 坐标裁图）完成高保真解析（可通过 `app.parser.provider=doc-worker` 切回本地 Worker）；Java 后端 `llm/` 基于 `deepseek-flash` + Responses API（`POST /responses`、`json_schema` 与多模态 `input_image`）完成带图整卷结构化拆题与多维标注。
+* **多阶段流水线与无状态 Worker**：`PaperImportJob` 状态机（`PENDING → PARSING_MD → MD_REVIEW → AI_STRUCTURING → COMPLETED/FAILED`）；默认由 `DeepSeekOcrDocumentParser`（DOCX 经 `ai-service` `POST /api/v1/convert/docx-to-pdf` 转 PDF → DeepSeek `/v1/tools/ocr` → Java PDFBox 坐标裁图）完成高保真解析（可通过 `app.parser.provider=doc-worker` 切回本地 Worker）；Java 后端 `service/llm/` 基于 `deepseek-flash` + Responses API（`POST /responses`、`json_schema` 与多模态 `input_image`）完成带图整卷结构化拆题与多维标注。
 * **新版题库、组卷蓝图与三件套导出**：`QuestionGroup` / `Question` / `PaperItem` 解耦模型、`KnowledgePoint` 多对多与 `CoreCompetencyDict`、三审三校流转、`SpecificationTableService` 蓝图校验与三件套（试卷 `.docx` + 答案评分 `.docx` + 多维细目表 `.xlsx`）导出。
 * **旧版兼容提示**：原有 `Paper` / `PaperQuestion` 接口保留做兼容过渡，**新增能力一律基于新版模型开发**，禁止回退使用旧的本地路径回调或向 Python 侧引入 LLM/数据库依赖。
 
