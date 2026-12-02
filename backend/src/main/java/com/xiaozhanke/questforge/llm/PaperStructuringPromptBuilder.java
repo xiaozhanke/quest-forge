@@ -126,7 +126,7 @@ public class PaperStructuringPromptBuilder {
                 三、关键识别与防错规则：
                 1. 编号选填识别（NUMBER_SELECTION）：当题干留有填空位，且题干或材料中给出带编号备选池（如 ① ② ③ ④ 或图文标号）要求选填编号时，questionType 必须设为 NUMBER_SELECTION。
                 2. 题组 vs 独立题：凡是有共享情境材料引导多个连续小问（如“（1）...（2）...（3）...”）的大题，必须合并为一个 QUESTION_GROUP，不要拆散成多个独立题；若各小题彼此独立无共享材料，则拆为多个 STANDALONE_QUESTION。
-                3. 忠于原文：严禁篡改或删减题干、表格、LaTeX 公式与填空下划线 ______；若分块中不含参考答案与解析，请依据学科知识严谨推演补全 answer、scoringRubric 与 analysis。
+                3. 忠于原文与看图拆题：严禁篡改或删减题干、表格、LaTeX 公式、填空下划线 ______ 及卷面图片链接 `![...](/api/files/...)`；当用户消息附带 `[卷面插图 /api/files/...]` 多模态图片时，请结合图中的实验装置、曲线坐标、结构标号（如 ①②③④）准确判断归属题组与题型，并严谨推演参考答案（answer）、采分点（scoringRubric）与解析（analysis）。
                 """);
 
         appendDynamicDictionaries(sb, subjectHint, knowledgePointNames, competencyNames);

@@ -17,6 +17,7 @@ import org.springframework.data.web.PageableDefault;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -138,6 +139,31 @@ public class ImportJobController {
     public ImportJobVO retryJob(@PathVariable Long id,
                                 @RequestParam(defaultValue = "false") boolean fromMarkdown) {
         return importJobService.retryJob(id, fromMarkdown);
+    }
+
+    /**
+     * 手动取消进行中的导入任务
+     */
+    @Operation(summary = "取消导入任务")
+    @PreAuthorize("hasAnyAuthority('"
+            + PermissionCode.QUESTION_UPLOAD + "', '"
+            + PermissionCode.BANK_PERSONAL_MANAGE + "')")
+    @PostMapping("/{id}/cancel")
+    public ImportJobVO cancelJob(@PathVariable Long id) {
+        return importJobService.cancelJob(id);
+    }
+
+    /**
+     * 删除导入任务记录
+     */
+    @Operation(summary = "删除导入任务")
+    @PreAuthorize("hasAnyAuthority('"
+            + PermissionCode.QUESTION_UPLOAD + "', '"
+            + PermissionCode.BANK_PERSONAL_MANAGE + "')")
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteJob(@PathVariable Long id) {
+        importJobService.deleteJob(id);
+        return ResponseEntity.noContent().build();
     }
 
 }

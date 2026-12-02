@@ -28,6 +28,9 @@ import org.springframework.core.io.Resource;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -42,6 +45,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -69,9 +73,11 @@ public class ImportJobService {
     private final DocumentParser documentParser;
     private final ImportJobMapper importJobMapper;
     private final ObjectProvider<StructuringHandler> structuringHandlerProvider;
+    private final ObjectProvider<UserAiCredentialService> userAiCredentialServiceProvider;
     private final Executor asyncExecutor;
     private final Map<Long, CopyOnWriteArrayList<SseEmitter>> jobEmitters = new ConcurrentHashMap<>();
     private final Map<Long, CompletableFuture<Void>> activeParseFutures = new ConcurrentHashMap<>();
+    private final Map<Long, CompletableFuture<Void>> activeStructuringFutures = new ConcurrentHashMap<>();
 
     @Autowired
     public ImportJobService(PaperImportJobRepository importJobRepository,
@@ -80,10 +86,26 @@ public class ImportJobService {
                             PlatformUserRepository platformUserRepository,
                             DocumentParser documentParser,
                             ImportJobMapper importJobMapper,
-                            ObjectProvider<StructuringHandler> structuringHandlerProvider) {
+                            ObjectProvider<StructuringHandler> structuringHandlerProvider,
+                            ObjectProvider<UserAiCredentialService> userAiCredentialServiceProvider) {
         this(importJobRepository, fileStorageService, fileRecordRepository, platformUserRepository,
-                documentParser, importJobMapper, structuringHandlerProvider,
+                documentParser, importJobMapper, structuringHandlerProvider, userAiCredentialServiceProvider,
                 Executors.newVirtualThreadPerTaskExecutor());
+    }
+
+    /**
+     * 兼容旧版 8 参数测试构造器
+     */
+    ImportJobService(PaperImportJobRepository importJobRepository,
+                     FileStorageService fileStorageService,
+                     FileRecordRepository fileRecordRepository,
+                     PlatformUserRepository platformUserRepository,
+                     DocumentParser documentParser,
+                     ImportJobMapper importJobMapper,
+                     ObjectProvider<StructuringHandler> structuringHandlerProvider,
+                     Executor asyncExecutor) {
+        this(importJobRepository, fileStorageService, fileRecordRepository, platformUserRepository,
+                documentParser, importJobMapper, structuringHandlerProvider, null, asyncExecutor);
     }
 
     /**
@@ -96,6 +118,7 @@ public class ImportJobService {
                      DocumentParser documentParser,
                      ImportJobMapper importJobMapper,
                      ObjectProvider<StructuringHandler> structuringHandlerProvider,
+                     ObjectProvider<UserAiCredentialService> userAiCredentialServiceProvider,
                      Executor asyncExecutor) {
         this.importJobRepository = importJobRepository;
         this.fileStorageService = fileStorageService;
@@ -104,6 +127,7 @@ public class ImportJobService {
         this.documentParser = documentParser;
         this.importJobMapper = importJobMapper;
         this.structuringHandlerProvider = structuringHandlerProvider;
+        this.userAiCredentialServiceProvider = userAiCredentialServiceProvider;
         this.asyncExecutor = asyncExecutor;
     }
 
@@ -120,6 +144,9 @@ public class ImportJobService {
         }
         String originalFilename = file.getOriginalFilename();
         ImportFileType fileType = resolveFileType(originalFilename);
+        if (documentParser.requiresApiKey()) {
+            resolveRequiredApiKey(null);
+        }
 
         Long sourceFileId = fileStorageService.storeFile(file, FileBizType.PAPER_SOURCE);
         PaperImportJob job = new PaperImportJob();
@@ -216,10 +243,10 @@ public class ImportJobService {
     }
 
     /**
-     * 触发 AI 结构化拆题与多维标注入库
+     * 提交 AI 结构化拆题与多维标注入库任务（异步执行，前端通过轮询或 SSE 获取最新进展）
      *
      * @param id 任务 ID
-     * @return 更新后的任务视图
+     * @return 更新后的任务视图（异步执行中通常返回 AI_STRUCTURING）
      */
     public ImportJobVO triggerStructuring(Long id) {
         PaperImportJob job = findJobOrThrow(id);
@@ -245,23 +272,83 @@ public class ImportJobService {
         job = importJobRepository.save(job);
         emitStatusEvent(job);
 
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        asyncExecutor.execute(() -> {
+            SecurityContext previous = SecurityContextHolder.getContext();
+            try {
+                if (authentication != null) {
+                    SecurityContext copied = SecurityContextHolder.createEmptyContext();
+                    copied.setAuthentication(authentication);
+                    SecurityContextHolder.setContext(copied);
+                }
+                processStructureJob(id);
+            } finally {
+                SecurityContextHolder.setContext(previous);
+            }
+        });
+
+        PaperImportJob latest = importJobRepository.findById(id).orElse(job);
+        return enrichVo(importJobMapper.entityToVo(latest), null);
+    }
+
+    /**
+     * 执行 AI 结构化拆题与多维标注入库（可由异步虚拟线程或确定性测试调用）
+     *
+     * @param jobId 导入任务 ID
+     */
+    public void processStructureJob(Long jobId) {
+        CompletableFuture<Void> myFuture = new CompletableFuture<>();
+        CompletableFuture<Void> existing = activeStructuringFutures.putIfAbsent(jobId, myFuture);
+        if (existing != null) {
+            log.debug("导入任务 AI 结构化正在由其他线程执行，等待其完成: [jobId={}]", jobId);
+            existing.join();
+            return;
+        }
         try {
+            PaperImportJob job = importJobRepository.findById(jobId).orElse(null);
+            if (job == null) {
+                log.warn("异步结构化跳过，导入任务不存在: [jobId={}]", jobId);
+                return;
+            }
+            if (job.getStatus() != ImportJobStatus.AI_STRUCTURING) {
+                log.debug("导入任务已非 AI_STRUCTURING 状态，跳过重复结构化: [jobId={}, status={}]",
+                        jobId, job.getStatus());
+                return;
+            }
+
+            StructuringHandler handler = structuringHandlerProvider.getIfAvailable();
+            if (handler == null) {
+                throw new InvalidOperationException("AI 结构化引擎尚未装配，请确认 LLM 编排模块已启用");
+            }
+
             Long generatedPaperId = handler.structure(job);
-            job.setGeneratedPaperId(generatedPaperId);
-            job.setStatus(ImportJobStatus.COMPLETED);
-            job.setProgress(100);
-            job.setErrorMessage(null);
-            PaperImportJob completed = importJobRepository.save(job);
+            PaperImportJob latest = importJobRepository.findById(jobId).orElse(null);
+            if (latest == null || latest.getStatus() != ImportJobStatus.AI_STRUCTURING) {
+                log.info("导入任务已被取消或删除，忽略结构化完成状态回写: [jobId={}, status={}]",
+                        jobId, latest != null ? latest.getStatus() : "DELETED");
+                return;
+            }
+            latest.setGeneratedPaperId(generatedPaperId);
+            latest.setStatus(ImportJobStatus.COMPLETED);
+            latest.setProgress(100);
+            latest.setErrorMessage(null);
+            PaperImportJob completed = importJobRepository.save(latest);
             emitStatusEvent(completed);
-            log.info("导入任务 AI 结构化完成: [jobId={}, generatedPaperId={}]", id, generatedPaperId);
-            return enrichVo(importJobMapper.entityToVo(completed), null);
+            log.info("导入任务 AI 结构化完成: [jobId={}, generatedPaperId={}]", jobId, generatedPaperId);
         } catch (Exception e) {
-            log.error("导入任务 AI 结构化失败: [jobId={}]", id, e);
-            job.setStatus(ImportJobStatus.FAILED);
-            job.setErrorMessage(e.getMessage());
-            PaperImportJob failed = importJobRepository.save(job);
-            emitStatusEvent(failed);
-            throw (e instanceof BusinessException be) ? be : new BusinessException("AI 结构化拆题失败：" + e.getMessage(), e);
+            log.error("导入任务 AI 结构化失败: [jobId={}]", jobId, e);
+            importJobRepository.findById(jobId).ifPresent(failedJob -> {
+                if (failedJob.getStatus() != ImportJobStatus.AI_STRUCTURING) {
+                    return;
+                }
+                failedJob.setStatus(ImportJobStatus.FAILED);
+                failedJob.setErrorMessage(e.getMessage());
+                PaperImportJob saved = importJobRepository.save(failedJob);
+                emitStatusEvent(saved);
+            });
+        } finally {
+            activeStructuringFutures.remove(jobId, myFuture);
+            myFuture.complete(null);
         }
     }
 
@@ -297,6 +384,41 @@ public class ImportJobService {
         scheduleParseAfterCommit(saved.getId());
         log.info("导入任务已重新提交 Doc Worker 解析: [jobId={}]", id);
         return enrichVo(importJobMapper.entityToVo(saved), null);
+    }
+
+    /**
+     * 手动取消进行中的导入任务（将其标记为 FAILED 并阻断后台线程后续状态回写）
+     *
+     * @param id 任务 ID
+     * @return 更新后的任务视图
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public ImportJobVO cancelJob(Long id) {
+        PaperImportJob job = findJobOrThrow(id);
+        if (job.getStatus() != ImportJobStatus.PENDING
+                && job.getStatus() != ImportJobStatus.PARSING_MD
+                && job.getStatus() != ImportJobStatus.AI_STRUCTURING) {
+            throw new InvalidOperationException("当前状态的任务不支持取消");
+        }
+        job.setStatus(ImportJobStatus.FAILED);
+        job.setErrorMessage("任务已由用户手动取消");
+        PaperImportJob saved = importJobRepository.save(job);
+        emitStatusEvent(saved);
+        log.info("用户手动取消导入任务: [jobId={}]", id);
+        return enrichVo(importJobMapper.entityToVo(saved), null);
+    }
+
+    /**
+     * 软删除导入任务记录（不删除已生成的试卷数据）
+     *
+     * @param id 任务 ID
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteJob(Long id) {
+        PaperImportJob job = findJobOrThrow(id);
+        closeAndClearEmitters(id);
+        importJobRepository.delete(job);
+        log.info("删除导入任务记录完成: [jobId={}, status={}]", id, job.getStatus());
     }
 
     /**
@@ -356,14 +478,20 @@ public class ImportJobService {
             Resource resource = fileStorageService.getFileResource(fileRecord);
             final Long currentJobId = job.getId();
 
-            ParsedDocument parsed = documentParser.parse(
+            ParsedDocument parsed = invokeDocumentParser(
                     resource,
                     fileRecord.getOriginalName(),
                     job.getFileType(),
+                    job.getCreateUser(),
                     (workerTaskId, progress) -> updateParseProgress(currentJobId, workerTaskId, progress)
             );
 
-            PaperImportJob latest = findJobOrThrow(jobId);
+            PaperImportJob latest = importJobRepository.findById(jobId).orElse(null);
+            if (latest == null || latest.getStatus() != ImportJobStatus.PARSING_MD) {
+                log.info("导入任务已被取消或删除，忽略解析完成状态回写: [jobId={}, status={}]",
+                        jobId, latest != null ? latest.getStatus() : "DELETED");
+                return;
+            }
             latest.setWorkerTaskId(parsed.workerTaskId());
             latest.setRawMarkdown(parsed.markdown());
             latest.setStatus(ImportJobStatus.MD_REVIEW);
@@ -376,6 +504,9 @@ public class ImportJobService {
         } catch (Exception e) {
             log.error("Doc Worker 解析任务失败: [jobId={}]", jobId, e);
             importJobRepository.findById(jobId).ifPresent(failedJob -> {
+                if (failedJob.getStatus() != ImportJobStatus.PARSING_MD) {
+                    return;
+                }
                 failedJob.setStatus(ImportJobStatus.FAILED);
                 failedJob.setErrorMessage(e.getMessage());
                 PaperImportJob saved = importJobRepository.save(failedJob);
@@ -387,8 +518,43 @@ public class ImportJobService {
         }
     }
 
+    private ParsedDocument invokeDocumentParser(Resource resource,
+                                                String originalFilename,
+                                                ImportFileType fileType,
+                                                String fallbackUsername,
+                                                java.util.function.BiConsumer<String, Integer> callback) {
+        if (!documentParser.requiresApiKey()) {
+            return documentParser.parse(resource, originalFilename, fileType, callback);
+        }
+        String apiKey = resolveRequiredApiKey(fallbackUsername);
+        return documentParser.parse(resource, originalFilename, fileType, apiKey, callback);
+    }
+
+    private String resolveRequiredApiKey(String fallbackUsername) {
+        UserAiCredentialService credentialService = userAiCredentialServiceProvider != null
+                ? userAiCredentialServiceProvider.getIfAvailable()
+                : null;
+        if (credentialService == null) {
+            throw new BusinessException("AI 凭证服务未启用，无法获取 DeepSeek API Key");
+        }
+        Optional<String> currentKey = credentialService.getCurrentUserApiKey();
+        if (currentKey.isPresent() && StringUtils.hasText(currentKey.get())) {
+            return currentKey.get();
+        }
+        if (StringUtils.hasText(fallbackUsername)) {
+            Optional<String> creatorKey = credentialService.getApiKey(fallbackUsername);
+            if (creatorKey.isPresent() && StringUtils.hasText(creatorKey.get())) {
+                return creatorKey.get();
+            }
+        }
+        throw new BusinessException("未配置 DeepSeek API Key，请前往个人中心设置后再上传解析");
+    }
+
     private void updateParseProgress(Long jobId, String workerTaskId, Integer progress) {
         importJobRepository.findById(jobId).ifPresent(job -> {
+            if (job.getStatus() != ImportJobStatus.PARSING_MD) {
+                return;
+            }
             if (StringUtils.hasText(workerTaskId)) {
                 job.setWorkerTaskId(workerTaskId);
             }
@@ -524,6 +690,20 @@ public class ImportJobService {
             emitters.remove(emitter);
             if (emitters.isEmpty()) {
                 jobEmitters.remove(jobId, emitters);
+            }
+        }
+    }
+
+    private void closeAndClearEmitters(Long jobId) {
+        CopyOnWriteArrayList<SseEmitter> emitters = jobEmitters.remove(jobId);
+        if (emitters == null) {
+            return;
+        }
+        for (SseEmitter emitter : emitters) {
+            try {
+                emitter.complete();
+            } catch (Exception ignored) {
+                // 忽略已关闭订阅的完成异常
             }
         }
     }

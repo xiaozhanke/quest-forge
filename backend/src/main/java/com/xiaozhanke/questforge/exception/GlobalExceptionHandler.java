@@ -7,14 +7,18 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.http.converter.HttpMessageNotWritableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.BindException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 
+import java.io.IOException;
 import java.util.List;
+import java.util.Locale;
 import java.util.stream.Collectors;
 
 /**
@@ -193,6 +197,53 @@ public class GlobalExceptionHandler {
                 HttpStatus.FORBIDDEN.value(), "PERMISSION_DENIED", "您没有权限访问此资源"
         );
         return new ResponseEntity<>(response, HttpStatus.FORBIDDEN);
+    }
+
+    /**
+     * 处理响应写出异常，若因客户端提前断开连接（Broken pipe / AsyncRequestNotUsable）则静默忽略，避免污染 ERROR 日志或二次写出异常
+     *
+     * @param e 写出异常
+     * @return 真实序列化故障时返回 500 错误响应，客户端断连则返回 null
+     */
+    @ExceptionHandler({AsyncRequestNotUsableException.class, HttpMessageNotWritableException.class})
+    public ResponseEntity<RestErrorResponse> handleResponseWriteException(Exception e) {
+        if (isClientDisconnected(e)) {
+            log.debug("客户端已断开连接，跳过响应输出: {}", e.getMessage());
+            return null;
+        }
+        log.error("响应序列化失败", e);
+        RestErrorResponse response = RestErrorResponse.of(
+                HttpStatus.INTERNAL_SERVER_ERROR.value(), "INTERNAL_SERVER_ERROR", e.getMessage()
+        );
+        return new ResponseEntity<>(response, HttpStatus.INTERNAL_SERVER_ERROR);
+    }
+
+    private boolean isClientDisconnected(Throwable throwable) {
+        Throwable cursor = throwable;
+        int depth = 0;
+        while (cursor != null && depth < 16) {
+            if (cursor instanceof AsyncRequestNotUsableException) {
+                return true;
+            }
+            if (cursor instanceof IOException) {
+                String msg = cursor.getMessage();
+                if (msg != null) {
+                    String lower = msg.toLowerCase(Locale.ROOT);
+                    if (lower.contains("broken pipe")
+                            || lower.contains("connection reset")
+                            || lower.contains("connection was aborted")
+                            || lower.contains("clientabort")) {
+                        return true;
+                    }
+                }
+            }
+            if (cursor.getClass().getSimpleName().contains("ClientAbortException")) {
+                return true;
+            }
+            cursor = cursor.getCause();
+            depth++;
+        }
+        return false;
     }
 
     /**

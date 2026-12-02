@@ -2,6 +2,7 @@ package com.xiaozhanke.questforge.service;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
+import com.xiaozhanke.questforge.config.DeepSeekProperties;
 import com.xiaozhanke.questforge.constant.enums.ContextType;
 import com.xiaozhanke.questforge.constant.enums.ExamSpec;
 import com.xiaozhanke.questforge.constant.enums.PaperSourceType;
@@ -10,6 +11,7 @@ import com.xiaozhanke.questforge.constant.enums.ReviewStatus;
 import com.xiaozhanke.questforge.constant.enums.Subject;
 import com.xiaozhanke.questforge.exception.BusinessException;
 import com.xiaozhanke.questforge.llm.EnumNormalizer;
+import com.xiaozhanke.questforge.llm.LlmImageInput;
 import com.xiaozhanke.questforge.llm.PaperStructuringService;
 import com.xiaozhanke.questforge.llm.StructuredPaperResult;
 import com.xiaozhanke.questforge.llm.StructuredPaperResult.ItemType;
@@ -39,19 +41,26 @@ import com.xiaozhanke.questforge.repository.QuestionKnowledgePointRepository;
 import com.xiaozhanke.questforge.repository.QuestionRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * 试卷导入任务 AI 结构化拆题处理器
@@ -65,8 +74,15 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class PaperImportStructuringHandler implements StructuringHandler {
 
+    private static final Pattern FILE_URL_PATTERN = Pattern.compile("/api/files/(\\d+)");
+    private static final Set<String> SUPPORTED_VISION_MIMES = Set.of(
+            "image/png", "image/jpeg", "image/jpg", "image/gif", "image/webp"
+    );
+
     private final PaperStructuringService paperStructuringService;
     private final UserAiCredentialService userAiCredentialService;
+    private final FileStorageService fileStorageService;
+    private final DeepSeekProperties deepSeekProperties;
     private final KnowledgePointRepository knowledgePointRepository;
     private final CoreCompetencyDictRepository coreCompetencyDictRepository;
     private final FileRecordRepository fileRecordRepository;
@@ -77,9 +93,6 @@ public class PaperImportStructuringHandler implements StructuringHandler {
     private final QuestionRepository questionRepository;
     private final QuestionKnowledgePointRepository questionKnowledgePointRepository;
     private final ObjectMapper objectMapper;
-
-    @Value("${deepseek.base-url:https://api.deepseek.com/v1}")
-    private String deepSeekBaseUrl;
 
     /**
      * 对导入任务执行结构化拆题与多维标注，并在事务内生成试卷、题组与母题
@@ -108,16 +121,109 @@ public class PaperImportStructuringHandler implements StructuringHandler {
                 .distinct()
                 .toList();
 
+        List<LlmImageInput> visionImages = resolveVisionImages(markdown);
         StructuringRequest request = StructuringRequest.builder()
                 .markdown(markdown)
                 .apiKey(apiKey)
-                .baseUrl(deepSeekBaseUrl)
+                .baseUrl(deepSeekProperties.getBaseUrl())
+                .model(deepSeekProperties.getModel())
+                .reasoningEffort(deepSeekProperties.getReasoningEffort())
+                .maxOutputTokens(deepSeekProperties.getMaxOutputTokens())
+                .wholePaperMaxChars(deepSeekProperties.getWholePaperMaxChars())
+                .images(visionImages)
                 .knowledgePointNames(kpNames)
                 .competencyNames(competencyNames)
                 .build();
 
         StructuredPaperResult result = paperStructuringService.structurePaper(request);
         return persistStructuredResult(job, result, allKnowledgePoints);
+    }
+
+    /**
+     * 扫描 Markdown 中引用的平台图片并编码为多模态输入列表，受数量与总字节限额保护
+     */
+    private List<LlmImageInput> resolveVisionImages(String markdown) {
+        if (!deepSeekProperties.isVisionEnabled() || !StringUtils.hasText(markdown)) {
+            return List.of();
+        }
+        Set<Long> fileIds = new LinkedHashSet<>();
+        Matcher matcher = FILE_URL_PATTERN.matcher(markdown);
+        while (matcher.find()) {
+            try {
+                fileIds.add(Long.parseLong(matcher.group(1)));
+            } catch (NumberFormatException ignored) {
+                // 忽略异常数字
+            }
+        }
+        if (fileIds.isEmpty()) {
+            return List.of();
+        }
+
+        int maxImages = Math.max(1, deepSeekProperties.getMaxVisionImages());
+        long maxTotalBytes = Math.max(1024L, deepSeekProperties.getMaxVisionTotalBytes());
+        long accumulatedBytes = 0L;
+        List<LlmImageInput> result = new ArrayList<>();
+
+        for (Long fileId : fileIds) {
+            if (result.size() >= maxImages) {
+                log.warn("卷面图片数超过多模态上限 {}，后续图片仅保留 Markdown 引用", maxImages);
+                break;
+            }
+            try {
+                Optional<FileRecord> recordOpt = fileRecordRepository.findById(fileId);
+                if (recordOpt.isEmpty()) {
+                    log.debug("多模态图片记录不存在，降级为纯文本引用: [fileId={}]", fileId);
+                    continue;
+                }
+                FileRecord record = recordOpt.get();
+                String mimeType = resolveVisionMimeType(record);
+                if (mimeType == null) {
+                    continue;
+                }
+                Resource resource = fileStorageService.getFileResource(record);
+                if (resource == null || !resource.exists() || !resource.isReadable()) {
+                    continue;
+                }
+                byte[] bytes;
+                try (InputStream is = resource.getInputStream()) {
+                    bytes = is.readAllBytes();
+                }
+                if (bytes.length == 0 || accumulatedBytes + bytes.length > maxTotalBytes) {
+                    log.debug("跳过图片（空文件或超出多模态总字节限制）: [fileId={}, bytes={}]", fileId, bytes.length);
+                    continue;
+                }
+                accumulatedBytes += bytes.length;
+                String base64 = Base64.getEncoder().encodeToString(bytes);
+                result.add(new LlmImageInput(fileId, "/api/files/" + fileId, mimeType, base64, "high"));
+            } catch (IOException | RuntimeException ex) {
+                log.warn("加载多模态卷面插图失败，已降级为纯文本引用: [fileId={}, error={}]", fileId, ex.getMessage());
+            }
+        }
+        return result;
+    }
+
+    private String resolveVisionMimeType(FileRecord record) {
+        String contentType = record.getContentType();
+        if (StringUtils.hasText(contentType)) {
+            String lower = contentType.trim().toLowerCase(Locale.ROOT);
+            if ("image/jpg".equals(lower)) {
+                return "image/jpeg";
+            }
+            if (SUPPORTED_VISION_MIMES.contains(lower)) {
+                return lower;
+            }
+        }
+        String ext = record.getExtension();
+        if (!StringUtils.hasText(ext)) {
+            return null;
+        }
+        return switch (ext.trim().toLowerCase(Locale.ROOT)) {
+            case "png" -> "image/png";
+            case "jpg", "jpeg" -> "image/jpeg";
+            case "gif" -> "image/gif";
+            case "webp" -> "image/webp";
+            default -> null;
+        };
     }
 
     private String resolveApiKey(PaperImportJob job) {

@@ -66,3 +66,17 @@ app:
     internal-token: ${DOC_WORKER_INTERNAL_TOKEN:quest-forge-internal-dev-token}
     poll-interval-ms: ${DOC_WORKER_POLL_INTERVAL_MS:1000}
     timeout-ms: ${DOC_WORKER_TIMEOUT_MS:300000}
+  parser:
+    provider: ${APP_PARSER_PROVIDER:deepseek-ocr}
+  deepseek:
+    base-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com}
+    model: ${DEEPSEEK_MODEL:deepseek-flash}
+    reasoning-effort: ${DEEPSEEK_REASONING_EFFORT:low}
+    max-output-tokens: ${DEEPSEEK_MAX_OUTPUT_TOKENS:65536}
+    ocr-purpose: ${DEEPSEEK_OCR_PURPOSE:rich_layout_recognition}
+    ocr-timeout-seconds: ${DEEPSEEK_OCR_TIMEOUT_SECONDS:210}
+    render-dpi: ${DEEPSEEK_RENDER_DPI:200}
+    vision-enabled: ${DEEPSEEK_VISION_ENABLED:true}
+    max-vision-images: ${DEEPSEEK_MAX_VISION_IMAGES:40}
+    max-vision-total-bytes: ${DEEPSEEK_MAX_VISION_BYTES:20971520}
+    whole-paper-max-chars: ${DEEPSEEK_WHOLE_PAPER_MAX_CHARS:40000}

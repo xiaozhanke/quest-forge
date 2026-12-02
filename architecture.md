@@ -60,11 +60,15 @@ flowchart TB
 | **Backend (`backend/`)** | Session + HttpOnly Cookie 认证授权、文件存储与鉴权分发、`PaperImportJob` 状态机、直接调用 LLM 完成结构化拆题与多维标注、母题/情境题组/试卷管理、细目表统计校验与三件套数据组装 | 不直接运行重型本地 PDF OCR（MinerU）或 Word 底层 XML/排版引擎 |
 | **Doc Worker (`ai-service/`)** | ① 接收 `.pdf`/`.docx` 文件流，异步转换输出 `content.md` 与 `images/*` 并打包 ZIP；② 接收结构化试卷 JSON，渲染导出符合上海 A4 规范的 Word/PDF | **不连数据库、不保存业务枚举、不接收用户 API Key、不调用 LLM、不在单例上保留任务状态** |
 
-### 2.2 解析/导出适配层抽象（面向未来演进）
+### 2.2 解析/导出适配层抽象与 DeepSeek OCR 多模态演进
 
 Backend 内部定义 `DocumentParser` 与 `DocumentExporter` 接口：
-* 默认实现 `RemoteDocWorkerParser` 对接本地/内网 Python Doc Worker；
-* 若未来决定下线本地重型 MinerU GPU/CPU 环境，只需新增 `CloudMineruParser` 或 `VisionLlmParser` 实现类即可无缝切换，系统可随时退化为单服务部署。
+* **默认解析链路（`app.parser.provider=deepseek-ocr`）**：由 `DeepSeekOcrDocumentParser` 承担主解析：
+  * `.docx` 先经 `ai-service` 无头 LibreOffice 接口（`POST /api/v1/convert/docx-to-pdf`）固定分页转为 `.pdf`；
+  * PDF 字节流直连 DeepSeek 独立 OCR API（`POST /v1/tools/ocr`，`purpose=rich_layout_recognition`，复用用户个人级加密凭证解密后的 API Key），获取按真实视觉版面排序的文本与归一化 `[0..1000]` 坐标；
+  * Java 侧通过 Apache PDFBox（`PdfRegionCropper`）按需渲染含图页面并精准裁切插图落盘为 `/api/files/{fileId}`，彻底根治 Pandoc/MinerU 的图文错位与格式失真。
+* **本地离线回退（`app.parser.provider=doc-worker`）**：保留 `RemoteDocWorkerParser` 对接 `ai-service` MinerU/Pandoc，作为无公网或离线环境的切换回退。
+* **阶段 3 多模态拆题升级**：`OpenAiCompatibleLlmClient` 升级为 `deepseek-flash` + Responses API（`POST /responses`），支持 `text.format.json_schema` 强约束、思考模式强度控制，并自动附带校对稿中的 `/api/files/{id}` 插图执行**带图整卷结构化拆题**（1M 上下文窗口内免切块，彻底避免腰斩上海真实情境综合大题）。
 
 ---
 

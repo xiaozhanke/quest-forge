@@ -33,6 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -55,6 +56,10 @@ class ImportJobServiceTest {
     private DocumentParser documentParser;
     @Mock
     private ObjectProvider<StructuringHandler> structuringHandlerProvider;
+    @Mock
+    private ObjectProvider<UserAiCredentialService> userAiCredentialServiceProvider;
+    @Mock
+    private UserAiCredentialService userAiCredentialService;
 
     private ImportJobService importJobService;
     private AtomicReference<PaperImportJob> storedJob;
@@ -85,6 +90,7 @@ class ImportJobServiceTest {
                 documentParser,
                 mapper,
                 structuringHandlerProvider,
+                userAiCredentialServiceProvider,
                 Runnable::run
         );
     }
@@ -158,16 +164,80 @@ class ImportJobServiceTest {
             throw new BusinessException("DeepSeek 限流 429");
         });
 
-        assertThatExceptionOfType(BusinessException.class)
-                .isThrownBy(() -> importJobService.triggerStructuring(60L))
-                .withMessageContaining("429");
-
+        ImportJobVO failedVo = importJobService.triggerStructuring(60L);
+        assertThat(failedVo.getStatus()).isEqualTo(ImportJobStatus.FAILED);
+        assertThat(failedVo.getErrorMessage()).contains("429");
         assertThat(storedJob.get().getStatus()).isEqualTo(ImportJobStatus.FAILED);
         assertThat(storedJob.get().getErrorMessage()).contains("429");
 
         ImportJobVO retried = importJobService.retryJob(60L, true);
         assertThat(retried.getStatus()).isEqualTo(ImportJobStatus.MD_REVIEW);
         assertThat(retried.getErrorMessage()).isNull();
+    }
+
+    @Test
+    void 需要_ApiKey_的解析器在未配置凭证时拦截上传并支持透传个人_Key() {
+        when(documentParser.requiresApiKey()).thenReturn(true);
+        when(userAiCredentialServiceProvider.getIfAvailable()).thenReturn(userAiCredentialService);
+        when(userAiCredentialService.getCurrentUserApiKey()).thenReturn(Optional.empty());
+
+        MockMultipartFile pdf = new MockMultipartFile("file", "exam.pdf", "application/pdf", "pdf".getBytes());
+        assertThatExceptionOfType(BusinessException.class)
+                .isThrownBy(() -> importJobService.createJob(pdf))
+                .withMessageContaining("DeepSeek API Key");
+
+        when(userAiCredentialService.getCurrentUserApiKey()).thenReturn(Optional.of("sk-personal-key"));
+        when(fileStorageService.storeFile(any(), eq(FileBizType.PAPER_SOURCE))).thenReturn(15L);
+        FileRecord fileRecord = new FileRecord();
+        fileRecord.setOriginalName("exam.pdf");
+        when(fileStorageService.getFileRecord(15L)).thenReturn(fileRecord);
+        when(fileStorageService.getFileResource(fileRecord))
+                .thenReturn(new ByteArrayResource("pdf".getBytes(StandardCharsets.UTF_8)));
+        when(importJobRepository.save(any(PaperImportJob.class))).thenAnswer(inv -> {
+            PaperImportJob saved = inv.getArgument(0);
+            if (saved.getId() == null) {
+                ReflectionTestUtils.setField(saved, "id", 70L);
+            }
+            storedJob.set(saved);
+            return saved;
+        });
+        when(importJobRepository.findById(70L)).thenAnswer(inv -> Optional.ofNullable(storedJob.get()));
+        when(documentParser.parse(any(), eq("exam.pdf"), eq(ImportFileType.PDF), eq("sk-personal-key"), any()))
+                .thenReturn(new ParsedDocument("ocr-70", "# OCR", Map.of()));
+
+        ImportJobVO created = importJobService.createJob(pdf);
+        assertThat(created.getId()).isEqualTo(70L);
+        assertThat(storedJob.get().getStatus()).isEqualTo(ImportJobStatus.MD_REVIEW);
+        assertThat(storedJob.get().getWorkerTaskId()).isEqualTo("ocr-70");
+    }
+
+    @Test
+    void 进行中任务支持手动取消而终态任务取消拦截且支持软删除() {
+        PaperImportJob runningJob = new PaperImportJob();
+        ReflectionTestUtils.setField(runningJob, "id", 80L);
+        runningJob.setSourceFileId(20L);
+        runningJob.setFileType(ImportFileType.PDF);
+        runningJob.setStatus(ImportJobStatus.AI_STRUCTURING);
+        storedJob.set(runningJob);
+
+        when(importJobRepository.findById(80L)).thenAnswer(inv -> Optional.ofNullable(storedJob.get()));
+        when(importJobRepository.save(any(PaperImportJob.class))).thenAnswer(inv -> {
+            PaperImportJob saved = inv.getArgument(0);
+            storedJob.set(saved);
+            return saved;
+        });
+
+        ImportJobVO cancelled = importJobService.cancelJob(80L);
+        assertThat(cancelled.getStatus()).isEqualTo(ImportJobStatus.FAILED);
+        assertThat(cancelled.getErrorMessage()).contains("手动取消");
+
+        // 终态任务再次取消应抛出 InvalidOperationException
+        assertThatExceptionOfType(InvalidOperationException.class)
+                .isThrownBy(() -> importJobService.cancelJob(80L));
+
+        // 失败任务支持软删除
+        importJobService.deleteJob(80L);
+        verify(importJobRepository).delete(runningJob);
     }
 
 }

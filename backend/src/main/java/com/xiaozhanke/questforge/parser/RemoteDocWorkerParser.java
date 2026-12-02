@@ -6,6 +6,7 @@ import com.xiaozhanke.questforge.exception.BusinessException;
 import com.xiaozhanke.questforge.service.FileStorageService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.MediaType;
@@ -41,6 +42,7 @@ import java.util.zip.ZipInputStream;
  */
 @Slf4j
 @Component
+@ConditionalOnProperty(prefix = "app.parser", name = "provider", havingValue = "doc-worker")
 public class RemoteDocWorkerParser implements DocumentParser {
 
     private static final String INTERNAL_TOKEN_HEADER = "X-Internal-Token";

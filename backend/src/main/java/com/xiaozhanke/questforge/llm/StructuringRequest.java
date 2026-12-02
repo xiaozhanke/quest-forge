@@ -53,4 +53,24 @@ public class StructuringRequest {
      * 学科核心素养字典名称列表（动态注入 System Prompt 约束核心素养标注）
      */
     private List<String> competencyNames;
+
+    /**
+     * 试卷内引用的多模态插图列表（用于带图结构化拆题与答案推演）
+     */
+    private List<LlmImageInput> images;
+
+    /**
+     * 思考模式强度（none / low / high / max）
+     */
+    private String reasoningEffort;
+
+    /**
+     * 单次调用最大输出 Token 上限
+     */
+    private Integer maxOutputTokens;
+
+    /**
+     * 单次整卷直出的最大 Markdown 字符阈值
+     */
+    private Integer wholePaperMaxChars;
 }

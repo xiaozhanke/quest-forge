@@ -18,4 +18,23 @@ public interface LlmClient {
      * @return 模型返回的 JSON 字符串内容
      */
     String completeJson(String systemPrompt, String userPrompt, String apiKey, String baseUrl, String model);
+
+    /**
+     * 执行结构化（含可选多模态图片、JSON Schema 强约束与思考强度控制）的大模型调用。
+     *
+     * @param request 结构化请求对象
+     * @return 模型返回的 JSON 字符串内容
+     */
+    default String completeStructured(LlmRequest request) {
+        if (request == null) {
+            throw new IllegalArgumentException("LLM 请求参数不能为空");
+        }
+        return completeJson(
+                request.getSystemPrompt(),
+                request.getUserPrompt(),
+                request.getApiKey(),
+                request.getBaseUrl(),
+                request.getModel()
+        );
+    }
 }

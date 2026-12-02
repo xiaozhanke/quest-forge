@@ -46,6 +46,11 @@ public class PaperStructuringService {
      */
     private static final int MAX_CONCURRENT_LLM_CALLS = 4;
 
+    /**
+     * 默认整卷单次直出最大 Markdown 字符数（依托 1M 上下文避免切碎情境综合大题）
+     */
+    public static final int DEFAULT_WHOLE_PAPER_MAX_CHARS = 40000;
+
     private final LlmClient llmClient;
     private final MarkdownChunker markdownChunker;
     private final PaperStructuringPromptBuilder promptBuilder;
@@ -62,12 +67,21 @@ public class PaperStructuringService {
             throw new IllegalArgumentException("待结构化解析的试卷 Markdown 内容不能为空");
         }
 
-        MarkdownChunker.ChunkPlan plan = markdownChunker.chunk(request.getMarkdown());
-        log.info("Markdown 切分完成: headerChars={}, chunkCount={}",
-                plan.getHeaderContext().length(), plan.getChunks().size());
+        String fullMarkdown = request.getMarkdown().trim();
+        MarkdownChunker.ChunkPlan plan = markdownChunker.chunk(fullMarkdown);
+        int wholePaperThreshold = request.getWholePaperMaxChars() != null && request.getWholePaperMaxChars() > 0
+                ? request.getWholePaperMaxChars()
+                : DEFAULT_WHOLE_PAPER_MAX_CHARS;
+        boolean useWholePaperMode = fullMarkdown.length() <= wholePaperThreshold;
+
+        log.info("Markdown 结构化策略: [chars={}, threshold={}, wholePaperMode={}, chunkCount={}, visionImages={}]",
+                fullMarkdown.length(), wholePaperThreshold, useWholePaperMode, plan.getChunks().size(),
+                request.getImages() != null ? request.getImages().size() : 0);
 
         PaperMetadata metadata = extractMetadata(plan.getHeaderContext(), request);
-        List<StructuredItem> rawItems = extractAllChunkItems(plan.getChunks(), request);
+        List<StructuredItem> rawItems = useWholePaperMode
+                ? extractWholePaperItems(fullMarkdown, request)
+                : extractAllChunkItems(plan.getChunks(), request);
         List<StructuredItem> mergedItems = mergeAndDeduplicate(rawItems);
 
         return StructuredPaperResult.builder()
@@ -86,13 +100,18 @@ public class PaperStructuringService {
         try {
             String systemPrompt = promptBuilder.buildMetadataSystemPrompt();
             String userPrompt = promptBuilder.buildMetadataUserPrompt(headerContext, request.getSubjectHint());
-            String responseJson = llmClient.completeJson(
-                    systemPrompt,
-                    userPrompt,
-                    request.getApiKey(),
-                    request.getBaseUrl(),
-                    request.getModel()
-            );
+            LlmRequest llmRequest = LlmRequest.builder()
+                    .systemPrompt(systemPrompt)
+                    .userPrompt(userPrompt)
+                    .jsonSchemaName("paper_metadata")
+                    .jsonSchema(PaperStructuringSchemas.metadataSchema())
+                    .apiKey(request.getApiKey())
+                    .baseUrl(request.getBaseUrl())
+                    .model(request.getModel())
+                    .reasoningEffort("none")
+                    .maxOutputTokens(2048)
+                    .build();
+            String responseJson = llmClient.completeStructured(llmRequest);
             JsonNode root = JsonRepairUtils.parseWithRepair(responseJson, objectMapper);
             return convertMetadata(root, request);
         } catch (LlmClientException ex) {
@@ -103,6 +122,19 @@ public class PaperStructuringService {
             log.warn("试卷元数据提取异常，降级为空元数据并继续正文拆题: {}", ex.getFriendlyMessage());
             return PaperMetadata.builder().subject(request.getSubjectHint()).build();
         }
+    }
+
+    /**
+     * 常规长度试卷直接整卷带图结构化拆题，彻底避免跨分块腰斩情境综合大题
+     */
+    private List<StructuredItem> extractWholePaperItems(String fullMarkdown, StructuringRequest request) {
+        String systemPrompt = promptBuilder.buildChunkSystemPrompt(
+                request.getSubjectHint(),
+                request.getKnowledgePointNames(),
+                request.getCompetencyNames()
+        );
+        MarkdownChunker.MarkdownChunk wholeChunk = new MarkdownChunker.MarkdownChunk(0, "", fullMarkdown, false);
+        return processSingleChunk(wholeChunk, systemPrompt, request);
     }
 
     /**
@@ -171,20 +203,27 @@ public class PaperStructuringService {
     }
 
     /**
-     * 处理单个 Markdown 分块：调用 LLM -> JSON 清洗与截断修复 -> 节点反序列化与规范化
+     * 处理单个 Markdown 分块（或整卷）：过滤本块实际引用的卷面插图 -> 调用多模态 LLM -> JSON 清洗与规范化
      */
     private List<StructuredItem> processSingleChunk(
             MarkdownChunker.MarkdownChunk chunk,
             String systemPrompt,
             StructuringRequest request) {
         String userPrompt = promptBuilder.buildChunkUserPrompt(chunk, request.getSubjectHint());
-        String rawResponse = llmClient.completeJson(
-                systemPrompt,
-                userPrompt,
-                request.getApiKey(),
-                request.getBaseUrl(),
-                request.getModel()
-        );
+        List<LlmImageInput> chunkImages = filterImagesReferencedInText(chunk.getContent(), request.getImages());
+        LlmRequest llmRequest = LlmRequest.builder()
+                .systemPrompt(systemPrompt)
+                .userPrompt(userPrompt)
+                .images(chunkImages)
+                .jsonSchemaName("structured_paper_items")
+                .jsonSchema(PaperStructuringSchemas.itemsSchema())
+                .apiKey(request.getApiKey())
+                .baseUrl(request.getBaseUrl())
+                .model(request.getModel())
+                .reasoningEffort(request.getReasoningEffort())
+                .maxOutputTokens(request.getMaxOutputTokens())
+                .build();
+        String rawResponse = llmClient.completeStructured(llmRequest);
         JsonNode root = JsonRepairUtils.parseWithRepair(rawResponse, objectMapper);
         JsonNode itemsNode = root.isArray() ? root : root.path("items");
         if (!itemsNode.isArray()) {
@@ -203,6 +242,19 @@ public class PaperStructuringService {
             }
         }
         return result;
+    }
+
+    private List<LlmImageInput> filterImagesReferencedInText(String markdownText, List<LlmImageInput> allImages) {
+        if (CollectionUtils.isEmpty(allImages) || !StringUtils.hasText(markdownText)) {
+            return List.of();
+        }
+        List<LlmImageInput> matched = new ArrayList<>();
+        for (LlmImageInput image : allImages) {
+            if (image != null && StringUtils.hasText(image.fileUrl()) && markdownText.contains(image.fileUrl())) {
+                matched.add(image);
+            }
+        }
+        return matched;
     }
 
     private PaperMetadata convertMetadata(JsonNode root, StructuringRequest request) {

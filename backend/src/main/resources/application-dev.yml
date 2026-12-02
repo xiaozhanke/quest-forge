@@ -41,3 +41,7 @@ app:
   doc-worker:
     url: ${DOC_WORKER_URL:http://localhost:6061}
     internal-token: ${DOC_WORKER_INTERNAL_TOKEN:quest-forge-internal-dev-token}
+  parser:
+    provider: ${APP_PARSER_PROVIDER:deepseek-ocr}
+  deepseek:
+    base-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com}

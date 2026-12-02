@@ -10,6 +10,8 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.client.ExpectedCount.times;
@@ -58,7 +60,7 @@ class OpenAiCompatibleLlmClientTest {
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer sk-test-key"))
                 .andExpect(header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE))
-                .andExpect(jsonPath("$.model").value("deepseek-chat"))
+                .andExpect(jsonPath("$.model").value("deepseek-flash"))
                 .andExpect(jsonPath("$.response_format.type").value("json_object"))
                 .andExpect(jsonPath("$.messages[0].role").value("system"))
                 .andExpect(jsonPath("$.messages[0].content").value("系统提示"))
@@ -149,5 +151,74 @@ class OpenAiCompatibleLlmClientTest {
         assertThatThrownBy(() -> client.completeJson("sys", "usr", "sk-ok", null, null))
                 .isInstanceOf(LlmClientException.class)
                 .satisfies(ex -> assertThat(((LlmClientException) ex).getStatusCode()).isEqualTo(502));
+    }
+
+    @Test
+    void responses_API_支持多模态图片_jsonSchema_端点剥离v1及过滤reasoning块() {
+        String responsesApiOutput = """
+                {
+                  "id": "resp_001",
+                  "status": "completed",
+                  "model": "deepseek-flash",
+                  "output": [
+                    {
+                      "type": "reasoning",
+                      "id": "rs_01",
+                      "status": "completed",
+                      "content": [
+                        { "type": "reasoning_text", "text": "先分析实验装置图..." }
+                      ]
+                    },
+                    {
+                      "type": "message",
+                      "id": "msg_01",
+                      "status": "completed",
+                      "role": "assistant",
+                      "content": [
+                        { "type": "output_text", "text": "{\\"items\\":[{\\"itemType\\":\\"SECTION\\",\\"name\\":\\"一、综合题\\",\\"description\\":null,\\"title\\":null,\\"sharedMaterial\\":null,\\"contextType\\":null,\\"subQuestions\\":null,\\"localMaterial\\":null,\\"questionNo\\":null,\\"questionType\\":null,\\"stem\\":null,\\"options\\":null,\\"answer\\":null,\\"scoringRubric\\":null,\\"analysis\\":null,\\"score\\":null,\\"difficultyValue\\":null,\\"difficultyLevel\\":null,\\"cognitiveLevel\\":null,\\"thinkingLevel\\":null,\\"coreCompetencies\\":null,\\"knowledgePointNames\\":null}]}" }
+                      ]
+                    }
+                  ],
+                  "usage": {
+                    "input_tokens": 1200,
+                    "input_tokens_details": { "cached_tokens": 800 },
+                    "output_tokens": 200,
+                    "output_tokens_details": { "reasoning_tokens": 80 }
+                  }
+                }
+                """;
+
+        mockServer.expect(requestTo("https://api.deepseek.com/responses"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer sk-flash-key"))
+                .andExpect(jsonPath("$.model").value("deepseek-flash"))
+                .andExpect(jsonPath("$.instructions").value("系统拆题规范"))
+                .andExpect(jsonPath("$.text.format.type").value("json_schema"))
+                .andExpect(jsonPath("$.text.format.name").value("structured_paper_items"))
+                .andExpect(jsonPath("$.text.format.schema.additionalProperties").value(false))
+                .andExpect(jsonPath("$.reasoning.effort").value("low"))
+                .andExpect(jsonPath("$.max_output_tokens").value(65536))
+                .andExpect(jsonPath("$.input[0].role").value("user"))
+                .andExpect(jsonPath("$.input[0].content[0].type").value("input_text"))
+                .andExpect(jsonPath("$.input[0].content[1].type").value("input_text"))
+                .andExpect(jsonPath("$.input[0].content[1].text").value("[卷面插图 /api/files/1001]"))
+                .andExpect(jsonPath("$.input[0].content[2].type").value("input_image"))
+                .andExpect(jsonPath("$.input[0].content[2].image_url").value("data:image/png;base64,iVBORw=="))
+                .andExpect(jsonPath("$.input[0].content[2].detail").value("high"))
+                .andRespond(withSuccess(responsesApiOutput, MediaType.APPLICATION_JSON));
+
+        LlmRequest request = LlmRequest.builder()
+                .systemPrompt("系统拆题规范")
+                .userPrompt("请拆解试题")
+                .images(List.of(new LlmImageInput(1001L, "/api/files/1001", "image/png", "iVBORw==", "high")))
+                .jsonSchemaName("structured_paper_items")
+                .jsonSchema(PaperStructuringSchemas.itemsSchema())
+                .apiKey("sk-flash-key")
+                .baseUrl("https://api.deepseek.com/v1/")
+                .build();
+
+        String content = client.completeStructured(request);
+        assertThat(content).contains("一、综合题").doesNotContain("先分析实验装置图");
+        mockServer.verify();
     }
 }

@@ -45,7 +45,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.when;
 
 /**
@@ -141,7 +141,8 @@ class ImportPipelineIntegrationTest {
         assertThat(afterSave.getEditedMarkdown()).contains("封育禁牧");
 
         // 4. 模拟 Java LLM 编排客户端返回头部元数据与结构化拆题/标注 JSON
-        when(llmClient.completeJson(contains("元数据"), anyString(), anyString(), anyString(), any()))
+        when(llmClient.completeStructured(argThat(req ->
+                req != null && req.getSystemPrompt() != null && req.getSystemPrompt().contains("元数据"))))
                 .thenReturn("""
                         {
                           "title": "2025年上海市高三生物学等级考模拟测试",
@@ -155,7 +156,8 @@ class ImportPipelineIntegrationTest {
                           "examSpec": "GRADING_EXAM"
                         }
                         """);
-        when(llmClient.completeJson(contains("items"), anyString(), anyString(), anyString(), any()))
+        when(llmClient.completeStructured(argThat(req ->
+                req != null && req.getSystemPrompt() != null && req.getSystemPrompt().contains("items"))))
                 .thenReturn("""
                         {
                           "items": [
@@ -246,8 +248,10 @@ class ImportPipelineIntegrationTest {
                         }
                         """);
 
-        // 5. 触发结构化拆题与多维标注入库
-        ImportJobVO completed = importJobService.triggerStructuring(jobId);
+        // 5. 触发结构化拆题与多维标注入库（异步提交后等待执行完成）
+        importJobService.triggerStructuring(jobId);
+        importJobService.processStructureJob(jobId);
+        ImportJobVO completed = importJobService.getJob(jobId);
         assertThat(completed.getStatus()).isEqualTo(ImportJobStatus.COMPLETED);
         assertThat(completed.getProgress()).isEqualTo(100);
         Long paperId = completed.getGeneratedPaperId();

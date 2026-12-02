@@ -195,20 +195,24 @@ class PaperStructuringServiceTest {
                 }
                 """;
 
-        when(llmClient.completeJson(any(), contains("请从以下试卷头部摘要提取元数据"), eq("sk-key"), any(), any()))
+        when(llmClient.completeStructured(argThat(req ->
+                req != null && req.getUserPrompt().contains("请从以下试卷头部摘要提取元数据")
+                        && "sk-key".equals(req.getApiKey()))))
                 .thenReturn(metadataJson);
-        when(llmClient.completeJson(any(), contains("一、综合题"), eq("sk-key"), any(), any()))
-                .thenReturn(section1Json);
-        when(llmClient.completeJson(any(), contains("二、独立选择题"), eq("sk-key"), any(), any()))
-                .thenReturn(section2Json);
+        when(llmClient.completeStructured(argThat(req ->
+                req != null && req.getUserPrompt().contains("一、综合题")
+                        && req.getUserPrompt().contains("二、独立选择题")
+                        && req.getImages() != null && req.getImages().size() == 1)))
+                .thenReturn(mergeMockItemsJson(section1Json, section2Json));
 
         PaperStructuringService service = new PaperStructuringService(
                 llmClient, new MarkdownChunker(), promptBuilder, objectMapper);
 
         StructuringRequest request = StructuringRequest.builder()
-                .markdown(paperMarkdown)
+                .markdown(paperMarkdown + "\n![图1](/api/files/88)")
                 .apiKey("sk-key")
                 .subjectHint(Subject.BIOLOGY)
+                .images(List.of(new LlmImageInput(88L, "/api/files/88", "image/png", "AQID", "high")))
                 .knowledgePointNames(List.of("生态系统的能量流动", "生态系统的稳定性", "ATP 的结构与功能"))
                 .competencyNames(List.of("生命观念", "科学思维", "科学探究", "社会责任"))
                 .build();
@@ -261,15 +265,29 @@ class PaperStructuringServiceTest {
         assertThat(standaloneItem.getQuestion().getOptions().get(1).getContent())
                 .isEqualTo("细胞内大量储存 ATP");
 
-        // 3. 验证动态字典已注入 Prompt
-        ArgumentCaptor<String> systemPromptCaptor = ArgumentCaptor.forClass(String.class);
-        verify(llmClient, atLeast(2)).completeJson(
-                systemPromptCaptor.capture(), any(), any(), any(), any());
-        assertThat(systemPromptCaptor.getAllValues())
-                .anySatisfy(sys -> assertThat(sys)
+        // 3. 验证动态字典已注入 Prompt 且整卷调用携带 JsonSchema 与多模态图
+        ArgumentCaptor<LlmRequest> requestCaptor = ArgumentCaptor.forClass(LlmRequest.class);
+        verify(llmClient, atLeast(2)).completeStructured(requestCaptor.capture());
+        assertThat(requestCaptor.getAllValues())
+                .anySatisfy(req -> assertThat(req.getSystemPrompt())
                         .contains("生态系统的稳定性")
                         .contains("科学探究")
                         .contains("NUMBER_SELECTION"));
+    }
+
+    private String mergeMockItemsJson(String section1Json, String section2Json) {
+        try {
+            var node1 = objectMapper.readTree(section1Json).path("items");
+            var node2 = objectMapper.readTree(section2Json).path("items");
+            var merged = objectMapper.createArrayNode();
+            node1.forEach(merged::add);
+            node2.forEach(merged::add);
+            var root = objectMapper.createObjectNode();
+            root.set("items", merged);
+            return objectMapper.writeValueAsString(root);
+        } catch (Exception ex) {
+            throw new IllegalStateException(ex);
+        }
     }
 
     @Test
@@ -305,9 +323,11 @@ class PaperStructuringServiceTest {
                       "stem": "这题输出到一半被网络或Token上限截断
                 """;
 
-        when(llmClient.completeJson(any(), contains("请从以下试卷头部摘要提取元数据"), any(), any(), any()))
+        when(llmClient.completeStructured(argThat(req ->
+                req != null && req.getUserPrompt().contains("请从以下试卷头部摘要提取元数据"))))
                 .thenReturn("{\"title\":\"随堂小测\",\"subject\":\"生物学\"}");
-        when(llmClient.completeJson(any(), contains("请结构化拆解以下试卷内容"), any(), any(), any()))
+        when(llmClient.completeStructured(argThat(req ->
+                req != null && req.getUserPrompt().contains("请结构化拆解以下试卷内容"))))
                 .thenReturn(truncatedAndDirtyResponse);
 
         PaperStructuringService service = new PaperStructuringService(
@@ -410,24 +430,27 @@ class PaperStructuringServiceTest {
                 }
                 """;
 
-        when(llmClient.completeJson(any(), contains("请从以下试卷头部摘要提取元数据"), any(), any(), any()))
+        when(llmClient.completeStructured(argThat(req ->
+                req != null && req.getUserPrompt().contains("请从以下试卷头部摘要提取元数据"))))
                 .thenReturn("{\"title\":\"专项训练\"}");
-        when(llmClient.completeJson(
-                any(),
-                argThat(p -> p != null && p.contains("请结构化拆解以下试卷内容") && p.contains("第 1 小问")),
-                any(), any(), any()))
+        when(llmClient.completeStructured(argThat(req ->
+                req != null && req.getUserPrompt().contains("请结构化拆解以下试卷内容")
+                        && req.getUserPrompt().contains("第 1 小问"))))
                 .thenReturn(chunk0Json);
-        when(llmClient.completeJson(
-                any(),
-                argThat(p -> p != null && p.contains("请结构化拆解以下试卷内容") && p.contains("第 5 小问")),
-                any(), any(), any()))
+        when(llmClient.completeStructured(argThat(req ->
+                req != null && req.getUserPrompt().contains("请结构化拆解以下试卷内容")
+                        && req.getUserPrompt().contains("第 5 小问"))))
                 .thenReturn(chunk1Json);
 
         PaperStructuringService service = new PaperStructuringService(
                 llmClient, smallChunker, promptBuilder, objectMapper);
 
         StructuredPaperResult result = service.structurePaper(
-                StructuringRequest.builder().markdown(longSection.toString()).apiKey("sk-key").build()
+                StructuringRequest.builder()
+                        .markdown(longSection.toString())
+                        .apiKey("sk-key")
+                        .wholePaperMaxChars(100)
+                        .build()
         );
 
         // SECTION 应去重只保留 1 个，QUESTION_GROUP 合并为 1 个，子题合并去重后共 3 问且第 (2) 问保留更完整答案
@@ -455,7 +478,7 @@ class PaperStructuringServiceTest {
         assertThatThrownBy(() -> service.structurePaper(StructuringRequest.builder().markdown(" ").build()))
                 .isInstanceOf(IllegalArgumentException.class);
 
-        when(llmClient.completeJson(any(), any(), any(), any(), any()))
+        when(llmClient.completeStructured(any()))
                 .thenThrow(LlmClientException.fromHttpStatus(401, null));
 
         assertThatThrownBy(() -> service.structurePaper(
