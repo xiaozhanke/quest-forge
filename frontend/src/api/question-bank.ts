@@ -6,6 +6,7 @@ import type {
   QuestionBankItem,
   QuestionGroup,
   QuestionQuery,
+  QuestionSavePayload,
   ReviewStatusUpdatePayload,
 } from '@/types/question'
 
@@ -25,6 +26,14 @@ export function queryQuestionsV2(params: Partial<PageParams> & QuestionQuery) {
  */
 export function getQuestionV2(id: string) {
   return request.get<QuestionBankItem>(`/v2/questions/${id}`)
+}
+
+/**
+ * 手动创建独立母题并入库
+ * @param payload 试题录入载荷
+ */
+export function createQuestionV2(payload: QuestionSavePayload) {
+  return request.post<QuestionBankItem>('/v2/questions', payload)
 }
 
 /**

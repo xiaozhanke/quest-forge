@@ -199,3 +199,19 @@ export interface QuestionQuery {
 export interface ReviewStatusUpdatePayload {
   status: string
 }
+
+/**
+ * 手动录入独立母题请求载荷（对齐后端 QuestionSaveDTO）
+ */
+export interface QuestionSavePayload {
+  questionType: string
+  stem: string
+  subject?: string
+  grade?: string
+  options?: string
+  answer?: string
+  analysis?: string
+  difficultyLevel?: string
+  recommendedScore?: number
+  status?: string
+}

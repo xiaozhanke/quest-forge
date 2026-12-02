@@ -63,3 +63,19 @@ export function triggerImportStructuring(id: string) {
 export function retryImportJob(id: string) {
   return request.post<ImportJob>(`/import-jobs/${id}/retry`)
 }
+
+/**
+ * 手动取消进行中的导入任务
+ * @param id 导入任务 ID
+ */
+export function cancelImportJob(id: string) {
+  return request.post<ImportJob>(`/import-jobs/${id}/cancel`)
+}
+
+/**
+ * 删除导入任务记录（不删除已生成的试卷）
+ * @param id 导入任务 ID
+ */
+export function deleteImportJob(id: string) {
+  return request.delete<void>(`/import-jobs/${id}`)
+}

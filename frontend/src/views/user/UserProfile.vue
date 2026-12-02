@@ -120,33 +120,35 @@ onMounted(() => {
   <div class="flex flex-col gap-6">
     <div class="flex items-center gap-4">
       <el-upload
-        class="avatar-uploader group relative h-20 w-20 cursor-pointer overflow-hidden rounded-full"
+        class="avatar-uploader group relative h-20 w-20 shrink-0 cursor-pointer overflow-hidden rounded-full [&_.el-upload]:h-full [&_.el-upload]:w-full"
         :auto-upload="true"
         :show-file-list="false"
         :before-upload="beforeAvatarUpload"
         :http-request="handleAvatarUpload"
         accept="image/jpeg,image/png"
       >
-        <img
-          v-if="form.avatar || authStore.profile?.avatar"
-          :src="form.avatar || authStore.profile?.avatar"
-          width="80"
-          height="80"
-          alt="用户头像"
-          class="h-full w-full object-cover transition-opacity group-focus-within:opacity-75 group-hover:opacity-75"
-        />
-        <div
-          v-else
-          class="flex h-full w-full shrink-0 items-center justify-center text-3xl font-bold text-white transition-opacity group-focus-within:opacity-75 group-hover:opacity-75"
-          :class="avatarColor"
-        >
-          {{ (form.nickname || authStore.profile?.nickname)?.[0]?.toUpperCase() }}
-        </div>
+        <div class="relative flex h-20 w-20 items-center justify-center overflow-hidden rounded-full">
+          <img
+            v-if="form.avatar || authStore.profile?.avatar"
+            :src="form.avatar || authStore.profile?.avatar"
+            width="80"
+            height="80"
+            alt="用户头像"
+            class="h-full w-full object-cover transition-opacity group-hover:opacity-75 group-has-[:focus-visible]:opacity-75"
+          />
+          <div
+            v-else
+            class="flex h-full w-full shrink-0 items-center justify-center text-3xl leading-none font-bold text-white transition-opacity select-none group-hover:opacity-75 group-has-[:focus-visible]:opacity-75"
+            :class="avatarColor"
+          >
+            {{ (form.nickname || authStore.profile?.nickname)?.[0]?.toUpperCase() }}
+          </div>
 
-        <div
-          class="absolute inset-0 flex items-center justify-center bg-black/30 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
-        >
-          <camera class="h-6 w-6 text-white" aria-hidden="true" />
+          <div
+            class="absolute inset-0 flex items-center justify-center bg-black/30 opacity-0 transition-opacity group-hover:opacity-100 group-has-[:focus-visible]:opacity-100 [@media(hover:none)]:opacity-100"
+          >
+            <camera class="h-6 w-6 text-white" aria-hidden="true" />
+          </div>
         </div>
       </el-upload>
 

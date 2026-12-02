@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { useRouter } from 'vue-router'
 import {
   Search as SearchIcon,
   Filter as FilterIcon,
@@ -29,6 +28,7 @@ import type { KnowledgePointNode, QuestionBankItem, QuestionQuery } from '@/type
 import type { PageParams } from '@/types/api'
 import PageEmptyState from '@/components/common/PageEmptyState.vue'
 import MarkdownRender from '@/components/markdown/MarkdownRender.vue'
+import PaperUpload from '@/views/paper/PaperUpload.vue'
 import QuestionDetailDialog from './QuestionDetailDialog.vue'
 import { useInfiniteScroll } from '@vueuse/core'
 import { Grade, ReviewStatus, Subject } from '@/enums/modules/common'
@@ -54,8 +54,17 @@ defineOptions({
   name: 'QuestionManagement',
 })
 
-const router = useRouter()
 const paperStore = usePaperStore()
+
+// 原地导入试卷弹窗状态
+const uploadVisible = ref(false)
+
+/**
+ * 导入试卷成功后刷新题库列表
+ */
+const handleImportSuccess = async () => {
+  await loadBankList(true)
+}
 
 // --- 列表与筛选状态 ---
 const loading = ref(false)
@@ -881,13 +890,13 @@ onMounted(async () => {
       :description="
         hasActiveFilters
           ? '请尝试调整搜索关键词或多维细目表筛选条件'
-          : '可前往试卷工坊上传并解析试卷，AI 将自动结构化拆题入库'
+          : '可点击下方按钮上传并解析试卷，校对后 AI 将自动拆题入库'
       "
     >
       <template #actions>
         <el-button v-if="hasActiveFilters" plain @click="handleReset">清空筛选条件</el-button>
-        <el-button v-else type="primary" @click="router.push('/studio')">
-          <span class="flex items-center gap-1"><upload-cloud :size="15" /> 前往导入试卷</span>
+        <el-button v-else type="primary" @click="uploadVisible = true">
+          <span class="flex items-center gap-1"><upload-cloud :size="15" /> 导入试卷</span>
         </el-button>
       </template>
     </page-empty-state>
@@ -898,6 +907,9 @@ onMounted(async () => {
       :question="detailQuestion"
       @status-change="handleDetailStatusChange"
     />
+
+    <!-- 原地导入试卷弹窗 -->
+    <paper-upload v-model="uploadVisible" @success="handleImportSuccess" />
   </div>
 </template>
 

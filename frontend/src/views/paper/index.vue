@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import {
   Trash2,
   Check,
   Pencil,
   FileCheck,
   Eye,
-  Filter as FilterIcon,
   Loader2,
   Search as SearchIcon,
   FileText,
@@ -15,10 +14,13 @@ import {
   ArrowUpDown,
   UploadCloud,
   TableProperties,
+  History as HistoryIcon,
 } from 'lucide-vue-next'
 import { getPaperPage, deletePaper, deletePapers } from '@/api/paper'
+import { listImportJobs } from '@/api/import-job'
 import { getRegionTree } from '@/api/system'
 import type { Paper, PaperForm } from '@/types/paper'
+import type { ImportJobStatus } from '@/types/import-job'
 import type { PageParams } from '@/types/api'
 import type { RegionOption } from '@/types/region'
 import { useInfiniteScroll } from '@vueuse/core'
@@ -27,6 +29,7 @@ import PaperFormDialog from './PaperFormDialog.vue'
 import PaperDetail from './PaperDetail.vue'
 import { downloadFile } from '@/utils/file'
 import PaperUpload from './PaperUpload.vue'
+import ImportJobDrawer from './ImportJobDrawer.vue'
 import { ExamSpec, PaperSourceType, PaperType, ReviewStatus } from '@/enums/modules/paper'
 import { Grade, Subject } from '@/enums/modules/common'
 import type { FormInstance, CascaderInstance } from 'element-plus'
@@ -35,6 +38,7 @@ defineOptions({
   name: 'PaperManagement',
 })
 
+const route = useRoute()
 const router = useRouter()
 
 const loading = ref(false)
@@ -274,16 +278,89 @@ const handleViewPaper = (paper: Paper) => {
  * 在试卷工坊打开细目表组卷与三件套导出
  */
 const handleOpenInStudio = async (paper: Paper) => {
-  await router.push({ path: '/studio', query: { tab: 'compose', paperId: paper.id } })
+  await router.push({ path: '/studio', query: { paperId: paper.id } })
 }
 
 /**
- * 上传试卷
+ * 上传试卷与导入记录管理
  */
+const PENDING_IMPORT_STATUSES = new Set<ImportJobStatus>([
+  'PENDING',
+  'PARSING_MD',
+  'MD_REVIEW',
+  'AI_STRUCTURING',
+  'FAILED',
+])
+
+interface ImportJobDrawerExposed {
+  refresh: () => Promise<void>
+}
+
 const uploadVisible = ref(false)
+const importDrawerVisible = ref(false)
+const importDrawerRef = ref<ImportJobDrawerExposed | null>(null)
+const pendingImportCount = ref(0)
+
 const handleImportPaper = () => {
   uploadVisible.value = true
 }
+
+/**
+ * 静默拉取最近导入任务并统计待处理数量
+ */
+const loadPendingImportCount = async () => {
+  try {
+    const response = await listImportJobs({ page: 0, size: 30, sort: 'createTime,desc' })
+    pendingImportCount.value = (response.content ?? []).filter((job) =>
+      PENDING_IMPORT_STATUSES.has(job.status),
+    ).length
+  } catch {
+    // 静默拉取失败时不阻断试卷列表主流程
+  }
+}
+
+/**
+ * 导入任务完成拆题入库并生成试卷后刷新列表
+ */
+const handleImportPaperGenerated = async () => {
+  await handleSearch()
+}
+
+/**
+ * 从导入记录抽屉快捷发起新试卷上传
+ */
+const handleOpenUploadFromDrawer = () => {
+  importDrawerVisible.value = false
+  uploadVisible.value = true
+}
+
+/**
+ * 上传创建导入任务后同步刷新试卷列表、待处理计数与导入记录抽屉
+ */
+const handleUploadSuccess = async () => {
+  await Promise.all([handleSearch(), loadPendingImportCount(), importDrawerRef.value?.refresh()])
+}
+
+/**
+ * 消费 URL 中的 openImports=1 参数并自动打开导入记录抽屉
+ */
+const consumeOpenImportsQuery = async () => {
+  if (route.query.openImports !== '1') return
+  importDrawerVisible.value = true
+  const nextQuery = { ...route.query }
+  delete nextQuery.openImports
+  await router.replace({ path: route.path, query: nextQuery })
+}
+
+watch(
+  () => route.query.openImports,
+  (value) => {
+    if (value === '1') {
+      void consumeOpenImportsQuery()
+    }
+  },
+  { immediate: true },
+)
 
 /**
  * 下载试卷
@@ -306,8 +383,12 @@ useInfiniteScroll(
 )
 
 onMounted(async () => {
-  // 并行加载试卷列表和地区数据
-  const [, regions] = await Promise.all([loadPaperList(true), getRegionTree()])
+  // 并行加载试卷列表、地区数据与待处理导入任务计数
+  const [, regions] = await Promise.all([
+    loadPaperList(true),
+    getRegionTree(),
+    loadPendingImportCount(),
+  ])
   regionOptions.value = regions
 })
 </script>
@@ -319,11 +400,11 @@ onMounted(async () => {
       <el-form
         ref="queryFormRef"
         :model="queryForm"
-        class="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs"
+        class="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs xl:flex-row xl:flex-nowrap xl:items-center"
         @submit.prevent
       >
-        <div class="order-1 min-w-[140px] flex-1 transition-all duration-300 ease-in-out lg:w-56 lg:flex-none">
-          <el-form-item prop="title">
+        <div class="w-full xl:w-52 xl:shrink-0">
+          <el-form-item prop="title" class="mb-0!">
             <el-input
               v-model="queryForm.title"
               placeholder="搜索试卷标题..."
@@ -340,41 +421,14 @@ onMounted(async () => {
           </el-form-item>
         </div>
 
-      <div class="order-2 flex flex-none gap-3 lg:order-3">
-        <transition name="el-fade-in-linear">
-          <el-button plain class="px-3! sm:px-4!" @click="handleReset">
-            <div class="flex items-center gap-1">
-              <rotate-ccw :size="16" />
-              <span class="hidden sm:inline">重置</span>
-            </div>
-          </el-button>
-        </transition>
+        <div class="hidden h-6 w-px shrink-0 bg-slate-200 xl:block"></div>
 
-        <el-button type="primary" class="px-3! sm:px-4!" @click="handleImportPaper">
-          <div class="flex items-center gap-1">
-            <upload-cloud :size="16" />
-            <span class="hidden sm:inline">导入试卷</span>
-          </div>
-        </el-button>
-      </div>
-
-      <div
-        class="order-3 grid w-full grid-cols-2 gap-2 border-t border-slate-100 pt-2 lg:order-2 lg:flex lg:w-auto lg:flex-1 lg:flex-wrap lg:items-center lg:gap-3 lg:border-t-0 lg:border-none lg:pt-0"
-      >
-        <div class="mx-1 hidden h-6 w-px bg-slate-200 lg:block"></div>
-
-        <div class="mr-1 hidden shrink-0 items-center gap-2 text-sm whitespace-nowrap text-slate-500 lg:flex">
-          <filter-icon :size="14" />
-          <span>筛选:</span>
-        </div>
-
-        <div
-          class="col-span-2 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:flex lg:w-auto lg:flex-1 lg:flex-wrap lg:items-center lg:gap-3"
-        >
-          <el-form-item prop="sourceType" class="w-full lg:w-32">
+        <div class="grid min-w-0 flex-1 grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+          <el-form-item prop="sourceType" class="mb-0! w-full">
             <el-select
               v-model="queryForm.sourceType"
               placeholder="来源"
+              class="w-full"
               :empty-values="[null, undefined]"
               :value-on-clear="null"
               @change="handleSearch"
@@ -390,10 +444,11 @@ onMounted(async () => {
             </el-select>
           </el-form-item>
 
-          <el-form-item prop="paperType" class="w-full lg:w-32">
+          <el-form-item prop="paperType" class="mb-0! w-full">
             <el-select
               v-model="queryForm.paperType"
               placeholder="类型"
+              class="w-full"
               :empty-values="[null, undefined]"
               :value-on-clear="null"
               @change="handleSearch"
@@ -409,10 +464,11 @@ onMounted(async () => {
             </el-select>
           </el-form-item>
 
-          <el-form-item prop="subject" class="w-full lg:w-32">
+          <el-form-item prop="subject" class="mb-0! w-full">
             <el-select
               v-model="queryForm.subject"
               placeholder="学科"
+              class="w-full"
               :empty-values="[null, undefined]"
               :value-on-clear="null"
               @change="handleSearch"
@@ -428,10 +484,11 @@ onMounted(async () => {
             </el-select>
           </el-form-item>
 
-          <el-form-item prop="grade" class="w-full lg:w-32">
+          <el-form-item prop="grade" class="mb-0! w-full">
             <el-select
               v-model="queryForm.grade"
               placeholder="年级"
+              class="w-full"
               :empty-values="[null, undefined]"
               :value-on-clear="null"
               @change="handleSearch"
@@ -447,7 +504,7 @@ onMounted(async () => {
             </el-select>
           </el-form-item>
 
-          <el-form-item prop="year" class="w-full lg:w-32">
+          <el-form-item prop="year" class="mb-0! w-full">
             <el-date-picker
               v-model="queryForm.year"
               type="year"
@@ -461,7 +518,7 @@ onMounted(async () => {
             />
           </el-form-item>
 
-          <el-form-item prop="region" class="w-full lg:w-32">
+          <el-form-item prop="region" class="mb-0! w-full">
             <el-cascader
               ref="regionCascaderRef"
               v-model="selectedRegion"
@@ -475,12 +532,27 @@ onMounted(async () => {
             />
           </el-form-item>
         </div>
-      </div>
+
+        <div class="flex shrink-0 items-center justify-end gap-2">
+          <el-button plain class="px-3! sm:px-4!" @click="handleReset">
+            <div class="flex items-center gap-1">
+              <rotate-ccw :size="16" aria-hidden="true" />
+              <span>重置</span>
+            </div>
+          </el-button>
+
+          <el-button type="primary" class="px-3! sm:px-4!" @click="handleImportPaper">
+            <div class="flex items-center gap-1">
+              <upload-cloud :size="16" aria-hidden="true" />
+              <span>导入试卷</span>
+            </div>
+          </el-button>
+        </div>
       </el-form>
     </search>
 
     <!-- 操作栏 -->
-    <div class="flex items-center justify-between transition-all duration-300 ease-in-out">
+    <div class="flex flex-wrap items-center justify-between gap-2 transition-all duration-300 ease-in-out">
       <div class="flex items-center gap-2">
         <button
           type="button"
@@ -534,20 +606,35 @@ onMounted(async () => {
         </template>
       </div>
 
-      <el-select
-        v-model="pageParams.sort"
-        placeholder="排序"
-        size="small"
-        class="order-select"
-        placement="bottom-end"
-        :suffix-icon="''"
-        @change="handleSearch"
-      >
-        <template #prefix>
-          <arrow-up-down :size="14" />
-        </template>
-        <el-option v-for="item in sortOptions" :key="item.value" :label="item.label" :value="item.value" />
-      </el-select>
+      <div class="flex items-center gap-2.5">
+        <el-button plain size="small" class="px-3!" @click="importDrawerVisible = true">
+          <span class="flex items-center gap-1.5">
+            <history-icon :size="14" aria-hidden="true" />
+            <span>导入记录</span>
+            <span
+              v-if="pendingImportCount > 0"
+              class="inline-flex min-w-4 items-center justify-center rounded-full bg-amber-500 px-1.5 py-0.5 text-[11px] leading-none font-bold text-white tabular-nums"
+            >
+              {{ pendingImportCount > 99 ? '99+' : pendingImportCount }}
+            </span>
+          </span>
+        </el-button>
+
+        <el-select
+          v-model="pageParams.sort"
+          placeholder="排序"
+          size="small"
+          class="order-select"
+          placement="bottom-end"
+          :suffix-icon="''"
+          @change="handleSearch"
+        >
+          <template #prefix>
+            <arrow-up-down :size="14" />
+          </template>
+          <el-option v-for="item in sortOptions" :key="item.value" :label="item.label" :value="item.value" />
+        </el-select>
+      </div>
     </div>
 
     <div v-if="paperList.length > 0" class="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
@@ -784,7 +871,19 @@ onMounted(async () => {
 
     <paper-detail v-model="detailVisible" :paper="currentPaper" />
 
-    <paper-upload v-model="uploadVisible" @success="handleSearch" />
+    <paper-upload
+      v-model="uploadVisible"
+      @success="handleUploadSuccess"
+      @open-records="importDrawerVisible = true"
+    />
+
+    <import-job-drawer
+      ref="importDrawerRef"
+      v-model="importDrawerVisible"
+      @pending-count-change="pendingImportCount = $event"
+      @paper-generated="handleImportPaperGenerated"
+      @open-upload="handleOpenUploadFromDrawer"
+    />
   </div>
 </template>
 
