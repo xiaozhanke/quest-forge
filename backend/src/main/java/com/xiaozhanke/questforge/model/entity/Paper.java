@@ -1,6 +1,5 @@
 package com.xiaozhanke.questforge.model.entity;
 
-import com.xiaozhanke.questforge.enums.ExamSpec;
 import com.xiaozhanke.questforge.enums.Grade;
 import com.xiaozhanke.questforge.enums.PaperSourceType;
 import com.xiaozhanke.questforge.enums.PaperType;
@@ -126,14 +125,6 @@ public class Paper extends BaseEntity {
      */
     @Comment("关联文件 ID")
     private Long fileId;
-
-    /**
-     * 考试规格（合格考 / 等级考 / 自定义）
-     */
-    @Comment("考试规格")
-    @Column(length = 30)
-    @Enumerated(EnumType.STRING)
-    private ExamSpec examSpec = ExamSpec.CUSTOM;
 
     /**
      * 多维细目表蓝图配置 (JSON)

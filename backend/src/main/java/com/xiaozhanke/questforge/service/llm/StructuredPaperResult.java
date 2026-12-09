@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import com.xiaozhanke.questforge.enums.CognitiveLevel;
 import com.xiaozhanke.questforge.enums.DifficultyLevel;
 import com.xiaozhanke.questforge.enums.Grade;
+import com.xiaozhanke.questforge.enums.PaperType;
 import com.xiaozhanke.questforge.enums.QuestionType;
 import com.xiaozhanke.questforge.enums.Semester;
 import com.xiaozhanke.questforge.enums.Subject;
@@ -77,9 +78,9 @@ public class StructuredPaperResult {
         private BigDecimal fullScore;
         private Integer duration;
         /**
-         * 考试规格（如 QUALIFYING_EXAM、GRADING_EXAM、MOCK_EXAM、CUSTOM）
+         * 试卷类型（含真题、模拟考、一模/二模/三模、合格性考试、等级性考试等）
          */
-        private String examSpec;
+        private PaperType paperType;
     }
 
     /**

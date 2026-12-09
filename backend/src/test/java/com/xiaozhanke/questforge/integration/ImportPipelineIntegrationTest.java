@@ -2,6 +2,7 @@ package com.xiaozhanke.questforge.integration;
 
 import com.xiaozhanke.questforge.enums.ImportJobStatus;
 import com.xiaozhanke.questforge.enums.PaperItemType;
+import com.xiaozhanke.questforge.enums.PaperType;
 import com.xiaozhanke.questforge.enums.QuestionType;
 import com.xiaozhanke.questforge.enums.ReviewStatus;
 import com.xiaozhanke.questforge.enums.Subject;
@@ -153,7 +154,7 @@ class ImportPipelineIntegrationTest {
                           "semester": "SECOND",
                           "fullScore": 100,
                           "duration": 60,
-                          "examSpec": "GRADING_EXAM"
+                          "paperType": "GRADING_EXAM"
                         }
                         """);
         when(llmClient.completeStructured(argThat(req ->
@@ -260,7 +261,8 @@ class ImportPipelineIntegrationTest {
         // 6. 验证新领域模型全部落库
         Paper savedPaper = paperRepository.findById(paperId).orElseThrow();
         assertThat(savedPaper.getSubject()).isEqualTo(Subject.BIOLOGY);
-        assertThat(savedPaper.getStatus()).isEqualTo(ReviewStatus.PENDING_REVIEW);
+        assertThat(savedPaper.getPaperType()).isEqualTo(PaperType.GRADING_EXAM);
+        assertThat(savedPaper.getStatus()).isEqualTo(ReviewStatus.PUBLISHED);
 
         List<PaperSection> sections = paperSectionRepository.findByPaperIdOrderBySortOrderAsc(paperId);
         assertThat(sections).hasSize(2);

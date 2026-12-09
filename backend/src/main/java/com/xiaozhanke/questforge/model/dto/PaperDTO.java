@@ -1,6 +1,5 @@
 package com.xiaozhanke.questforge.model.dto;
 
-import com.xiaozhanke.questforge.enums.ExamSpec;
 import com.xiaozhanke.questforge.enums.Grade;
 import com.xiaozhanke.questforge.enums.PaperSourceType;
 import com.xiaozhanke.questforge.enums.PaperType;
@@ -119,12 +118,6 @@ public class PaperDTO extends BaseDTO {
      */
     @Schema(description = "包含的试题 ID 列表")
     private List<Long> questionIds;
-
-    /**
-     * 考试规格
-     */
-    @Schema(description = "考试规格")
-    private ExamSpec examSpec;
 
     /**
      * 多维细目表蓝图配置 (JSON)

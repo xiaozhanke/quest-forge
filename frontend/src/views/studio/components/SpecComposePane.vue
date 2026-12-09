@@ -38,7 +38,7 @@ import { usePaperStore, type PaperBasketItem } from '@/stores/paper'
 import PageEmptyState from '@/components/common/PageEmptyState.vue'
 import ManualQuestionDialog from './ManualQuestionDialog.vue'
 import { Grade, ReviewStatus, Subject } from '@/enums/modules/common'
-import { ExamSpec } from '@/enums/modules/paper'
+import { PaperType } from '@/enums/modules/paper'
 import { DifficultyLevel, QuestionType } from '@/enums/modules/question'
 import type {
   BlueprintConfig,
@@ -137,7 +137,6 @@ const createForm = reactive<PaperForm>({
   title: '',
   subject: 'BIOLOGY',
   grade: 'GRADE_12',
-  examSpec: 'GRADING_EXAM',
   paperType: 'MOCK',
   fullScore: 100,
   duration: 60,
@@ -1492,11 +1491,11 @@ onMounted(async () => {
         </div>
 
         <div
-          v-if="currentPaper?.examSpec || currentBlueprintConfig?.templateName"
+          v-if="currentPaper?.paperType || currentBlueprintConfig?.templateName"
           class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600"
         >
-          <span>
-            规格：<strong>{{ $formatEnumLabel(ExamSpec.Map, currentPaper?.examSpec || 'CUSTOM') }}</strong>
+          <span v-if="currentPaper?.paperType">
+            类型：<strong>{{ $formatEnumLabel(PaperType.Map, currentPaper.paperType) }}</strong>
           </span>
           <span
             v-if="
@@ -1599,9 +1598,9 @@ onMounted(async () => {
               <el-option v-for="item in Grade.Options" :key="item.uid" :label="item.label" :value="item.value" />
             </el-select>
           </el-form-item>
-          <el-form-item prop="examSpec" label="考试规格">
-            <el-select v-model="createForm.examSpec" class="w-full">
-              <el-option v-for="item in ExamSpec.Options" :key="item.uid" :label="item.label" :value="item.value" />
+          <el-form-item prop="paperType" label="试卷类型">
+            <el-select v-model="createForm.paperType" class="w-full" clearable>
+              <el-option v-for="item in PaperType.Options" :key="item.uid" :label="item.label" :value="item.value" />
             </el-select>
           </el-form-item>
           <el-form-item prop="fullScore" label="满分">

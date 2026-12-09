@@ -43,7 +43,7 @@ public class PaperStructuringPromptBuilder {
                   "semester": "仅限枚举: FIRST(第一学期/上学期), SECOND(第二学期/下学期)，未知返回 null",
                   "fullScore": 100,
                   "duration": 60,
-                  "examSpec": "仅限: QUALIFYING_EXAM(合格考), GRADING_EXAM(等级考), MOCK_EXAM(模考/质量监控), CUSTOM(其他)"
+                  "paperType": "仅限枚举: REAL(真题), MOCK(模拟考试), MOCK_1(一模), MOCK_2(二模), MOCK_3(三模), JOINT(联考), FINAL(期末), MIDTERM(期中), MONTHLY(月考), UNIT(单元测试), SYNC(同步), ACADEMIC(学业考试), START(开学考), QUALIFYING_EXAM(合格性考试), GRADING_EXAM(等级性考试)，未知返回 null"
                 }
 
                 规则：

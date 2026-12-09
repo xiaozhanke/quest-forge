@@ -4,7 +4,6 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import com.xiaozhanke.questforge.config.properties.DeepSeekProperties;
 import com.xiaozhanke.questforge.enums.ContextType;
-import com.xiaozhanke.questforge.enums.ExamSpec;
 import com.xiaozhanke.questforge.enums.PaperSourceType;
 import com.xiaozhanke.questforge.enums.PaperItemType;
 import com.xiaozhanke.questforge.enums.ReviewStatus;
@@ -298,10 +297,10 @@ public class PaperImportStructuringHandler implements StructuringHandler {
         paper.setRegion(metadata.getRegion());
         paper.setFullScore(metadata.getFullScore());
         paper.setDuration(metadata.getDuration());
-        paper.setExamSpec(parseExamSpecEnum(metadata.getExamSpec()));
+        paper.setPaperType(metadata.getPaperType());
         paper.setSourceType(PaperSourceType.UPLOAD);
         paper.setFileId(job.getSourceFileId());
-        paper.setStatus(ReviewStatus.PENDING_REVIEW);
+        paper.setStatus(ReviewStatus.PUBLISHED);
         return paper;
     }
 
@@ -509,18 +508,6 @@ public class PaperImportStructuringHandler implements StructuringHandler {
             return firstNo;
         }
         return "组" + fallbackOrder;
-    }
-
-    private ExamSpec parseExamSpecEnum(String raw) {
-        if (!StringUtils.hasText(raw)) {
-            return ExamSpec.CUSTOM;
-        }
-        String normalized = EnumNormalizer.parseExamSpec(raw);
-        try {
-            return ExamSpec.valueOf(normalized);
-        } catch (IllegalArgumentException ex) {
-            return ExamSpec.CUSTOM;
-        }
     }
 
     private ContextType parseContextTypeEnum(String raw) {

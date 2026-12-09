@@ -273,7 +273,7 @@ public class PaperStructuringService {
                 .semester(EnumNormalizer.parseSemester(textOrNull(root, "semester")))
                 .fullScore(decimalOrNull(root.get("fullScore")))
                 .duration(integerOrNull(root.get("duration")))
-                .examSpec(EnumNormalizer.parseExamSpec(textOrNull(root, "examSpec")))
+                .paperType(EnumNormalizer.parsePaperType(textOrNull(root, "paperType")))
                 .build();
     }
 

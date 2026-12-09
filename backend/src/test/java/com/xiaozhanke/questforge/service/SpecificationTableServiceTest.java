@@ -6,9 +6,9 @@ import com.xiaozhanke.questforge.model.vo.SpecificationTableVO.DimensionStatVO;
 import com.xiaozhanke.questforge.enums.CognitiveLevel;
 import com.xiaozhanke.questforge.enums.ContextType;
 import com.xiaozhanke.questforge.enums.DifficultyLevel;
-import com.xiaozhanke.questforge.enums.ExamSpec;
 import com.xiaozhanke.questforge.enums.ModuleType;
 import com.xiaozhanke.questforge.enums.PaperItemType;
+import com.xiaozhanke.questforge.enums.PaperType;
 import com.xiaozhanke.questforge.enums.QuestionType;
 import com.xiaozhanke.questforge.enums.Subject;
 import com.xiaozhanke.questforge.enums.ThinkingLevel;
@@ -82,7 +82,7 @@ class SpecificationTableServiceTest {
         ReflectionTestUtils.setField(paper, "id", 1L);
         paper.setTitle("2026年上海市高中生物学等级考模拟卷");
         paper.setSubject(Subject.BIOLOGY);
-        paper.setExamSpec(ExamSpec.CUSTOM);
+        paper.setPaperType(PaperType.MOCK);
 
         BlueprintConfigDTO gradingConfig = buildBioGradingBlueprint();
         paper.setBlueprintConfig(objectMapper.writeValueAsString(gradingConfig));
@@ -244,7 +244,7 @@ class SpecificationTableServiceTest {
     private BlueprintConfigDTO buildBioGradingBlueprint() {
         return BlueprintConfigDTO.builder()
                 .templateName("上海高中生物学等级考标准蓝图")
-                .examSpec(ExamSpec.GRADING_EXAM)
+                .paperType(PaperType.GRADING_EXAM)
                 .targetFullScore(new BigDecimal("100"))
                 .targetDuration(60)
                 .targetDifficultyRatio(DifficultyRatioTarget.builder().easy(70).medium(20).hard(10).build())

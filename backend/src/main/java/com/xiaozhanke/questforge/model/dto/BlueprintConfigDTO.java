@@ -1,6 +1,6 @@
 package com.xiaozhanke.questforge.model.dto;
 
-import com.xiaozhanke.questforge.enums.ExamSpec;
+import com.xiaozhanke.questforge.enums.PaperType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -26,8 +26,8 @@ public class BlueprintConfigDTO {
     @Schema(description = "蓝图名称")
     private String templateName;
 
-    @Schema(description = "考试规格（绑定时同步更新试卷 examSpec）")
-    private ExamSpec examSpec;
+    @Schema(description = "试卷类型（绑定时同步更新试卷 paperType）")
+    private PaperType paperType;
 
     @Schema(description = "目标卷面满分")
     private BigDecimal targetFullScore;

@@ -5,6 +5,7 @@ import tools.jackson.databind.json.JsonMapper;
 import com.xiaozhanke.questforge.enums.CognitiveLevel;
 import com.xiaozhanke.questforge.enums.DifficultyLevel;
 import com.xiaozhanke.questforge.enums.Grade;
+import com.xiaozhanke.questforge.enums.PaperType;
 import com.xiaozhanke.questforge.enums.QuestionType;
 import com.xiaozhanke.questforge.enums.Semester;
 import com.xiaozhanke.questforge.enums.Subject;
@@ -84,7 +85,7 @@ class PaperStructuringServiceTest {
                   "semester": "FIRST",
                   "fullScore": 100,
                   "duration": 60,
-                  "examSpec": "GRADING_EXAM"
+                  "paperType": "GRADING_EXAM"
                 }
                 """;
 
@@ -225,7 +226,7 @@ class PaperStructuringServiceTest {
         assertThat(result.getMetadata().getSubject()).isEqualTo(Subject.BIOLOGY);
         assertThat(result.getMetadata().getGrade()).isEqualTo(Grade.GRADE_12);
         assertThat(result.getMetadata().getSemester()).isEqualTo(Semester.FIRST);
-        assertThat(result.getMetadata().getExamSpec()).isEqualTo("GRADING_EXAM");
+        assertThat(result.getMetadata().getPaperType()).isEqualTo(PaperType.GRADING_EXAM);
         assertThat(result.getMetadata().getFullScore()).isEqualByComparingTo("100");
         assertThat(result.getMetadata().getDuration()).isEqualTo(60);
 

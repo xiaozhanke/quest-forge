@@ -30,7 +30,7 @@ import PaperDetail from './PaperDetail.vue'
 import { downloadFile } from '@/utils/file'
 import PaperUpload from './PaperUpload.vue'
 import ImportJobDrawer from './ImportJobDrawer.vue'
-import { ExamSpec, PaperSourceType, PaperType, ReviewStatus } from '@/enums/modules/paper'
+import { PaperSourceType, PaperType, ReviewStatus } from '@/enums/modules/paper'
 import { Grade, Subject } from '@/enums/modules/common'
 import type { FormInstance, CascaderInstance } from 'element-plus'
 
@@ -672,6 +672,7 @@ onMounted(async () => {
           class="absolute top-3 right-3 z-30 flex gap-1 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
         >
           <button
+            v-if="paper.sourceType !== 'UPLOAD'"
             type="button"
             title="在试卷工坊编排与导出"
             aria-label="在试卷工坊编排与导出"
@@ -798,12 +799,6 @@ onMounted(async () => {
                 class="rounded-md border border-slate-100 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-600"
               >
                 {{ $formatEnumLabel(PaperType.Map, paper.paperType) }}
-              </span>
-              <span
-                v-if="paper.examSpec"
-                class="rounded-md border border-brand-100 bg-brand-50 px-2 py-1 text-xs font-medium text-brand-700"
-              >
-                {{ $formatEnumLabel(ExamSpec.Map, paper.examSpec) }}
               </span>
               <span
                 v-if="paper.status"

@@ -92,8 +92,8 @@ public class SpecificationTableService {
             throw new BusinessException("序列化试卷蓝图配置失败", ex);
         }
 
-        if (dto.getExamSpec() != null) {
-            paper.setExamSpec(dto.getExamSpec());
+        if (dto.getPaperType() != null) {
+            paper.setPaperType(dto.getPaperType());
         }
         if (dto.getTargetFullScore() != null) {
             paper.setFullScore(dto.getTargetFullScore());
@@ -103,8 +103,8 @@ public class SpecificationTableService {
         }
         paperRepository.save(paper);
 
-        log.info("绑定试卷蓝图成功: [paperId={}, templateName={}, examSpec={}]",
-                paperId, dto.getTemplateName(), paper.getExamSpec());
+        log.info("绑定试卷蓝图成功: [paperId={}, templateName={}, paperType={}]",
+                paperId, dto.getTemplateName(), paper.getPaperType());
         return computeSpecification(paperId);
     }
 
@@ -155,7 +155,7 @@ public class SpecificationTableService {
                 .paperId(paper.getId())
                 .paperTitle(paper.getTitle())
                 .subject(paper.getSubject())
-                .examSpec(paper.getExamSpec())
+                .paperType(paper.getPaperType())
                 .blueprintConfig(blueprint)
                 .targetFullScore(targetFullScore)
                 .actualTotalScore(actualTotalScore)

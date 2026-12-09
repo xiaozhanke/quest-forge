@@ -3,6 +3,7 @@ package com.xiaozhanke.questforge.util;
 import com.xiaozhanke.questforge.enums.CognitiveLevel;
 import com.xiaozhanke.questforge.enums.DifficultyLevel;
 import com.xiaozhanke.questforge.enums.Grade;
+import com.xiaozhanke.questforge.enums.PaperType;
 import com.xiaozhanke.questforge.enums.QuestionType;
 import com.xiaozhanke.questforge.enums.Semester;
 import com.xiaozhanke.questforge.enums.Subject;
@@ -36,10 +37,6 @@ public final class EnumNormalizer {
 
     private static final Set<String> VALID_CONTEXT_TYPES = Set.of(
             "PURE_DISCIPLINE", "PERSONAL_LIFE", "SOCIAL_PRODUCTION", "ACADEMIC_FRONTIER"
-    );
-
-    private static final Set<String> VALID_EXAM_SPECS = Set.of(
-            "QUALIFYING_EXAM", "GRADING_EXAM", "MOCK_EXAM", "CUSTOM"
     );
 
     private EnumNormalizer() {
@@ -242,18 +239,35 @@ public final class EnumNormalizer {
     }
 
     /**
-     * 规范化考试规格字符串
+     * 规范化试卷类型枚举（兼容中英文与常见别称）
      */
-    public static String parseExamSpec(String raw) {
+    public static PaperType parsePaperType(String raw) {
         String key = normalizeKey(raw);
-        if (VALID_EXAM_SPECS.contains(key)) {
-            return key;
+        if (!StringUtils.hasText(key)) {
+            return null;
+        }
+        try {
+            return PaperType.valueOf(key);
+        } catch (IllegalArgumentException ignored) {
+            // 兜底匹配常见中文别称与旧键名
         }
         return switch (key) {
-            case "合格考", "合格性考试" -> "QUALIFYING_EXAM";
-            case "等级考", "等级性考试" -> "GRADING_EXAM";
-            case "模考", "模拟考", "一模", "二模", "质量监控" -> "MOCK_EXAM";
-            default -> StringUtils.hasText(key) ? "CUSTOM" : null;
+            case "真题", "高考真题", "中考真题" -> PaperType.REAL;
+            case "模考", "模拟考", "模拟考试", "MOCK_EXAM", "质量监控" -> PaperType.MOCK;
+            case "一模", "一模考试", "第一次模拟考试" -> PaperType.MOCK_1;
+            case "二模", "二模考试", "第二次模拟考试" -> PaperType.MOCK_2;
+            case "三模", "三模考试", "第三次模拟考试" -> PaperType.MOCK_3;
+            case "联考" -> PaperType.JOINT;
+            case "期末", "期末考试" -> PaperType.FINAL;
+            case "期中", "期中考试" -> PaperType.MIDTERM;
+            case "月考" -> PaperType.MONTHLY;
+            case "单元测试", "单元测验" -> PaperType.UNIT;
+            case "同步", "同步练习" -> PaperType.SYNC;
+            case "学业考试", "学业水平考试" -> PaperType.ACADEMIC;
+            case "开学考", "摸底考" -> PaperType.START;
+            case "合格考", "合格性考试" -> PaperType.QUALIFYING_EXAM;
+            case "等级考", "等级性考试" -> PaperType.GRADING_EXAM;
+            default -> null;
         };
     }
 

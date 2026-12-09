@@ -73,7 +73,17 @@ public enum PaperType {
     /**
      * 开学考
      */
-    START("开学考");
+    START("开学考"),
+
+    /**
+     * 合格性考试
+     */
+    QUALIFYING_EXAM("合格性考试"),
+
+    /**
+     * 等级性考试
+     */
+    GRADING_EXAM("等级性考试");
 
     private final String description;
 

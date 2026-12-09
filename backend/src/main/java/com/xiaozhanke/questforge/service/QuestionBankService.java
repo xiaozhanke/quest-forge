@@ -369,6 +369,24 @@ public class QuestionBankService {
     }
 
     /**
+     * 批量加载情境题组下属子题 ID 列表（用于列表页高效统计展开后的实际小题数）
+     *
+     * @param groupIds 题组 ID 集合
+     * @return 题组 ID 到子题 ID 列表的映射
+     */
+    @Transactional(readOnly = true)
+    public Map<Long, List<Long>> loadGroupSubQuestionIdsMap(Collection<Long> groupIds) {
+        if (CollectionUtils.isEmpty(groupIds)) {
+            return Collections.emptyMap();
+        }
+        return questionRepository.findByGroupIdInOrderBySubOrderAsc(groupIds).stream()
+                .collect(Collectors.groupingBy(
+                        Question::getGroupId,
+                        Collectors.mapping(Question::getId, Collectors.toList())
+                ));
+    }
+
+    /**
      * 批量按 ID 加载情境题组视图映射（含完整有序子题与知识点名称）
      *
      * @param groupIds 题组 ID 集合

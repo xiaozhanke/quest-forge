@@ -376,8 +376,8 @@ public class PaperExportService {
         if (paper.getGrade() != null) {
             parts.add("年级：" + paper.getGrade().getDescription());
         }
-        if (paper.getExamSpec() != null) {
-            parts.add("规格：" + paper.getExamSpec().getDescription());
+        if (paper.getPaperType() != null) {
+            parts.add("类型：" + paper.getPaperType().getDescription());
         }
         if (StringUtils.hasText(paper.getRegion())) {
             parts.add("地区：" + paper.getRegion());

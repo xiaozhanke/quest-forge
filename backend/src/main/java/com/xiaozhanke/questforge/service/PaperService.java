@@ -3,7 +3,6 @@ package com.xiaozhanke.questforge.service;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
-import com.xiaozhanke.questforge.enums.ExamSpec;
 import com.xiaozhanke.questforge.enums.PaperItemType;
 import com.xiaozhanke.questforge.enums.PaperSourceType;
 import com.xiaozhanke.questforge.enums.ReviewStatus;
@@ -91,9 +90,6 @@ public class PaperService {
     @Transactional(rollbackFor = Exception.class)
     public PaperVO createPaper(PaperDTO dto) {
         Paper paper = paperMapper.dtoToEntity(dto);
-        if (paper.getExamSpec() == null) {
-            paper.setExamSpec(ExamSpec.CUSTOM);
-        }
         if (paper.getStatus() == null) {
             paper.setStatus(ReviewStatus.DRAFT);
         }
@@ -130,8 +126,7 @@ public class PaperService {
         paper.setTitle(title);
         paper.setFileId(fileId);
         paper.setSourceType(PaperSourceType.UPLOAD);
-        paper.setExamSpec(ExamSpec.CUSTOM);
-        paper.setStatus(ReviewStatus.DRAFT);
+        paper.setStatus(ReviewStatus.PUBLISHED);
         Paper saved = paperRepository.save(paper);
 
         log.info("试卷记录创建成功: [paperId={}, fileId={}]", saved.getId(), fileId);
@@ -153,15 +148,24 @@ public class PaperService {
 
         if (!paperList.isEmpty()) {
             List<Long> paperIds = paperList.stream().map(PaperVO::getId).toList();
-            Map<Long, Long> itemCountMap = paperItemRepository.findByPaperIdIn(paperIds).stream()
-                    .collect(Collectors.groupingBy(PaperItem::getPaperId, Collectors.counting()));
+            List<PaperItem> pageItems = paperItemRepository.findByPaperIdIn(paperIds);
+            Map<Long, List<PaperItem>> itemsByPaperId = pageItems.stream()
+                    .collect(Collectors.groupingBy(PaperItem::getPaperId));
+            Set<Long> groupIds = pageItems.stream()
+                    .filter(i -> i.getItemType() == PaperItemType.GROUP && i.getGroupId() != null)
+                    .map(PaperItem::getGroupId)
+                    .collect(Collectors.toSet());
+            Map<Long, List<Long>> groupSubIdsMap = questionBankService.loadGroupSubQuestionIdsMap(groupIds);
             Map<Long, Long> legacyCountMap = paperQuestionRepository.findAllByPaperIdIn(paperIds).stream()
                     .collect(Collectors.groupingBy(PaperQuestion::getPaperId, Collectors.counting()));
 
             for (PaperVO vo : paperList) {
-                long newCount = itemCountMap.getOrDefault(vo.getId(), 0L);
-                long legacyCount = legacyCountMap.getOrDefault(vo.getId(), 0L);
-                vo.setQuestionCount((int) (newCount > 0 ? newCount : legacyCount));
+                List<PaperItem> paperItems = itemsByPaperId.get(vo.getId());
+                if (!CollectionUtils.isEmpty(paperItems)) {
+                    vo.setQuestionCount(countExpandedPaperItems(paperItems, groupSubIdsMap));
+                } else {
+                    vo.setQuestionCount(legacyCountMap.getOrDefault(vo.getId(), 0L).intValue());
+                }
             }
         }
 
@@ -240,7 +244,7 @@ public class PaperService {
         vo.setTitle(paper.getTitle());
         vo.setSubject(paper.getSubject());
         vo.setGrade(paper.getGrade());
-        vo.setExamSpec(paper.getExamSpec());
+        vo.setPaperType(paper.getPaperType());
         vo.setStatus(paper.getStatus());
         vo.setFullScore(paper.getFullScore());
         vo.setDuration(paper.getDuration());
@@ -296,9 +300,6 @@ public class PaperService {
     public PaperVO updatePaper(Long id, PaperDTO dto) {
         Paper paper = getPaper(id);
         paperMapper.replaceEntityFromDto(dto, paper);
-        if (paper.getExamSpec() == null) {
-            paper.setExamSpec(ExamSpec.CUSTOM);
-        }
         if (paper.getStatus() == null) {
             paper.setStatus(ReviewStatus.DRAFT);
         }
@@ -605,6 +606,31 @@ public class PaperService {
         return result;
     }
 
+    private int countExpandedPaperItems(List<PaperItem> items, Map<Long, List<Long>> groupSubIdsMap) {
+        int count = 0;
+        for (PaperItem item : items) {
+            if (item.getItemType() == PaperItemType.STANDALONE) {
+                count++;
+                continue;
+            }
+            List<Long> subIds = item.getGroupId() != null ? groupSubIdsMap.get(item.getGroupId()) : null;
+            if (!CollectionUtils.isEmpty(subIds)) {
+                Map<String, SubItemOverrideDTO> overrides = parseSubItemOverrides(item.getSubItemOverrides());
+                int visibleSubs = 0;
+                for (Long subId : subIds) {
+                    SubItemOverrideDTO override = overrides != null ? overrides.get(String.valueOf(subId)) : null;
+                    if (override == null || !Boolean.TRUE.equals(override.getHidden())) {
+                        visibleSubs++;
+                    }
+                }
+                count += visibleSubs;
+            } else {
+                count++;
+            }
+        }
+        return count;
+    }
+
     private int countExpandedQuestions(List<PaperItemVO> items) {
         int count = 0;
         for (PaperItemVO item : items) {
@@ -667,9 +693,6 @@ public class PaperService {
             }
             if (params.getSourceType() != null) {
                 predicateList.add(criteriaBuilder.equal(root.get("sourceType"), params.getSourceType()));
-            }
-            if (params.getExamSpec() != null) {
-                predicateList.add(criteriaBuilder.equal(root.get("examSpec"), params.getExamSpec()));
             }
             if (params.getStatus() != null) {
                 predicateList.add(criteriaBuilder.equal(root.get("status"), params.getStatus()));

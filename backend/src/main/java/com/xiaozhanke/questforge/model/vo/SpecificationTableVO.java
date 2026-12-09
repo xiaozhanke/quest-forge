@@ -2,7 +2,7 @@ package com.xiaozhanke.questforge.model.vo;
 
 import tools.jackson.databind.annotation.JsonSerialize;
 import tools.jackson.databind.ser.std.ToStringSerializer;
-import com.xiaozhanke.questforge.enums.ExamSpec;
+import com.xiaozhanke.questforge.enums.PaperType;
 import com.xiaozhanke.questforge.enums.Subject;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
@@ -36,8 +36,8 @@ public class SpecificationTableVO {
     @Schema(description = "学科")
     private Subject subject;
 
-    @Schema(description = "考试规格")
-    private ExamSpec examSpec;
+    @Schema(description = "试卷类型")
+    private PaperType paperType;
 
     @Schema(description = "当前生效蓝图配置")
     private BlueprintConfigDTO blueprintConfig;

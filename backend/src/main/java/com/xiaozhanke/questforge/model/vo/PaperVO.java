@@ -2,7 +2,6 @@ package com.xiaozhanke.questforge.model.vo;
 
 import tools.jackson.databind.annotation.JsonSerialize;
 import tools.jackson.databind.ser.std.ToStringSerializer;
-import com.xiaozhanke.questforge.enums.ExamSpec;
 import com.xiaozhanke.questforge.enums.Grade;
 import com.xiaozhanke.questforge.enums.PaperSourceType;
 import com.xiaozhanke.questforge.enums.PaperType;
@@ -126,12 +125,6 @@ public class PaperVO extends BaseVO {
      */
     @Schema(description = "创建者")
     private String creator;
-
-    /**
-     * 考试规格
-     */
-    @Schema(description = "考试规格")
-    private ExamSpec examSpec;
 
     /**
      * 多维细目表蓝图配置 (JSON)

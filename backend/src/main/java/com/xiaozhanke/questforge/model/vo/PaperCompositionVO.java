@@ -2,8 +2,8 @@ package com.xiaozhanke.questforge.model.vo;
 
 import tools.jackson.databind.annotation.JsonSerialize;
 import tools.jackson.databind.ser.std.ToStringSerializer;
-import com.xiaozhanke.questforge.enums.ExamSpec;
 import com.xiaozhanke.questforge.enums.Grade;
+import com.xiaozhanke.questforge.enums.PaperType;
 import com.xiaozhanke.questforge.enums.ReviewStatus;
 import com.xiaozhanke.questforge.enums.Subject;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -34,8 +34,8 @@ public class PaperCompositionVO {
     @Schema(description = "年级")
     private Grade grade;
 
-    @Schema(description = "考试规格")
-    private ExamSpec examSpec;
+    @Schema(description = "试卷类型")
+    private PaperType paperType;
 
     @Schema(description = "审核发布状态")
     private ReviewStatus status;

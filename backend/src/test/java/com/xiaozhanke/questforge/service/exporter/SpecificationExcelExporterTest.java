@@ -5,8 +5,8 @@ import com.xiaozhanke.questforge.model.vo.SpecificationTableVO.SectionSummaryVO;
 import com.xiaozhanke.questforge.enums.CognitiveLevel;
 import com.xiaozhanke.questforge.enums.ContextType;
 import com.xiaozhanke.questforge.enums.DifficultyLevel;
-import com.xiaozhanke.questforge.enums.ExamSpec;
 import com.xiaozhanke.questforge.enums.PaperItemType;
+import com.xiaozhanke.questforge.enums.PaperType;
 import com.xiaozhanke.questforge.enums.QuestionType;
 import com.xiaozhanke.questforge.enums.Subject;
 import com.xiaozhanke.questforge.enums.ThinkingLevel;
@@ -84,7 +84,7 @@ class SpecificationExcelExporterTest {
                 .paperId(1L)
                 .paperTitle("2026年上海市高中生物学等级考模拟卷")
                 .subject(Subject.BIOLOGY)
-                .examSpec(ExamSpec.GRADING_EXAM)
+                .paperType(PaperType.GRADING_EXAM)
                 .targetFullScore(new BigDecimal("6"))
                 .actualTotalScore(new BigDecimal("6"))
                 .scoreClosedLoop(true)

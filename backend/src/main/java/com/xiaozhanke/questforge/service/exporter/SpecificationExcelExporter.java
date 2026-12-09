@@ -180,8 +180,8 @@ public class SpecificationExcelExporter {
     private int writeOverviewBlock(Sheet sheet, ExportStyles styles, SpecificationTableVO table, int startRow) {
         int r = startRow;
         r = createBlockTitle(sheet, styles, r, "一、全卷核心指标概览", 5);
-        r = writeKeyValueRow(sheet, styles, r, "考试规格",
-                table.getExamSpec() != null ? table.getExamSpec().getDescription() : "未设置",
+        r = writeKeyValueRow(sheet, styles, r, "试卷类型",
+                table.getPaperType() != null ? table.getPaperType().getDescription() : "未设置",
                 "考试时长", table.getDuration() != null ? table.getDuration() + " 分钟" : "未设置");
         r = writeKeyValueRow(sheet, styles, r, "目标满分",
                 formatNumber(table.getTargetFullScore()) + " 分",
@@ -313,13 +313,13 @@ public class SpecificationExcelExporter {
     }
 
     private String buildMetaSummaryText(SpecificationTableVO table) {
-        String spec = table.getExamSpec() != null ? table.getExamSpec().getDescription() : "未指定";
+        String paperType = table.getPaperType() != null ? table.getPaperType().getDescription() : "未指定";
         String duration = table.getDuration() != null ? table.getDuration() + " 分钟" : "未指定";
         String fullScore = formatNumber(table.getTargetFullScore());
         String actualScore = formatNumber(table.getActualTotalScore());
         String pValue = formatNumber(table.getEstimatedDifficultyP());
-        return String.format("考试规格：%s    考试时长：%s    目标满分：%s 分    实际总分：%s 分    整卷预估 P 值：%s",
-                spec, duration, fullScore, actualScore, pValue);
+        return String.format("试卷类型：%s    考试时长：%s    目标满分：%s 分    实际总分：%s 分    整卷预估 P 值：%s",
+                paperType, duration, fullScore, actualScore, pValue);
     }
 
     private void setCell(Row row, int col, String value, CellStyle style) {

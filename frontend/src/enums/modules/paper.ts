@@ -29,18 +29,10 @@ export const PaperType = createEnum([
   { key: 'SYNC', value: 'SYNC', label: '同步' },
   { key: 'ACADEMIC', value: 'ACADEMIC', label: '学业考试' },
   { key: 'START', value: 'START', label: '开学考' },
+  { key: 'QUALIFYING_EXAM', value: 'QUALIFYING_EXAM', label: '合格性考试' },
+  { key: 'GRADING_EXAM', value: 'GRADING_EXAM', label: '等级性考试' },
 ] as const)
 export type PaperTypeValue = (typeof PaperType.Enum)[keyof typeof PaperType.Enum]
-
-/**
- * 考试规格（对标上海普通高中学业水平考试标准）
- */
-export const ExamSpec = createEnum([
-  { key: 'QUALIFYING_EXAM', value: 'QUALIFYING_EXAM', label: '合格性考试', color: 'success' },
-  { key: 'GRADING_EXAM', value: 'GRADING_EXAM', label: '等级性考试', color: 'primary' },
-  { key: 'CUSTOM', value: 'CUSTOM', label: '自定义考试', color: 'info' },
-] as const)
-export type ExamSpecValue = (typeof ExamSpec.Enum)[keyof typeof ExamSpec.Enum]
 
 /**
  * 试卷编排项类型

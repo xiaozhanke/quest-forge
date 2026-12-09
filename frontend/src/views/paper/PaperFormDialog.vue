@@ -5,7 +5,7 @@ import type { Paper, PaperForm } from '@/types/paper'
 import type { RegionOption } from '@/types/region'
 import type { FormInstance, FormRules, CascaderInstance } from 'element-plus'
 import { Grade, Subject, Semester } from '@/enums/modules/common'
-import { ExamSpec, PaperType } from '@/enums/modules/paper'
+import { PaperType } from '@/enums/modules/paper'
 
 defineOptions({
   name: 'PaperFormDialog',
@@ -190,19 +190,6 @@ const handleRegionChange = () => {
           <el-select v-model="form.paperType" placeholder="试卷类型" clearable>
             <el-option
               v-for="item in PaperType.Options"
-              :key="item.uid"
-              :label="item.label"
-              :value="item.value"
-              :disabled="item.disabled"
-            />
-          </el-select>
-        </el-form-item>
-
-        <!-- 考试规格 -->
-        <el-form-item prop="examSpec" label="考试规格">
-          <el-select v-model="form.examSpec" placeholder="考试规格" clearable>
-            <el-option
-              v-for="item in ExamSpec.Options"
               :key="item.uid"
               :label="item.label"
               :value="item.value"

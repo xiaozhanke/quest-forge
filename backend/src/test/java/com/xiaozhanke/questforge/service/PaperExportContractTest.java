@@ -223,7 +223,7 @@ class PaperExportContractTest {
         String blueprintPayload = """
                 {
                   "templateName": "上海高中生物学等级考蓝图",
-                  "examSpec": "GRADING_EXAM",
+                  "paperType": "GRADING_EXAM",
                   "targetFullScore": 100,
                   "targetDuration": 60,
                   "targetDifficultyRatio": {"easy": 70, "medium": 20, "hard": 10},
@@ -237,7 +237,7 @@ class PaperExportContractTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(blueprintPayload))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.examSpec").value("GRADING_EXAM"))
+                .andExpect(jsonPath("$.paperType").value("GRADING_EXAM"))
                 .andExpect(jsonPath("$.scoreClosedLoop").value(true))
                 .andExpect(jsonPath("$.actualTotalScore").value(100))
                 .andExpect(jsonPath("$.estimatedDifficultyP").value(0.73))

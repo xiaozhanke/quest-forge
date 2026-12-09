@@ -51,8 +51,10 @@ public final class PaperStructuringSchemas {
         props.put("semester", nullableEnum("string", List.of("FIRST", "SECOND")));
         props.put("fullScore", nullableType("number"));
         props.put("duration", nullableType("integer"));
-        props.put("examSpec", nullableEnum("string", List.of(
-                "QUALIFYING_EXAM", "GRADING_EXAM", "MOCK_EXAM", "CUSTOM"
+        props.put("paperType", nullableEnum("string", List.of(
+                "REAL", "MOCK", "MOCK_1", "MOCK_2", "MOCK_3", "JOINT",
+                "FINAL", "MIDTERM", "MONTHLY", "UNIT", "SYNC", "ACADEMIC",
+                "START", "QUALIFYING_EXAM", "GRADING_EXAM"
         )));
         return strictObject(props);
     }

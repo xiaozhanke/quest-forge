@@ -1,8 +1,6 @@
 <script setup lang="ts">
-import { useRouter } from 'vue-router'
 import {
   AlertCircle,
-  ArrowRight,
   Ban,
   CheckCircle2,
   Clock,
@@ -32,8 +30,6 @@ const emit = defineEmits<{
   (e: 'openUpload'): void
 }>()
 
-const router = useRouter()
-
 const loadingList = ref(false)
 const jobs = ref<ImportJob[]>([])
 const statusFilter = ref<ImportJobStatusType | ''>('')
@@ -55,12 +51,47 @@ const IN_PROGRESS_STATUSES = new Set<ImportJobStatusType>(['PENDING', 'PARSING_M
 
 const hasInProgressJobs = computed(() => jobs.value.some((job) => IN_PROGRESS_STATUSES.has(job.status)))
 
-const getJobTagType = (status?: string) => {
-  const color = status ? ImportJobStatus.Map[status]?.color : undefined
-  if (color === 'info' || color === 'warning' || color === 'primary' || color === 'success' || color === 'danger') {
-    return color
+const getJobStatusClass = (status?: ImportJobStatusType) => {
+  switch (status) {
+    case 'COMPLETED':
+      return 'text-green-700'
+    case 'MD_REVIEW':
+      return 'text-brand-600'
+    case 'PARSING_MD':
+    case 'AI_STRUCTURING':
+      return 'text-amber-600'
+    case 'FAILED':
+      return 'text-red-600'
+    default:
+      return 'text-slate-500'
   }
-  return 'info'
+}
+
+const getJobStatusDotClass = (status?: ImportJobStatusType) => {
+  switch (status) {
+    case 'MD_REVIEW':
+      return 'bg-brand-500'
+    case 'PARSING_MD':
+    case 'AI_STRUCTURING':
+      return 'bg-amber-500'
+    case 'FAILED':
+      return 'bg-red-500'
+    default:
+      return 'bg-slate-400'
+  }
+}
+
+const getJobStatusText = (job: ImportJob) => {
+  if (job.status === 'COMPLETED') {
+    return job.generatedPaperId ? `已生成试卷 #${job.generatedPaperId}` : '已完成'
+  }
+  if (job.status === 'MD_REVIEW') {
+    return '待校对拆题'
+  }
+  if (job.status === 'FAILED') {
+    return '处理失败'
+  }
+  return ImportJobStatus.Map[job.status]?.label || job.status
 }
 
 const countAttentionJobs = (list: ImportJob[]) =>
@@ -161,11 +192,6 @@ const openProofread = (jobId: string) => {
 const handleOpenUpload = () => {
   emit('update:modelValue', false)
   emit('openUpload')
-}
-
-const goToStudio = (paperId: string) => {
-  emit('update:modelValue', false)
-  void router.push({ path: '/studio', query: { paperId } })
 }
 
 const handleJobUpdated = (updated: ImportJob) => {
@@ -294,7 +320,6 @@ defineExpose({
       <div class="flex shrink-0 items-center gap-2">
         <el-select
           v-model="statusFilter"
-          size="small"
           placeholder="按状态筛选"
           clearable
           :empty-values="[null, undefined]"
@@ -311,20 +336,20 @@ defineExpose({
           />
         </el-select>
 
-        <el-button size="small" type="primary" plain @click="handleOpenUpload">
-          <span class="flex items-center gap-1"><upload-cloud :size="14" aria-hidden="true" /> 上传试卷</span>
+        <el-button type="primary" plain class="h-[38px]! shrink-0 py-0!" @click="handleOpenUpload">
+          <span class="flex items-center gap-1.5"><upload-cloud :size="15" aria-hidden="true" /> 上传试卷</span>
         </el-button>
 
         <el-button
-          size="small"
           circle
           plain
           :loading="loadingList"
+          class="h-[38px]! w-[38px]! shrink-0 p-0!"
           title="刷新导入记录"
           aria-label="刷新导入记录"
           @click="void loadJobList()"
         >
-          <refresh-cw :size="14" aria-hidden="true" />
+          <refresh-cw :size="15" aria-hidden="true" />
         </el-button>
       </div>
 
@@ -340,22 +365,13 @@ defineExpose({
           @keydown.enter.prevent="openProofread(job.id)"
           @keydown.space.prevent="openProofread(job.id)"
         >
-          <div class="flex items-start justify-between gap-2.5">
-            <div class="min-w-0 flex-1">
-              <div class="truncate text-sm font-bold text-slate-800" :title="job.fileName || `导入任务 #${job.id}`">
-                {{ job.fileName || `导入任务 #${job.id}` }}
-              </div>
-              <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500 tabular-nums">
-                <span class="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">
-                  {{ job.fileType }}
-                </span>
-                <span v-if="job.createTime">{{ $formatDateTime(job.createTime, 'MM-DD HH:mm') }}</span>
-              </div>
+          <div class="flex items-center justify-between gap-2.5">
+            <div class="min-w-0 flex-1 truncate text-sm font-bold text-slate-800" :title="job.fileName || `导入任务 #${job.id}`">
+              {{ job.fileName || `导入任务 #${job.id}` }}
             </div>
-
-            <el-tag size="small" :type="getJobTagType(job.status)" effect="light" disable-transitions>
-              {{ $formatEnumLabel(ImportJobStatus.Map, job.status) }}
-            </el-tag>
+            <span v-if="job.createTime" class="shrink-0 text-xs text-slate-400 tabular-nums">
+              {{ $formatDateTime(job.createTime, 'MM-DD HH:mm') }}
+            </span>
           </div>
 
           <!-- 进行中进度条 -->
@@ -381,29 +397,21 @@ defineExpose({
           <div class="mt-2.5 flex items-center justify-between gap-2 border-t border-slate-100 pt-2 text-xs">
             <div class="min-w-0 flex-1 truncate">
               <span
-                v-if="job.status === 'COMPLETED' && job.generatedPaperId"
-                class="inline-flex items-center gap-1 font-medium text-green-700"
+                class="inline-flex items-center gap-1.5 font-medium"
+                :class="getJobStatusClass(job.status)"
               >
-                <check-circle2 :size="13" aria-hidden="true" />
-                已生成试卷 #{{ job.generatedPaperId }}
+                <check-circle2 v-if="job.status === 'COMPLETED'" :size="13" aria-hidden="true" />
+                <span
+                  v-else
+                  class="h-1.5 w-1.5 shrink-0 rounded-full"
+                  :class="getJobStatusDotClass(job.status)"
+                  aria-hidden="true"
+                />
+                {{ getJobStatusText(job) }}
               </span>
-              <span v-else-if="job.status === 'MD_REVIEW'" class="text-brand-600 font-medium">
-                已解析为 Markdown，待校对拆题
-              </span>
-              <span v-else class="text-slate-400">点击卡片打开校对弹窗</span>
             </div>
 
             <div class="flex shrink-0 items-center gap-2">
-              <el-button
-                v-if="job.status === 'COMPLETED' && job.generatedPaperId"
-                size="small"
-                type="success"
-                plain
-                @click.stop="goToStudio(job.generatedPaperId)"
-              >
-                <span class="flex items-center gap-0.5">去组卷 <arrow-right :size="12" aria-hidden="true" /></span>
-              </el-button>
-
               <el-button
                 v-if="IN_PROGRESS_STATUSES.has(job.status)"
                 size="small"

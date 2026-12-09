@@ -1,5 +1,5 @@
 import type { GradeValue, ReviewStatusValue, SemesterValue, SubjectValue } from '@/enums/modules/common'
-import type { ExamSpecValue, PaperSourceTypeValue, PaperTypeValue } from '@/enums/modules/paper'
+import type { PaperSourceTypeValue, PaperTypeValue } from '@/enums/modules/paper'
 import type { Question, QuestionBankItem, QuestionGroup } from '@/types/question'
 
 /**
@@ -17,7 +17,6 @@ export interface Paper {
   fullScore?: number
   duration?: number
   paperType?: PaperTypeValue
-  examSpec?: ExamSpecValue
   blueprintConfig?: string
   status?: ReviewStatusValue
   fileId?: string
@@ -46,7 +45,6 @@ export interface PaperForm {
   fullScore?: number
   duration?: number
   paperType?: string
-  examSpec?: string
   blueprintConfig?: string
   status?: string
   sourceType?: string
@@ -101,7 +99,7 @@ export interface PaperComposition {
   title: string
   subject?: SubjectValue
   grade?: GradeValue
-  examSpec?: ExamSpecValue
+  paperType?: PaperTypeValue
   status?: ReviewStatusValue
   fullScore?: number
   duration?: number
@@ -152,7 +150,7 @@ export interface BlueprintDifficultyRatio {
  */
 export interface BlueprintConfig {
   templateName?: string
-  examSpec?: string
+  paperType?: string
   targetFullScore?: number
   targetDuration?: number
   targetDifficultyRatio?: BlueprintDifficultyRatio
@@ -230,7 +228,7 @@ export interface SpecificationTable {
   paperId?: string
   paperTitle?: string
   subject?: SubjectValue
-  examSpec?: string
+  paperType?: PaperTypeValue
   blueprintConfig?: BlueprintConfig | null
   targetFullScore?: number
   actualTotalScore?: number
