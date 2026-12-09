@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <defs>
+    <!-- 明快清透的浅蔚蓝至亮靛蓝渐变（呼应前端 brand-400 / brand-500） -->
+    <linearGradient id="bg-grad" x1="36" y1="24" x2="476" y2="488" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#60A5FA"/>
+      <stop offset="52%" stop-color="#3B82F6"/>
+      <stop offset="100%" stop-color="#6366F1"/>
+    </linearGradient>
+
+    <!-- 左上角柔和微光，增强通透轻盈质感 -->
+    <radialGradient id="bg-glow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse"
+                    gradientTransform="translate(132 104) rotate(45) scale(360)">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.24"/>
+      <stop offset="60%" stop-color="#FFFFFF" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- 暖琥珀金四芒星火花渐变 -->
+    <linearGradient id="spark-grad" x1="262" y1="168" x2="314" y2="230" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FEF08A"/>
+      <stop offset="55%" stop-color="#FBBF24"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </linearGradient>
+
+    <!-- 沿 45° 钢笔轴线严格对称的 Q 环负空间切口 -->
+    <mask id="q-ring-mask">
+      <rect width="512" height="512" fill="#FFFFFF"/>
+      <g transform="translate(242 242) rotate(45)">
+        <rect x="60" y="-38" width="160" height="76" fill="#000000"/>
+      </g>
+    </mask>
+
+    <!-- 钢笔尖中缝与墨孔镂空遮罩（彻底贯穿顶点，自然透出底部渐变） -->
+    <mask id="nib-cutout-mask">
+      <rect width="512" height="512" fill="#FFFFFF"/>
+      <g transform="translate(242 242) rotate(45)">
+        <rect x="160" y="-3.75" width="84" height="7.5" fill="#000000"/>
+        <circle cx="160" cy="0" r="8" fill="#000000"/>
+      </g>
+    </mask>
+  </defs>
+
+  <!-- 四角完全透明的圆角方形主背景 -->
+  <rect x="0" y="0" width="512" height="512" rx="118" ry="118" fill="url(#bg-grad)"/>
+  <rect x="0" y="0" width="512" height="512" rx="118" ry="118" fill="url(#bg-glow)"/>
+  <rect x="2" y="2" width="508" height="508" rx="116" ry="116" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="4"/>
+
+  <!-- 主体雪白几何 Q 环（带对称负空间缺口） -->
+  <circle cx="242" cy="242" r="126" stroke="#FFFFFF" stroke-width="46" mask="url(#q-ring-mask)"/>
+
+  <!-- 钢笔尖形态的 Q 斜尾（中缝与墨孔镂空透底，顶点完全贯穿无残留白点） -->
+  <g mask="url(#nib-cutout-mask)">
+    <g transform="translate(242 242) rotate(45)">
+      <path d="M 32 -23 L 146 -23 L 178 -33 L 236 0 L 178 33 L 146 23 L 78 23 Z" fill="#FFFFFF"/>
+    </g>
+  </g>
+
+  <!-- 右上方暖琥珀金四芒星火花 -->
+  <path d="M 284 166
+           C 286 187 295 196 316 198
+           C 295 200 286 209 284 230
+           C 282 209 273 200 252 198
+           C 273 196 282 187 284 166 Z"
+        fill="url(#spark-grad)"/>
+</svg>

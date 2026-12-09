@@ -3,7 +3,7 @@ import { useAuthStore } from '@/stores/auth'
 import { usePaperStore } from '@/stores/paper'
 import { useRoute, useRouter } from 'vue-router'
 import { LayoutDashboard, Library, FileText, Shield, LogOut, FileCheck, ShoppingBag } from 'lucide-vue-next'
-import logoImg from '@/assets/images/logo.jpeg'
+import logoImg from '@/assets/images/logo.svg'
 import UserCenter from '@/views/user/index.vue'
 
 defineOptions({
@@ -163,7 +163,7 @@ watch(
               width="32"
               height="32"
               alt="QuestForge 徽标"
-              class="h-8 w-8 rounded-lg object-cover shadow-sm"
+              class="h-8 w-8 object-contain drop-shadow-xs"
             />
             <span class="hidden text-base font-bold tracking-tight whitespace-nowrap text-slate-800 md:block">
               QuestForge <span class="hidden font-normal text-slate-500 min-[900px]:inline">试题熔炉</span>
