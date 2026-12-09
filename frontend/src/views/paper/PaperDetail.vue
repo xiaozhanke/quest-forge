@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { X, Loader2 } from 'lucide-vue-next'
-import type { Paper } from '@/types/paper'
+import type { Paper, PaperItemView, SubItemOverride } from '@/types/paper'
 import { getPaper } from '@/api/paper'
 import MarkdownRender from '@/components/markdown/MarkdownRender.vue'
 import { Grade, Subject } from '@/enums/modules/common'
@@ -48,6 +48,72 @@ const getItemsBySection = (sectionId: string | null) => {
     return item.sectionId === sectionId
   })
 }
+
+// 解析子题微调配置
+const parseSubItemOverrides = (
+  raw?: PaperItemView['subItemOverrides'],
+): Record<string, SubItemOverride | number> => {
+  if (!raw) return {}
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw)
+      return parsed && typeof parsed === 'object' ? parsed : {}
+    } catch {
+      return {}
+    }
+  }
+  return raw
+}
+
+// 过滤掉在试卷中被隐藏的情境题组子题
+const getVisibleSubQuestions = (item: PaperItemView) => {
+  const subs = item.group?.subQuestions ?? []
+  if (subs.length === 0) return []
+  const overrides = parseSubItemOverrides(item.subItemOverrides)
+  return subs.filter((sub) => {
+    const ov = overrides[String(sub.id)]
+    return !(ov && typeof ov === 'object' && ov.hidden === true)
+  })
+}
+
+const getStandaloneKey = (item: PaperItemView, fallbackIdx?: number) =>
+  `standalone:${item.id ?? item.questionId ?? item.sortOrder ?? fallbackIdx ?? ''}`
+
+const getSubKey = (item: PaperItemView, subId: string) =>
+  `sub:${item.id ?? item.groupId ?? item.sortOrder ?? ''}:${subId}`
+
+// 整卷全局连续题号映射（独立题与题组可见子题统一按 1, 2, 3... 顺延）
+const questionNumberMap = computed(() => {
+  const map = new Map<string, number>()
+  const paper = structure.value
+  if (!paper?.items?.length) return map
+
+  let seq = 1
+  const orderedItems: PaperItemView[] = []
+  const sections = paper.sections ?? []
+  for (const section of sections) {
+    orderedItems.push(...getItemsBySection(section.id))
+  }
+  orderedItems.push(...getItemsBySection(null))
+
+  orderedItems.forEach((item, idx) => {
+    if (item.itemType === 'GROUP' && item.group) {
+      for (const sub of getVisibleSubQuestions(item)) {
+        map.set(getSubKey(item, sub.id), seq++)
+      }
+    } else if (item.question) {
+      map.set(getStandaloneKey(item, idx), seq++)
+    }
+  })
+
+  return map
+})
+
+const getStandaloneQuestionNo = (item: PaperItemView, fallbackIdx?: number) =>
+  questionNumberMap.value.get(getStandaloneKey(item, fallbackIdx))
+
+const getSubQuestionNo = (item: PaperItemView, subId: string) =>
+  questionNumberMap.value.get(getSubKey(item, subId))
 
 // 解析选项 JSON
 const parseOptions = (jsonStr?: string) => {
@@ -174,40 +240,43 @@ watch(
               <div v-for="(item, itemIdx) in getItemsBySection(section.id)" :key="item.id ?? item.sortOrder ?? itemIdx">
                 <!-- 情境题组 -->
                 <div v-if="item.itemType === 'GROUP' && item.group" class="flex flex-col gap-2">
-                  <div class="flex items-start">
-                    <span v-if="item.displayNo" class="shrink-0 text-base leading-relaxed font-semibold">
-                      {{ item.displayNo }}.
-                    </span>
-                    <div class="min-w-0 grow">
-                      <markdown-render
-                        :content="`${item.score ? `（${item.score}分）` : ''}${item.group.sharedMaterial || item.group.title}`"
-                        theme="black"
-                        class="prose-p:my-0 prose-table:my-0 prose-img:my-0"
-                      />
-                    </div>
+                  <div v-if="item.group.sharedMaterial || item.group.title" class="min-w-0">
+                    <markdown-render
+                      :content="item.group.sharedMaterial || item.group.title"
+                      theme="black"
+                      class="prose-p:my-0 prose-p:indent-8 prose-table:my-0 prose-img:my-0"
+                    />
                   </div>
-                  <div v-for="(sub, sIdx) in item.group.subQuestions" :key="sub.id" class="flex items-start pl-4">
-                    <span class="shrink-0 text-base leading-relaxed">（{{ sub.subOrder ?? sIdx + 1 }}）</span>
-                    <div class="flex min-w-0 grow flex-col overflow-hidden">
-                      <markdown-render
-                        v-if="sub.localMaterial"
-                        :content="sub.localMaterial"
-                        theme="black"
-                        class="prose-p:my-0 prose-table:my-0 prose-img:my-0"
-                      />
-                      <markdown-render
-                        :content="sub.recommendedScore ? `（${sub.recommendedScore}分）${sub.stem}` : sub.stem"
-                        theme="black"
-                        class="prose-p:my-0 prose-table:my-0 prose-img:my-0"
-                      />
-                      <div v-if="sub.options" class="grid grid-cols-1 gap-x-8 sm:grid-cols-2">
-                        <div v-for="(opt, optIndex) in parseOptions(sub.options)" :key="optIndex">
-                          <div class="block w-full pl-[1.25em] -indent-[1.25em] wrap-break-word">
-                            <markdown-render
-                              :content="opt.key ? `${opt.key}. ${opt.content}` : opt.content"
-                              disable-list
-                              theme="black"
-                            />
+                  <div
+                    v-for="sub in getVisibleSubQuestions(item)"
+                    :key="sub.id"
+                    class="flex flex-col gap-2"
+                  >
+                    <markdown-render
+                      v-if="sub.localMaterial"
+                      :content="sub.localMaterial"
+                      theme="black"
+                      class="prose-p:my-0 prose-p:indent-8 prose-table:my-0 prose-img:my-0"
+                    />
+                    <div class="flex items-start">
+                      <span class="mr-1 shrink-0 text-base leading-relaxed tabular-nums">
+                        {{ getSubQuestionNo(item, sub.id) }}.
+                      </span>
+                      <div class="flex min-w-0 grow flex-col overflow-hidden">
+                        <markdown-render
+                          :content="sub.stem"
+                          theme="black"
+                          class="prose-p:my-0 prose-table:my-0 prose-img:my-0"
+                        />
+                        <div v-if="sub.options" class="flex flex-col">
+                          <div v-for="(opt, optIndex) in parseOptions(sub.options)" :key="optIndex">
+                            <div class="block w-full pl-[1.25em] -indent-[1.25em] wrap-break-word">
+                              <markdown-render
+                                :content="opt.key ? `${opt.key}. ${opt.content}` : opt.content"
+                                disable-list
+                                theme="black"
+                              />
+                            </div>
                           </div>
                         </div>
                       </div>
@@ -217,16 +286,16 @@ watch(
 
                 <!-- 独立母题 -->
                 <div v-else-if="item.question" class="flex items-start">
-                  <span v-if="item.displayNo" class="shrink-0 text-base leading-relaxed">
-                    {{ item.displayNo }}.
+                  <span class="mr-1 shrink-0 text-base leading-relaxed tabular-nums">
+                    {{ getStandaloneQuestionNo(item, itemIdx) }}.
                   </span>
                   <div class="flex min-w-0 grow flex-col overflow-hidden">
                     <markdown-render
-                      :content="item.score ? `（${item.score}分）${item.question.stem}` : item.question.stem"
+                      :content="item.question.stem"
                       theme="black"
                       class="prose-p:my-0 prose-table:my-0 prose-img:my-0"
                     />
-                    <div v-if="item.question.options" class="grid grid-cols-1 gap-x-8 sm:grid-cols-2">
+                    <div v-if="item.question.options" class="flex flex-col">
                       <div v-for="(opt, optIndex) in parseOptions(item.question.options)" :key="optIndex">
                         <div class="block w-full pl-[1.25em] -indent-[1.25em] wrap-break-word">
                           <markdown-render
@@ -250,14 +319,14 @@ watch(
                     {{ question.questionNo }}.
                   </span>
                   <div class="flex min-w-0 grow flex-col overflow-hidden">
-                    <!-- 题干（分值拼在前面） -->
+                    <!-- 题干 -->
                     <markdown-render
-                      :content="question.score ? `（${question.score}分）${question.stem}` : question.stem"
+                      :content="question.stem"
                       theme="black"
                       class="prose-p:my-0 prose-table:my-0 prose-img:my-0"
                     />
                     <!-- 选项 -->
-                    <div v-if="question.options" class="grid grid-cols-1 gap-x-8 sm:grid-cols-2">
+                    <div v-if="question.options" class="flex flex-col">
                       <div v-for="(opt, optIndex) in parseOptions(question.options)" :key="optIndex">
                         <div class="block w-full pl-[1.25em] -indent-[1.25em] wrap-break-word">
                           <markdown-render

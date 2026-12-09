@@ -29,6 +29,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
 import com.xiaozhanke.questforge.exception.LlmClientException;
 import com.xiaozhanke.questforge.util.EnumNormalizer;
+import com.xiaozhanke.questforge.util.QuestionTextCleaner;
 import com.xiaozhanke.questforge.util.JsonRepairUtils;
 
 /**
@@ -371,12 +372,13 @@ public class PaperStructuringService {
         QuestionType questionType = EnumNormalizer.parseQuestionType(textOrNull(node, "questionType"), !options.isEmpty());
         DifficultyLevel difficultyLevel = EnumNormalizer.parseDifficultyLevel(
                 textOrNull(node, "difficultyLevel"), difficultyValue);
+        String cleanedStem = QuestionTextCleaner.cleanQuestionStem(textOrNull(node, "stem"), toOptionMap(options));
 
         return StructuredQuestion.builder()
                 .localMaterial(textOrNull(node, "localMaterial"))
                 .questionNo(textOrNull(node, "questionNo"))
                 .questionType(questionType)
-                .stem(textOrNull(node, "stem"))
+                .stem(cleanedStem)
                 .options(options)
                 .answer(textOrNull(node, "answer"))
                 .scoringRubric(rubric)
@@ -400,13 +402,26 @@ public class PaperStructuringService {
             if (!optionNode.isObject()) {
                 continue;
             }
-            String key = textOrNull(optionNode, "key");
+            String key = QuestionTextCleaner.cleanOptionKey(textOrNull(optionNode, "key"));
             String content = EnumNormalizer.cleanOptionContent(textOrNull(optionNode, "content"));
             if (StringUtils.hasText(key) || StringUtils.hasText(content)) {
-                result.add(new QuestionOption(key == null ? "" : key.trim(), content));
+                result.add(new QuestionOption(key, content));
             }
         }
         return result;
+    }
+
+    private Map<String, String> toOptionMap(List<QuestionOption> options) {
+        if (CollectionUtils.isEmpty(options)) {
+            return Map.of();
+        }
+        Map<String, String> map = new LinkedHashMap<>();
+        for (QuestionOption option : options) {
+            if (option != null && StringUtils.hasText(option.getKey()) && StringUtils.hasText(option.getContent())) {
+                map.putIfAbsent(option.getKey(), option.getContent());
+            }
+        }
+        return map;
     }
 
     private List<ScoringPoint> parseScoringRubric(JsonNode rubricNode) {
@@ -500,7 +515,21 @@ public class PaperStructuringService {
                 default -> merged.add(item);
             }
         }
+        clearRedundantSectionDescriptions(merged);
         return merged;
+    }
+
+    private void clearRedundantSectionDescriptions(List<StructuredItem> items) {
+        for (int i = 0; i + 1 < items.size(); i++) {
+            StructuredItem current = items.get(i);
+            StructuredItem next = items.get(i + 1);
+            if (current.getItemType() == ItemType.SECTION
+                    && next.getItemType() == ItemType.QUESTION_GROUP
+                    && QuestionTextCleaner.isRedundantSectionDescription(
+                    current.getDescription(), next.getSharedMaterial())) {
+                current.setDescription(null);
+            }
+        }
     }
 
     private void mergeQuestionGroup(StructuredItem target, StructuredItem incoming) {

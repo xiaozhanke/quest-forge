@@ -49,6 +49,7 @@ public class PaperStructuringPromptBuilder {
                 规则：
                 1. 严格从给定文本提取，无法确认的字段填 null，不要臆测。
                 2. fullScore 为数字，duration 为考试分钟数整数。
+                3. paperType 结合试卷标题精准判定：一模/第一次模拟→MOCK_1、二模/第二次模拟→MOCK_2、三模/第三次模拟→MOCK_3、普通模拟/质量监控→MOCK、合格性考试/合格考→QUALIFYING_EXAM、等级性考试/等级考→GRADING_EXAM、期末→FINAL、期中→MIDTERM、月考→MONTHLY、联考→JOINT、真题→REAL。
                 """;
     }
 
@@ -88,13 +89,13 @@ public class PaperStructuringPromptBuilder {
 
                 一、内容流节点类型（itemType 仅限以下三种）：
                 1. SECTION（试卷大题栏目）：
-                   {"itemType":"SECTION","name":"一、选择题","description":"大题说明与分值提示"}
+                   {"itemType":"SECTION","name":"一、选择题","description":"仅放简短的大题作答说明或分值提示（如'共20分'），严禁把题组情境材料重复塞进 description，无说明则填 null"}
                 2. QUESTION_GROUP（上海特色真实情境综合大题）：
                    围绕同一真实科研、生态、生产或生活情境材料（sharedMaterial）展开，下含多个递进子题（subQuestions，支持多种题型混排及阶段性局部材料 localMaterial）：
                    {
                      "itemType": "QUESTION_GROUP",
                      "title": "情境主题名（简洁概括，如：高寒草甸生态调控）",
-                     "sharedMaterial": "题组顶部的共享背景材料、实验装置图与表格（原样保留 Markdown、LaTeX 与图片标签）",
+                     "sharedMaterial": "题组顶部的共享背景材料、实验装置图与表格（原样保留 Markdown、LaTeX 与图片标签；严禁与 SECTION.description 重复，严禁在开头添加题号范围或分值）",
                      "contextType": "PURE_DISCIPLINE | PERSONAL_LIFE | SOCIAL_PRODUCTION | ACADEMIC_FRONTIER",
                      "subQuestions": [ { ...单题结构... } ]
                    }
@@ -107,11 +108,11 @@ public class PaperStructuringPromptBuilder {
                    }
 
                 二、单题字段规范（适用于 subQuestions 元素与 STANDALONE_QUESTION）：
-                - localMaterial：子问前追加的阶段性新实验数据或图表（无则为 null）
-                - questionNo：卷面题号或子问编号，如 "1"、"(1)"、"（2）"
+                - localMaterial：子问前追加的阶段性新实验数据或图表（无则为 null；严禁与 sharedMaterial 或 stem 内容重复）
+                - questionNo：卷面题号或子问编号，如 "1"、"17"、"(1)"、"（2）"
                 - questionType：仅限 SINGLE_CHOICE（单选）、MULTIPLE_CHOICE（多选/不定项）、TRUE_FALSE（判断）、FILL_IN_THE_BLANK（填空）、NUMBER_SELECTION（编号选填）、ESSAY（简答/实验探究/计算/论述）
-                - stem：完整题干（原样保留 Markdown、LaTeX 与图片标签；填空题和编号选填题必须保留标准填空下划线 ______）
-                - options：仅选择题提供，格式为 [{"key":"A","content":"选项正文"}]；content 必须剥离 "A."、"A、"、"(A)" 等选项字母前缀！非选择题返回 []
+                - stem：纯题干正文（必须剥离开头的卷面题号如 "26."/"(1)" 与分值标记如 "（2分）"；选择题已拆入 options 的 A/B/C/D 选项严禁重复保留在 stem 中！原样保留题干中的 Markdown、LaTeX、图片标签、填空下划线 ______ 以及编号选填题的 ①②③④ 备选池）
+                - options：仅字母选项选择题（SINGLE_CHOICE / MULTIPLE_CHOICE）提供，格式为 [{"key":"A","content":"选项正文"}]；key 仅保留单个大写字母（如 "A"），content 必须剥离 "A."、"A、"、"(A)" 等字母前缀且不得把多个选项粘连在一起；非选择题（含编号选填 NUMBER_SELECTION 与判断题 TRUE_FALSE）必须返回 []
                 - answer：参考答案（选择题填字母如 "A" 或 "ACD"，编号选填填编号如 "①③"，主观题填规范参考答案）
                 - scoringRubric：分步采分点数组 [{"point":"采分点得分依据","score":2}]；主观题/探究题/多空解答题必须拆出清晰分步采分点，纯客观题返回 []
                 - analysis：解题思路与依据解析
@@ -124,9 +125,12 @@ public class PaperStructuringPromptBuilder {
                 - knowledgePointNames：字符串数组，标注涉及的知识点名称
 
                 三、关键识别与防错规则：
-                1. 编号选填识别（NUMBER_SELECTION）：当题干留有填空位，且题干或材料中给出带编号备选池（如 ① ② ③ ④ 或图文标号）要求选填编号时，questionType 必须设为 NUMBER_SELECTION。
-                2. 题组 vs 独立题：凡是有共享情境材料引导多个连续小问（如“（1）...（2）...（3）...”）的大题，必须合并为一个 QUESTION_GROUP，不要拆散成多个独立题；若各小题彼此独立无共享材料，则拆为多个 STANDALONE_QUESTION。
-                3. 忠于原文与看图拆题：严禁篡改或删减题干、表格、LaTeX 公式、填空下划线 ______ 及卷面图片链接 `![...](/api/files/...)`；当用户消息附带 `[卷面插图 /api/files/...]` 多模态图片时，请结合图中的实验装置、曲线坐标、结构标号（如 ①②③④）准确判断归属题组与题型，并严谨推演参考答案（answer）、采分点（scoringRubric）与解析（analysis）。
+                1. 题干与选项严格分离（最高优先级）：
+                   - 凡是带 A/B/C/D 选项的单选题或多选题（包括综合题组内嵌的“（单选）”“（多选）”子问），选项内容只能出现在 options 数组中，stem 末尾严禁再残留 "A. ... B. ... C. ... D. ..." 选项文本！
+                   - 题干开头的卷面题号（如 "26."、"（1）"）只放进 questionNo，题头分值（如 "（2分）"）只放进 score，均不得残留在 stem 开头。
+                2. 编号选填 vs 字母选择：当题干留有填空位，且题干或材料中给出带编号备选池（如 ① ② ③ ④ 或图文标号）要求选填编号时，questionType 必须设为 NUMBER_SELECTION，options 返回 []，备选池原文保留在 stem 中，严禁改写为 A/B/C/D。
+                3. 题组 vs 独立题：凡是有共享情境材料引导多个连续小问（无论卷面小问编号是 "（1）（2）" 还是连续数字 "17. 18. 19."）的大题，必须合并为一个 QUESTION_GROUP，不要拆散成多个独立题；若各小题彼此独立无共享材料，则拆为多个 STANDALONE_QUESTION。
+                4. 忠于正文与看图拆题：在按规则剥离外层题号、分值标记与已拆入 options 的字母选项后，严禁篡改或删减题干正文、表格、LaTeX 公式、填空下划线 ______ 及卷面图片链接 `![...](/api/files/...)`；当用户消息附带 `[卷面插图 /api/files/...]` 多模态图片时，请结合图中的实验装置、曲线坐标、结构标号（如 ①②③④）准确判断归属题组与题型，并严谨推演参考答案（answer）、采分点（scoringRubric）与解析（analysis）。
                 """);
 
         appendDynamicDictionaries(sb, subjectHint, knowledgePointNames, competencyNames);
