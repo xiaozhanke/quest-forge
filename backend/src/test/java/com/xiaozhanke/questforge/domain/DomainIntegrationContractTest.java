@@ -99,7 +99,8 @@ class DomainIntegrationContractTest {
                         .content(createGroupPayload))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.title").value("高寒草甸生态调控综合探究"))
-                .andExpect(jsonPath("$.status").value("DRAFT"))
+                .andExpect(jsonPath("$.status").value("APPROVED"))
+                .andExpect(jsonPath("$.subQuestions[0].status").value("APPROVED"))
                 .andExpect(jsonPath("$.subQuestions[0].questionType").value("NUMBER_SELECTION"))
                 .andExpect(jsonPath("$.subQuestions[0].knowledgePointNames[0]")
                         .value("生态系统能量流动、物质循环与生态调控"))
@@ -118,7 +119,7 @@ class DomainIntegrationContractTest {
                 .andExpect(jsonPath("$.content[0].id").value(subQuestionId))
                 .andExpect(jsonPath("$.content[0].groupTitle").value("高寒草甸生态调控综合探究"));
 
-        // 三审三校状态流转: DRAFT -> PENDING_REVIEW -> APPROVED
+        // 预留审核状态流转能力: APPROVED -> PENDING_REVIEW -> APPROVED
         mockMvc.perform(patch("/api/v2/questions/groups/" + groupId + "/status")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)

@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { X, CheckCircle2, Layers, BookOpen, Award, Sparkles } from 'lucide-vue-next'
+import { X, CheckCircle2, Layers, BookOpen, Award, Sparkles, ShoppingBag } from 'lucide-vue-next'
 import MarkdownRender from '@/components/markdown/MarkdownRender.vue'
 import type { QuestionBankItem, QuestionGroup } from '@/types/question'
-import { Grade, ReviewStatus, Subject } from '@/enums/modules/common'
+import { Grade, Subject } from '@/enums/modules/common'
 import { ContextType, DifficultyLevel, QuestionType, ThinkingLevel } from '@/enums/modules/question'
 import { PaperType } from '@/enums/modules/paper'
+import { usePaperStore } from '@/stores/paper'
 import {
   formatCognitiveLabel,
   getCognitiveBadgeClass,
@@ -26,19 +27,12 @@ defineProps<{
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void
-  (e: 'statusChange', payload: { kind: 'question' | 'group'; id: string; status: string }): void
 }>()
+
+const paperStore = usePaperStore()
 
 const handleClose = () => {
   emit('update:modelValue', false)
-}
-
-const getStatusTagType = (status?: string) => {
-  const mapped = status ? ReviewStatus.Map[status]?.color : undefined
-  if (mapped === 'info' || mapped === 'warning' || mapped === 'success' || mapped === 'primary') {
-    return mapped
-  }
-  return 'info'
 }
 </script>
 
@@ -60,23 +54,21 @@ const getStatusTagType = (status?: string) => {
           <h3 class="text-base font-bold text-slate-800">
             {{ group ? `情境题组：${group.title}` : '母题详情与多维标注' }}
           </h3>
-          <el-tag
-            v-if="(group?.status || question?.status)"
-            size="small"
-            :type="getStatusTagType(group?.status || question?.status)"
+          <span
+            v-if="question?.aiAnnotated"
+            class="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-xs text-slate-500"
           >
-            {{ $formatEnumLabel(ReviewStatus.Map, group?.status || question?.status) }}
-          </el-tag>
-          <el-tag v-if="question?.aiAnnotated" size="small" type="info" effect="plain">
-            <span class="flex items-center gap-1"><sparkles :size="12" /> AI 预标注</span>
-          </el-tag>
+            <sparkles :size="11" aria-hidden="true" /> AI 预标注
+          </span>
         </div>
 
         <button
-          class="cursor-pointer border-none bg-transparent text-slate-400 transition-colors hover:text-slate-600"
+          type="button"
+          aria-label="关闭弹窗"
+          class="flex min-h-6 min-w-6 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-slate-400 transition-colors hover:text-slate-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
           @click="handleClose"
         >
-          <x :size="20" />
+          <x :size="20" aria-hidden="true" />
         </button>
       </div>
     </template>
@@ -141,13 +133,9 @@ const getStatusTagType = (status?: string) => {
                   {{ formatCognitiveLabel(sub.cognitiveLevel) }}
                 </span>
               </div>
-              <el-tag size="small" :type="getStatusTagType(sub.status)" effect="plain">
-                {{ $formatEnumLabel(ReviewStatus.Map, sub.status) }}
-              </el-tag>
             </div>
 
-            <div v-if="sub.localMaterial" class="rounded-lg border border-amber-100 bg-amber-50/50 p-3 text-xs">
-              <div class="mb-1 font-semibold text-amber-800">阶段性补充材料</div>
+            <div v-if="sub.localMaterial" class="text-sm text-slate-800">
               <markdown-render :content="sub.localMaterial" />
             </div>
 
@@ -250,13 +238,11 @@ const getStatusTagType = (status?: string) => {
           <markdown-render :content="question.sharedMaterial" class="text-sm text-slate-700" />
         </div>
 
-        <div v-if="question.localMaterial" class="rounded-lg border border-amber-100 bg-amber-50/50 p-3 text-xs">
-          <div class="mb-1 font-semibold text-amber-800">阶段性补充材料</div>
-          <markdown-render :content="question.localMaterial" />
-        </div>
-
         <div class="rounded-xl border border-slate-200 bg-white p-4">
           <div class="mb-2 text-xs font-semibold text-slate-400">题干内容</div>
+          <div v-if="question.localMaterial" class="mb-3 text-sm text-slate-800">
+            <markdown-render :content="question.localMaterial" />
+          </div>
           <markdown-render :content="question.stem" class="text-sm text-slate-800" />
 
           <div
@@ -295,7 +281,10 @@ const getStatusTagType = (status?: string) => {
           </div>
         </div>
 
-        <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
+        <div
+          v-if="parseCoreCompetencies(question.coreCompetencies).length > 0 || (question.knowledgePointNames?.length ?? 0) > 0"
+          class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3"
+        >
           <div class="flex flex-wrap gap-1.5">
             <el-tag
               v-for="comp in parseCoreCompetencies(question.coreCompetencies)"
@@ -316,10 +305,6 @@ const getStatusTagType = (status?: string) => {
               {{ kp }}
             </el-tag>
           </div>
-          <div v-if="question.reviewedBy" class="text-xs text-slate-400">
-            审核人：{{ question.reviewedBy }}
-            <span v-if="question.reviewedTime"> · {{ $formatDateTime(question.reviewedTime) }}</span>
-          </div>
         </div>
       </template>
     </div>
@@ -327,44 +312,20 @@ const getStatusTagType = (status?: string) => {
     <template #footer>
       <div class="flex items-center justify-between border-t border-slate-100 bg-slate-50 px-6 py-3">
         <div class="flex flex-wrap items-center gap-2">
-          <template v-if="group">
-            <el-button
-              v-if="group.status === 'DRAFT'"
-              size="small"
-              type="warning"
-              plain
-              @click="emit('statusChange', { kind: 'group', id: group.id, status: 'PENDING_REVIEW' })"
-            >
-              提交审核
-            </el-button>
-            <el-button
-              v-if="group.status === 'DRAFT' || group.status === 'PENDING_REVIEW'"
-              size="small"
-              type="success"
-              @click="emit('statusChange', { kind: 'group', id: group.id, status: 'APPROVED' })"
-            >
-              <span class="flex items-center gap-1"><check-circle2 :size="14" /> 通过入库</span>
-            </el-button>
-          </template>
-          <template v-else-if="question">
-            <el-button
-              v-if="question.status === 'DRAFT'"
-              size="small"
-              type="warning"
-              plain
-              @click="emit('statusChange', { kind: 'question', id: question.id, status: 'PENDING_REVIEW' })"
-            >
-              提交审核
-            </el-button>
-            <el-button
-              v-if="question.status === 'DRAFT' || question.status === 'PENDING_REVIEW'"
-              size="small"
-              type="success"
-              @click="emit('statusChange', { kind: 'question', id: question.id, status: 'APPROVED' })"
-            >
-              <span class="flex items-center gap-1"><check-circle2 :size="14" /> 通过入库</span>
-            </el-button>
-          </template>
+          <el-button
+            v-if="question && !group"
+            size="small"
+            :type="paperStore.hasQuestion(question.id) ? 'success' : 'primary'"
+            :plain="!paperStore.hasQuestion(question.id)"
+            @click="paperStore.toggleQuestion(question)"
+          >
+            <span v-if="paperStore.hasQuestion(question.id)" class="flex items-center gap-1">
+              <check-circle2 :size="14" aria-hidden="true" /> 已入篮
+            </span>
+            <span v-else class="flex items-center gap-1">
+              <shopping-bag :size="14" aria-hidden="true" /> 加入试题篮
+            </span>
+          </el-button>
         </div>
         <el-button @click="handleClose">关闭</el-button>
       </div>

@@ -345,7 +345,7 @@ public class PaperImportStructuringHandler implements StructuringHandler {
         group.setSourceYear(paper.getYear());
         group.setSourceRegion(paper.getRegion());
         group.setSourcePaperType(paper.getPaperType());
-        group.setStatus(ReviewStatus.PENDING_REVIEW);
+        group.setStatus(ReviewStatus.APPROVED);
         QuestionGroup savedGroup = questionGroupRepository.save(group);
 
         BigDecimal groupScore = BigDecimal.ZERO;
@@ -414,7 +414,7 @@ public class PaperImportStructuringHandler implements StructuringHandler {
     }
 
     /**
-     * 将结构化小题模型装配为题库 {@link Question} 实体（默认进入待审状态并标记 AI 已标注）
+     * 将结构化小题模型装配为题库 {@link Question} 实体（默认直接入库并标记 AI 已标注，保留审核状态字段供后续扩展）
      */
     private Question buildQuestionEntity(Paper paper,
                                          QuestionGroup group,
@@ -443,7 +443,7 @@ public class PaperImportStructuringHandler implements StructuringHandler {
         question.setSourceYear(paper.getYear());
         question.setSourceRegion(paper.getRegion());
         question.setSourcePaperType(paper.getPaperType());
-        question.setStatus(ReviewStatus.PENDING_REVIEW);
+        question.setStatus(ReviewStatus.APPROVED);
         question.setAiAnnotated(Boolean.TRUE);
         return question;
     }

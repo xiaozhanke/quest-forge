@@ -139,7 +139,7 @@ public class QuestionBankService {
         }
         applyQuestionFields(question, dto);
         if (question.getStatus() == null) {
-            question.setStatus(ReviewStatus.DRAFT);
+            question.setStatus(ReviewStatus.APPROVED);
         }
         Question saved = questionRepository.save(question);
         syncKnowledgePoints(saved.getId(), dto.getKnowledgePointIds());
@@ -259,7 +259,7 @@ public class QuestionBankService {
         QuestionGroup group = new QuestionGroup();
         applyGroupFields(group, dto);
         if (group.getStatus() == null) {
-            group.setStatus(ReviewStatus.DRAFT);
+            group.setStatus(ReviewStatus.APPROVED);
         }
         QuestionGroup savedGroup = questionGroupRepository.save(group);
         saveGroupSubQuestions(savedGroup, dto.getSubQuestions());

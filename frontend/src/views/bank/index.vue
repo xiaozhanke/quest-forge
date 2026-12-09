@@ -1,29 +1,21 @@
 <script setup lang="ts">
 import {
   Search as SearchIcon,
-  Filter as FilterIcon,
+  SlidersHorizontal,
   Trash2,
   Loader2,
   RotateCcw,
-  Check,
   ArrowUpDown,
   ShoppingBag,
   CheckCircle2,
   Layers,
   ChevronDown,
   ChevronUp,
-  Award,
-  Send,
-  ShieldCheck,
-  Sparkles,
   UploadCloud,
+  BookOpen,
+  X,
 } from 'lucide-vue-next'
-import {
-  deleteQuestionV2,
-  getKnowledgePointTree,
-  queryQuestionsV2,
-  updateQuestionStatusV2,
-} from '@/api/question-bank'
+import { deleteQuestionV2, getKnowledgePointTree, queryQuestionsV2 } from '@/api/question-bank'
 import type { KnowledgePointNode, QuestionBankItem, QuestionQuery } from '@/types/question'
 import type { PageParams } from '@/types/api'
 import PageEmptyState from '@/components/common/PageEmptyState.vue'
@@ -31,7 +23,7 @@ import MarkdownRender from '@/components/markdown/MarkdownRender.vue'
 import PaperUpload from '@/views/paper/PaperUpload.vue'
 import QuestionDetailDialog from './QuestionDetailDialog.vue'
 import { useInfiniteScroll } from '@vueuse/core'
-import { Grade, ReviewStatus, Subject } from '@/enums/modules/common'
+import { Grade, Subject } from '@/enums/modules/common'
 import {
   CognitiveLevel,
   ContextType,
@@ -40,13 +32,12 @@ import {
   ThinkingLevel,
 } from '@/enums/modules/question'
 import { PaperType } from '@/enums/modules/paper'
-import type { FormInstance } from 'element-plus'
+import type { FormInstance, TreeInstance } from 'element-plus'
 import { usePaperStore } from '@/stores/paper'
 import {
   formatCognitiveLabel,
   getCognitiveBadgeClass,
   getDifficultyBadgeClass,
-  parseCoreCompetencies,
   parseQuestionOptions,
 } from '@/utils/question'
 
@@ -89,6 +80,9 @@ const selectedQuestionIds = ref<Set<string>>(new Set())
 const isAllSelected = computed(() => {
   return questions.value.length > 0 && selectedQuestionIds.value.size === questions.value.length
 })
+const isIndeterminate = computed(() => {
+  return selectedQuestionIds.value.size > 0 && selectedQuestionIds.value.size < questions.value.length
+})
 
 // 筛选条件
 const queryFormRef = ref<FormInstance>()
@@ -101,15 +95,53 @@ const queryForm = reactive<QuestionQuery>({
   cognitiveLevel: '',
   thinkingLevel: '',
   contextType: '',
-  status: '',
   knowledgePointId: '',
   sourceYear: '',
   sourceRegion: '',
 })
 
-// 知识点树数据（随学科切换刷新）
+// 知识点树数据与侧边栏状态（随学科切换刷新）
+const kpTreeRef = ref<TreeInstance>()
 const knowledgeTree = ref<KnowledgePointNode[]>([])
 const loadingKp = ref(false)
+const kpFilterText = ref('')
+const kpTreeVersion = ref(0)
+const mobileSidebarOpen = ref(false)
+
+// 右侧高级细目筛选折叠态
+const advancedFilterVisible = ref(false)
+
+const defaultExpandedKpIds = computed(() => knowledgeTree.value.map((node) => node.id))
+
+const activeAdvancedFilterCount = computed(() => {
+  return [queryForm.grade, queryForm.contextType, queryForm.thinkingLevel, queryForm.sourceYear].filter(Boolean).length
+})
+
+const findKnowledgePointName = (nodes: KnowledgePointNode[], targetId: string): string => {
+  for (const node of nodes) {
+    if (String(node.id) === targetId) return node.name
+    if (node.children?.length) {
+      const found = findKnowledgePointName(node.children, targetId)
+      if (found) return found
+    }
+  }
+  return ''
+}
+
+const selectedKnowledgePointName = computed(() => {
+  if (!queryForm.knowledgePointId) return ''
+  return findKnowledgePointName(knowledgeTree.value, String(queryForm.knowledgePointId))
+})
+
+watch(kpFilterText, (val) => {
+  kpTreeRef.value?.filter(val)
+})
+
+const filterKnowledgeNode = (value: string, data: Record<string, unknown>) => {
+  if (!value.trim()) return true
+  const name = typeof data.name === 'string' ? data.name : ''
+  return name.toLowerCase().includes(value.trim().toLowerCase())
+}
 
 const sortOptions = [
   { label: '最新创建', value: 'createTime,desc' },
@@ -126,7 +158,6 @@ const hasActiveFilters = computed(() => {
       queryForm.cognitiveLevel ||
       queryForm.thinkingLevel ||
       queryForm.contextType ||
-      queryForm.status ||
       queryForm.knowledgePointId ||
       queryForm.sourceYear ||
       queryForm.sourceRegion?.trim(),
@@ -134,17 +165,51 @@ const hasActiveFilters = computed(() => {
 })
 
 /**
- * 加载知识点树（按所选学科筛选）
+ * 加载知识点树（仅在选定学科后加载，避免跨学科知识树混杂）
  */
 const loadKnowledgePoints = async (subject?: string) => {
+  if (!subject) {
+    knowledgeTree.value = []
+    loadingKp.value = false
+    return
+  }
   loadingKp.value = true
   try {
-    knowledgeTree.value = await getKnowledgePointTree(subject || undefined)
+    knowledgeTree.value = await getKnowledgePointTree(subject)
+    kpTreeVersion.value++
+    if (kpFilterText.value.trim()) {
+      await nextTick()
+      kpTreeRef.value?.filter(kpFilterText.value)
+    }
   } catch {
     knowledgeTree.value = []
   } finally {
     loadingKp.value = false
   }
+}
+
+/**
+ * 选中或取消选中左侧知识点节点
+ */
+const handleKnowledgeNodeClick = async (node: KnowledgePointNode) => {
+  const clickedId = String(node.id)
+  if (String(queryForm.knowledgePointId || '') === clickedId) {
+    queryForm.knowledgePointId = ''
+    kpTreeRef.value?.setCurrentKey(undefined)
+  } else {
+    queryForm.knowledgePointId = clickedId
+  }
+  await handleSearch()
+}
+
+/**
+ * 清除当前知识点筛选，回到全部知识点
+ */
+const handleClearKnowledgePoint = async () => {
+  if (!queryForm.knowledgePointId) return
+  queryForm.knowledgePointId = ''
+  kpTreeRef.value?.setCurrentKey(undefined)
+  await handleSearch()
 }
 
 /**
@@ -162,7 +227,6 @@ const buildQueryParams = (): Partial<PageParams> & QuestionQuery => {
     cognitiveLevel: queryForm.cognitiveLevel || undefined,
     thinkingLevel: queryForm.thinkingLevel || undefined,
     contextType: queryForm.contextType || undefined,
-    status: queryForm.status || undefined,
     knowledgePointId: queryForm.knowledgePointId || undefined,
     sourceYear: queryForm.sourceYear || undefined,
     sourceRegion: queryForm.sourceRegion?.trim() || undefined,
@@ -215,15 +279,22 @@ const handleSearchKeydown = (e: KeyboardEvent | Event) => {
 
 const handleSubjectChange = async () => {
   queryForm.knowledgePointId = ''
+  kpFilterText.value = ''
+  kpTreeRef.value?.setCurrentKey(undefined)
   await Promise.all([loadKnowledgePoints(queryForm.subject), handleSearch()])
 }
 
 const handleReset = async () => {
   queryFormRef.value?.resetFields()
+  queryForm.subject = ''
   queryForm.knowledgePointId = ''
   queryForm.contextType = ''
-  queryForm.status = ''
-  await loadKnowledgePoints()
+  queryForm.grade = ''
+  queryForm.thinkingLevel = ''
+  queryForm.sourceYear = ''
+  kpFilterText.value = ''
+  knowledgeTree.value = []
+  kpTreeRef.value?.setCurrentKey(undefined)
   await loadBankList(true)
 }
 
@@ -264,29 +335,23 @@ const openQuestionDetail = (q: QuestionBankItem) => {
 }
 
 /**
- * 三审三校状态流转
+ * 组装卡片底部纯净来源摘要（学科 · 学年 · 地区 · 试卷类型）
  */
-const handleQuestionStatusChange = async (question: QuestionBankItem, targetStatus: string) => {
-  try {
-    const updated = await updateQuestionStatusV2(question.id, targetStatus)
-    const idx = questions.value.findIndex((item) => item.id === question.id)
-    if (idx > -1) {
-      questions.value[idx] = updated
-    }
-    if (detailQuestion.value?.id === question.id) {
-      detailQuestion.value = updated
-    }
-    ElMessage.success(`状态已流转为「${ReviewStatus.Map[targetStatus]?.label || targetStatus}」`)
-  } catch (error) {
-    console.error('更新母题状态失败:', error)
-  }
+const formatQuestionSource = (question: QuestionBankItem) => {
+  return [
+    question.subject ? Subject.Map[question.subject]?.label : '',
+    question.sourceYear,
+    question.sourceRegion,
+    question.sourcePaperType ? PaperType.Map[question.sourcePaperType]?.label : '',
+  ]
+    .filter((v): v is string => Boolean(v && v !== '-'))
+    .join(' · ')
 }
 
-const handleDetailStatusChange = async (payload: { kind: 'question' | 'group'; id: string; status: string }) => {
-  if (payload.kind === 'question' && detailQuestion.value) {
-    await handleQuestionStatusChange(detailQuestion.value, payload.status)
-  }
-}
+/**
+ * 列表卡片最多外显的知识点数量（其余折叠为 +N）
+ */
+const MAX_VISIBLE_KNOWLEDGE_POINTS = 3
 
 /**
  * 删除单题
@@ -328,22 +393,6 @@ const handleBatchDelete = async () => {
   }
 }
 
-const getStatusTagType = (status?: string | null) => {
-  const color = status ? ReviewStatus.Map[status]?.color : undefined
-  if (color === 'info' || color === 'warning' || color === 'success' || color === 'primary') {
-    return color
-  }
-  return 'info'
-}
-
-const getContextTagType = (contextType?: string | null) => {
-  const color = contextType ? ContextType.Map[contextType]?.color : undefined
-  if (color === 'info' || color === 'success' || color === 'warning' || color === 'primary') {
-    return color
-  }
-  return 'info'
-}
-
 // 监听滚动加载更多
 useInfiniteScroll(
   window,
@@ -354,285 +403,409 @@ useInfiniteScroll(
 )
 
 onMounted(async () => {
-  await Promise.all([loadBankList(true), loadKnowledgePoints()])
+  await loadBankList(true)
 })
 </script>
 
 <template>
-  <div class="animate-slide-up mx-auto flex w-full flex-1 flex-col gap-3 pt-6 pb-4">
-    <!-- 多维筛选栏 -->
-    <search aria-label="题库多维筛选">
-      <el-form
-        ref="queryFormRef"
-        :model="queryForm"
-        class="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs"
-        @submit.prevent
-      >
-        <div class="flex flex-wrap items-center gap-3">
-          <div class="order-1 min-w-[160px] flex-1 transition-all duration-300 ease-in-out lg:w-64 lg:flex-none">
-            <el-form-item prop="keyword" class="mb-0!">
-              <el-input
-                v-model="queryForm.keyword"
-                placeholder="搜索题干、解析或情境关键词..."
-                clearable
-                @keydown.enter="handleSearchKeydown"
-                @clear="handleSearch"
-                @blur="handleSearch"
-              >
-                <template #prefix>
-                  <search-icon :size="18" class="text-slate-500" aria-hidden="true" />
-                </template>
-              </el-input>
-            </el-form-item>
-          </div>
+  <div class="animate-slide-up mx-auto flex w-full flex-1 flex-col gap-5 pt-6 pb-6 lg:flex-row lg:items-start">
+    <!-- 左侧常驻学科与知识点目录栏 -->
+    <aside
+      aria-label="学科与知识点目录"
+      class="flex w-full shrink-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs lg:sticky lg:top-22 lg:h-[calc(100dvh-6.5rem)] lg:w-72 xl:w-76"
+    >
+      <div class="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
+        <div class="flex items-center gap-2 text-sm font-semibold text-slate-800">
+          <book-open :size="16" class="text-brand-600 shrink-0" aria-hidden="true" />
+          <span>知识点目录</span>
+        </div>
 
-          <div class="order-2 flex flex-none gap-3 lg:order-3">
-            <el-button plain class="px-3! sm:px-4!" @click="handleReset">
-              <div class="flex items-center gap-1">
-                <rotate-ccw :size="16" aria-hidden="true" />
-                <span class="hidden sm:inline">重置</span>
-              </div>
-            </el-button>
-            <el-button type="primary" class="px-3! sm:px-4!" @click="handleSearch">
-              <div class="flex items-center gap-1">
-                <search-icon :size="16" aria-hidden="true" />
-                <span class="hidden sm:inline">查询</span>
-              </div>
-            </el-button>
-          </div>
-
-          <div
-            class="order-3 flex w-full flex-wrap items-center gap-3 border-t border-slate-100 pt-2 lg:order-2 lg:w-auto lg:flex-1 lg:border-t-0 lg:pt-0"
+        <div class="flex items-center gap-1">
+          <button
+            v-if="queryForm.knowledgePointId"
+            type="button"
+            class="cursor-pointer rounded-md border-none bg-transparent px-1.5 py-0.5 text-xs text-slate-500 transition-colors hover:bg-slate-100 hover:text-brand-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+            @click="handleClearKnowledgePoint"
           >
-            <div class="mx-1 hidden h-6 w-px bg-slate-200 lg:block"></div>
+            清除
+          </button>
+          <button
+            type="button"
+            :aria-expanded="mobileSidebarOpen"
+            class="flex items-center gap-1 rounded-md border-none bg-transparent px-1.5 py-0.5 text-xs text-slate-500 transition-colors hover:bg-slate-100 lg:hidden"
+            @click="mobileSidebarOpen = !mobileSidebarOpen"
+          >
+            <span>{{ mobileSidebarOpen ? '收起' : '展开' }}</span>
+            <chevron-up v-if="mobileSidebarOpen" :size="14" aria-hidden="true" />
+            <chevron-down v-else :size="14" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
 
-            <div class="mr-1 hidden shrink-0 items-center gap-2 text-sm whitespace-nowrap text-slate-500 lg:flex">
-              <filter-icon :size="14" aria-hidden="true" />
-              <span>筛选:</span>
+      <div :class="mobileSidebarOpen ? 'flex' : 'hidden lg:flex'" class="min-h-0 flex-1 flex-col">
+        <!-- 学科选择 + 知识点搜索 -->
+        <div class="space-y-2 border-b border-slate-100 p-3">
+          <el-select
+            v-model="queryForm.subject"
+            placeholder="请选择学科"
+            clearable
+            size="small"
+            class="w-full"
+            :empty-values="[null, undefined]"
+            :value-on-clear="''"
+            @change="handleSubjectChange"
+          >
+            <el-option label="全部学科" value="" />
+            <el-option v-for="item in Subject.Options" :key="item.uid" :label="item.label" :value="item.value" />
+          </el-select>
+
+          <el-input
+            v-model="kpFilterText"
+            size="small"
+            :disabled="!queryForm.subject"
+            :placeholder="queryForm.subject ? '筛选知识点名称...' : '选择学科后可筛选知识点'"
+            clearable
+          >
+            <template #prefix>
+              <search-icon :size="14" class="text-slate-400" aria-hidden="true" />
+            </template>
+          </el-input>
+        </div>
+
+        <!-- 未选学科引导态 / 已选学科知识点目录树 -->
+        <div class="max-h-72 flex-1 overflow-y-auto p-2 lg:max-h-none">
+          <div
+            v-if="!queryForm.subject"
+            class="flex h-full min-h-40 flex-col items-center justify-center gap-2 px-4 text-center"
+          >
+            <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-400">
+              <book-open :size="18" aria-hidden="true" />
+            </div>
+            <p class="text-xs font-medium text-slate-600">请先选择学科</p>
+            <p class="text-xs leading-relaxed text-slate-400">选定学科后将加载对应课标知识点目录树</p>
+          </div>
+
+          <template v-else>
+            <button
+              type="button"
+              class="mb-1 flex w-full cursor-pointer items-center justify-between rounded-lg border-none px-2.5 py-1.5 text-left text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+              :class="
+                !queryForm.knowledgePointId
+                  ? 'bg-brand-50 font-medium text-brand-700'
+                  : 'bg-transparent text-slate-600 hover:bg-slate-100'
+              "
+              @click="handleClearKnowledgePoint"
+            >
+              <span>全部知识点</span>
+              <span
+                v-if="!queryForm.knowledgePointId"
+                class="h-1.5 w-1.5 rounded-full bg-brand-600"
+                aria-hidden="true"
+              ></span>
+            </button>
+
+            <div v-if="loadingKp" class="flex items-center justify-center gap-2 py-8 text-xs text-slate-400">
+              <loader2 :size="16" class="animate-spin" aria-hidden="true" />
+              <span>加载知识点目录...</span>
             </div>
 
-            <el-form-item prop="subject" class="mb-0! w-32">
-              <el-select
-                v-model="queryForm.subject"
-                placeholder="学科"
-                clearable
-                :empty-values="[null, undefined]"
-                :value-on-clear="''"
-                @change="handleSubjectChange"
-              >
-                <el-option label="全部学科" value="" />
-                <el-option v-for="item in Subject.Options" :key="item.uid" :label="item.label" :value="item.value" />
-              </el-select>
-            </el-form-item>
+            <el-tree
+              v-else-if="knowledgeTree.length > 0"
+              :key="kpTreeVersion"
+              ref="kpTreeRef"
+              class="kp-tree"
+              :data="knowledgeTree"
+              :props="{ label: 'name', children: 'children' }"
+              node-key="id"
+              highlight-current
+              :current-node-key="queryForm.knowledgePointId || undefined"
+              :default-expanded-keys="defaultExpandedKpIds"
+              :expand-on-click-node="false"
+              :filter-node-method="filterKnowledgeNode"
+              @node-click="handleKnowledgeNodeClick"
+            >
+              <template #default="{ data }">
+                <span :title="data.name" class="truncate text-xs">
+                  {{ data.name }}
+                </span>
+              </template>
+            </el-tree>
 
-            <el-form-item prop="knowledgePointId" class="mb-0! w-52">
-              <el-tree-select
-                v-model="queryForm.knowledgePointId"
-                :data="knowledgeTree"
-                :props="{ label: 'name', value: 'id', children: 'children' }"
-                :loading="loadingKp"
-                placeholder="按知识点树过滤"
-                check-strictly
-                clearable
-                filterable
-                @change="handleSearch"
-              />
-            </el-form-item>
-
-            <el-form-item prop="status" class="mb-0! w-32">
-              <el-select
-                v-model="queryForm.status"
-                placeholder="审核状态"
-                clearable
-                :empty-values="[null, undefined]"
-                :value-on-clear="''"
-                @change="handleSearch"
-              >
-                <el-option label="全部状态" value="" />
-                <el-option v-for="item in ReviewStatus.Options" :key="item.uid" :label="item.label" :value="item.value" />
-              </el-select>
-            </el-form-item>
-
-            <el-form-item prop="contextType" class="mb-0! w-36">
-              <el-select
-                v-model="queryForm.contextType"
-                placeholder="情境类型"
-                clearable
-                :empty-values="[null, undefined]"
-                :value-on-clear="''"
-                @change="handleSearch"
-              >
-                <el-option label="全部情境" value="" />
-                <el-option v-for="item in ContextType.Options" :key="item.uid" :label="item.label" :value="item.value" />
-              </el-select>
-            </el-form-item>
-          </div>
+            <div v-else class="py-8 text-center text-xs text-slate-400">该学科暂无知识点目录</div>
+          </template>
         </div>
-
-        <!-- 第二行扩展细目表属性筛选 -->
-        <div class="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-3">
-          <div class="mr-1 flex shrink-0 items-center gap-2 text-sm whitespace-nowrap text-slate-500">
-            <filter-icon :size="14" aria-hidden="true" />
-            <span>细目维度:</span>
-          </div>
-
-          <el-form-item prop="grade" class="mb-0! w-32">
-            <el-select
-              v-model="queryForm.grade"
-              placeholder="年级"
-              clearable
-              :empty-values="[null, undefined]"
-              :value-on-clear="''"
-              @change="handleSearch"
-            >
-              <el-option label="全部年级" value="" />
-              <el-option v-for="item in Grade.Options" :key="item.uid" :label="item.label" :value="item.value" />
-            </el-select>
-          </el-form-item>
-
-          <el-form-item prop="questionType" class="mb-0! w-32">
-            <el-select
-              v-model="queryForm.questionType"
-              placeholder="题型"
-              clearable
-              :empty-values="[null, undefined]"
-              :value-on-clear="''"
-              @change="handleSearch"
-            >
-              <el-option label="全部题型" value="" />
-              <el-option v-for="item in QuestionType.Options" :key="item.uid" :label="item.label" :value="item.value" />
-            </el-select>
-          </el-form-item>
-
-          <el-form-item prop="difficultyLevel" class="mb-0! w-32">
-            <el-select
-              v-model="queryForm.difficultyLevel"
-              placeholder="难度"
-              clearable
-              :empty-values="[null, undefined]"
-              :value-on-clear="''"
-              @change="handleSearch"
-            >
-              <el-option label="全部难度" value="" />
-              <el-option
-                v-for="item in DifficultyLevel.Options"
-                :key="item.uid"
-                :label="item.label"
-                :value="item.value"
-              />
-            </el-select>
-          </el-form-item>
-
-          <el-form-item prop="cognitiveLevel" class="mb-0! w-40">
-            <el-select
-              v-model="queryForm.cognitiveLevel"
-              placeholder="认知水平"
-              clearable
-              :empty-values="[null, undefined]"
-              :value-on-clear="''"
-              @change="handleSearch"
-            >
-              <el-option label="全部认知水平" value="" />
-              <el-option
-                v-for="item in CognitiveLevel.Options"
-                :key="item.uid"
-                :label="item.label"
-                :value="item.value"
-              />
-            </el-select>
-          </el-form-item>
-
-          <el-form-item prop="thinkingLevel" class="mb-0! w-44">
-            <el-select
-              v-model="queryForm.thinkingLevel"
-              placeholder="思维层级"
-              clearable
-              :empty-values="[null, undefined]"
-              :value-on-clear="''"
-              @change="handleSearch"
-            >
-              <el-option label="全部思维层级" value="" />
-              <el-option
-                v-for="item in ThinkingLevel.Options"
-                :key="item.uid"
-                :label="item.label"
-                :value="item.value"
-              />
-            </el-select>
-          </el-form-item>
-
-          <el-form-item prop="sourceYear" class="mb-0! w-32">
-            <el-date-picker
-              v-model="queryForm.sourceYear"
-              type="year"
-              placeholder="来源年份"
-              class="w-full!"
-              value-format="YYYY"
-              format="YYYY年"
-              :disabled-date="(time: Date) => time.getTime() > Date.now()"
-              @change="handleSearch"
-            />
-          </el-form-item>
-        </div>
-      </el-form>
-    </search>
-
-    <!-- 操作栏 -->
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <div class="flex items-center gap-2">
-        <button
-          type="button"
-          :aria-pressed="isAllSelected"
-          class="group flex cursor-pointer items-center gap-2 rounded-lg border-none bg-transparent p-1.5 transition-colors hover:bg-black/5 active:scale-95"
-          @click="handleSelectAll(!(isAllSelected || selectedQuestionIds.size > 0))"
-        >
-          <div
-            class="relative flex h-5 w-5 items-center justify-center rounded transition-colors"
-            :class="
-              isAllSelected || (selectedQuestionIds.size > 0 && selectedQuestionIds.size < questions.length)
-                ? 'bg-brand-600 text-white'
-                : 'group-hover:border-brand-400 border-2 border-slate-300 bg-white'
-            "
-          >
-            <check v-if="isAllSelected" :size="14" :stroke-width="3" aria-hidden="true" />
-            <div
-              v-else-if="selectedQuestionIds.size > 0 && selectedQuestionIds.size < questions.length"
-              class="h-0.5 w-3 bg-white"
-            ></div>
-          </div>
-          <span
-            class="text-sm font-medium transition-colors"
-            :class="selectedQuestionIds.size > 0 ? 'text-brand-600' : 'text-slate-600 group-hover:text-slate-900'"
-          >
-            全选
-          </span>
-        </button>
-
-        <div class="h-4 w-px bg-slate-200"></div>
-
-        <div class="flex items-center gap-2 text-sm font-medium">
-          <span v-if="selectedQuestionIds.size > 0" class="text-brand-600">
-            已选择 <span class="font-mono font-bold tabular-nums">{{ selectedQuestionIds.size }}</span> 项
-          </span>
-          <span v-else class="text-slate-500">
-            共 <span class="text-brand-600 font-mono font-bold tabular-nums">{{ total }}</span> 道试题
-          </span>
-        </div>
-
-        <el-button
-          v-if="selectedQuestionIds.size > 0"
-          type="danger"
-          size="small"
-          plain
-          class="ml-2"
-          @click="handleBatchDelete"
-        >
-          <div class="flex items-center gap-1">
-            <trash2 :size="14" />
-            <span>删除 ({{ selectedQuestionIds.size }})</span>
-          </div>
-        </el-button>
       </div>
+    </aside>
+
+    <!-- 右侧主内容区：精简筛选 + 操作栏 + 单列试题流 -->
+    <div class="flex min-w-0 flex-1 flex-col gap-3">
+      <!-- 多维筛选栏（默认单行，次要细目维度平滑折叠收纳） -->
+      <search aria-label="题库多维筛选">
+        <el-form
+          ref="queryFormRef"
+          :model="queryForm"
+          class="flex flex-col rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs"
+          @submit.prevent
+        >
+          <div class="flex flex-wrap items-center gap-2.5">
+            <div class="min-w-[180px] flex-1">
+              <el-form-item prop="keyword" class="mb-0!">
+                <el-input
+                  v-model="queryForm.keyword"
+                  placeholder="搜索题干、解析或情境关键词..."
+                  clearable
+                  @keydown.enter="handleSearchKeydown"
+                  @clear="handleSearch"
+                  @blur="handleSearch"
+                >
+                  <template #prefix>
+                    <search-icon :size="16" class="text-slate-400" aria-hidden="true" />
+                  </template>
+                </el-input>
+              </el-form-item>
+            </div>
+
+            <el-form-item prop="questionType" class="mb-0! w-28">
+              <el-select
+                v-model="queryForm.questionType"
+                placeholder="题型"
+                clearable
+                :empty-values="[null, undefined]"
+                :value-on-clear="''"
+                @change="handleSearch"
+              >
+                <el-option label="全部题型" value="" />
+                <el-option v-for="item in QuestionType.Options" :key="item.uid" :label="item.label" :value="item.value" />
+              </el-select>
+            </el-form-item>
+
+            <el-form-item prop="difficultyLevel" class="mb-0! w-28">
+              <el-select
+                v-model="queryForm.difficultyLevel"
+                placeholder="难度"
+                clearable
+                :empty-values="[null, undefined]"
+                :value-on-clear="''"
+                @change="handleSearch"
+              >
+                <el-option label="全部难度" value="" />
+                <el-option
+                  v-for="item in DifficultyLevel.Options"
+                  :key="item.uid"
+                  :label="item.label"
+                  :value="item.value"
+                />
+              </el-select>
+            </el-form-item>
+
+            <el-form-item prop="cognitiveLevel" class="mb-0! w-40">
+              <el-select
+                v-model="queryForm.cognitiveLevel"
+                placeholder="认知水平"
+                clearable
+                :empty-values="[null, undefined]"
+                :value-on-clear="''"
+                @change="handleSearch"
+              >
+                <el-option label="全部认知水平" value="" />
+                <el-option
+                  v-for="item in CognitiveLevel.Options"
+                  :key="item.uid"
+                  :label="item.label"
+                  :value="item.value"
+                />
+              </el-select>
+            </el-form-item>
+
+            <el-button
+              plain
+              class="bank-filter-btn px-3!"
+              :class="
+                advancedFilterVisible || activeAdvancedFilterCount > 0
+                  ? 'border-brand-200! bg-brand-50! text-brand-700! hover:border-brand-300! hover:bg-brand-100/70!'
+                  : ''
+              "
+              :aria-expanded="advancedFilterVisible"
+              aria-controls="bank-advanced-filters"
+              @click="advancedFilterVisible = !advancedFilterVisible"
+            >
+              <div class="flex items-center gap-1.5">
+                <sliders-horizontal :size="14" aria-hidden="true" />
+                <span>更多筛选</span>
+                <span
+                  v-if="activeAdvancedFilterCount > 0"
+                  class="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-600 px-1 text-[10px] font-semibold text-white tabular-nums"
+                >
+                  {{ activeAdvancedFilterCount }}
+                </span>
+                <chevron-down
+                  :size="14"
+                  aria-hidden="true"
+                  class="transition-transform duration-200 motion-reduce:transition-none"
+                  :class="advancedFilterVisible ? 'rotate-180' : ''"
+                />
+              </div>
+            </el-button>
+
+            <div class="flex flex-none items-center gap-2">
+              <el-button plain class="bank-filter-btn px-3!" @click="handleReset">
+                <div class="flex items-center gap-1">
+                  <rotate-ccw :size="15" aria-hidden="true" />
+                  <span class="hidden sm:inline">重置</span>
+                </div>
+              </el-button>
+              <el-button type="primary" class="bank-filter-btn px-3.5!" @click="handleSearch">
+                <div class="flex items-center gap-1">
+                  <search-icon :size="15" aria-hidden="true" />
+                  <span class="hidden sm:inline">查询</span>
+                </div>
+              </el-button>
+            </div>
+          </div>
+
+          <!-- 平滑展开/收起的高级细目表属性筛选 -->
+          <div
+            id="bank-advanced-filters"
+            class="advanced-filter-panel -mx-0.5"
+            :class="{ 'is-open': advancedFilterVisible }"
+            :inert="!advancedFilterVisible"
+          >
+            <div class="advanced-filter-inner">
+              <div class="mt-3 flex flex-wrap items-center gap-2.5 border-t border-slate-100 px-0.5 pt-3 pb-0.5">
+                <el-form-item prop="grade" class="mb-0! w-32">
+                  <el-select
+                    v-model="queryForm.grade"
+                    placeholder="年级"
+                    clearable
+                    :empty-values="[null, undefined]"
+                    :value-on-clear="''"
+                    @change="handleSearch"
+                  >
+                    <el-option label="全部年级" value="" />
+                    <el-option v-for="item in Grade.Options" :key="item.uid" :label="item.label" :value="item.value" />
+                  </el-select>
+                </el-form-item>
+
+                <el-form-item prop="contextType" class="mb-0! w-40">
+                  <el-select
+                    v-model="queryForm.contextType"
+                    placeholder="情境类型"
+                    clearable
+                    :empty-values="[null, undefined]"
+                    :value-on-clear="''"
+                    @change="handleSearch"
+                  >
+                    <el-option label="全部情境" value="" />
+                    <el-option
+                      v-for="item in ContextType.Options"
+                      :key="item.uid"
+                      :label="item.label"
+                      :value="item.value"
+                    />
+                  </el-select>
+                </el-form-item>
+
+                <el-form-item prop="thinkingLevel" class="mb-0! w-44">
+                  <el-select
+                    v-model="queryForm.thinkingLevel"
+                    placeholder="思维层级"
+                    clearable
+                    :empty-values="[null, undefined]"
+                    :value-on-clear="''"
+                    @change="handleSearch"
+                  >
+                    <el-option label="全部思维层级" value="" />
+                    <el-option
+                      v-for="item in ThinkingLevel.Options"
+                      :key="item.uid"
+                      :label="item.label"
+                      :value="item.value"
+                    />
+                  </el-select>
+                </el-form-item>
+
+                <el-form-item prop="sourceYear" class="mb-0! w-32">
+                  <el-date-picker
+                    v-model="queryForm.sourceYear"
+                    type="year"
+                    placeholder="来源年份"
+                    class="w-full!"
+                    value-format="YYYY"
+                    format="YYYY年"
+                    :disabled-date="(time: Date) => time.getTime() > Date.now()"
+                    @change="handleSearch"
+                  />
+                </el-form-item>
+              </div>
+            </div>
+          </div>
+        </el-form>
+      </search>
+
+      <!-- 操作栏 -->
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <label
+            for="bank-select-all"
+            class="group flex min-h-8 cursor-pointer items-center gap-2 rounded-lg px-1.5 transition-colors select-none hover:bg-black/5 [@media(pointer:coarse)]:min-h-11"
+          >
+            <input
+              id="bank-select-all"
+              type="checkbox"
+              class="qf-checkbox"
+              :checked="isAllSelected"
+              :indeterminate="isIndeterminate"
+              :disabled="questions.length === 0"
+              @change="handleSelectAll(($event.target as HTMLInputElement).checked)"
+            />
+            <span
+              class="text-sm font-medium transition-colors"
+              :class="selectedQuestionIds.size > 0 ? 'text-brand-600' : 'text-slate-600 group-hover:text-slate-900'"
+            >
+              全选
+            </span>
+          </label>
+
+          <div class="h-4 w-px bg-slate-200"></div>
+
+          <div class="flex items-center gap-2 text-sm font-medium">
+            <span v-if="selectedQuestionIds.size > 0" class="text-brand-600">
+              已选择 <span class="font-mono font-bold tabular-nums">{{ selectedQuestionIds.size }}</span> 项
+            </span>
+            <span v-else class="text-slate-500">
+              共 <span class="text-brand-600 font-mono font-bold tabular-nums">{{ total }}</span> 道试题
+            </span>
+          </div>
+
+          <span
+            v-if="selectedKnowledgePointName"
+            class="inline-flex max-w-[260px] items-center gap-1 rounded-full border border-brand-200 bg-brand-50 px-2.5 py-0.5 text-xs text-brand-700"
+          >
+            <span class="truncate">{{ selectedKnowledgePointName }}</span>
+            <button
+              type="button"
+              aria-label="清除当前知识点筛选"
+              class="flex shrink-0 cursor-pointer items-center justify-center rounded-full border-none bg-transparent p-0.5 text-brand-500 transition-colors hover:bg-brand-100 hover:text-brand-800 focus-visible:outline-2 focus-visible:outline-brand-600"
+              @click="handleClearKnowledgePoint"
+            >
+              <x :size="12" aria-hidden="true" />
+            </button>
+          </span>
+
+          <el-button
+            v-if="selectedQuestionIds.size > 0"
+            type="danger"
+            size="small"
+            plain
+            class="ml-1"
+            @click="handleBatchDelete"
+          >
+            <div class="flex items-center gap-1">
+              <trash2 :size="14" />
+              <span>删除 ({{ selectedQuestionIds.size }})</span>
+            </div>
+          </el-button>
+        </div>
 
       <div class="flex items-center gap-3">
         <span
@@ -660,210 +833,180 @@ onMounted(async () => {
       </div>
     </div>
 
-    <!-- 试题列表视图 -->
-    <div v-if="questions.length > 0" class="grid grid-cols-1 gap-5 lg:grid-cols-2">
+    <!-- 试题列表视图（单列纵向卡片流，每题自适应内容高度） -->
+    <div v-if="questions.length > 0" class="flex flex-col gap-4">
       <el-card
         v-for="(question, questionIndex) in questions"
         :key="question.id"
         shadow="hover"
         class="bank-card group hover:border-brand-200! cursor-pointer"
-        :class="selectedQuestionIds.has(question.id) ? 'border-brand-500! ring-brand-500! ring-2!' : ''"
-        body-class="p-4! flex flex-col h-full"
-        @click="openQuestionDetail(question)"
+        body-class="px-5! py-4!"
       >
-        <!-- 卡片头部 -->
-        <div class="flex items-start justify-between gap-2">
-          <div class="flex items-start gap-2">
+        <article class="flex flex-col">
+          <!-- 卡片头部：原生精致勾选框 + 序号详情触发器 + 核心属性（题型 / 难度 / 认知水平标签） -->
+          <header class="flex items-center justify-between gap-2">
+            <div class="flex min-w-0 items-center gap-2">
+              <label
+                :for="`select-question-${question.id}`"
+                class="qf-checkbox-hit -m-1 flex shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors hover:bg-slate-100"
+              >
+                <input
+                  :id="`select-question-${question.id}`"
+                  type="checkbox"
+                  class="qf-checkbox bank-card-checkbox"
+                  :checked="selectedQuestionIds.has(question.id)"
+                  :aria-label="`选择第 ${questionIndex + 1} 题`"
+                  @change="toggleSelectQuestion(question.id)"
+                />
+              </label>
+
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  class="bank-card-trigger cursor-pointer border-none bg-transparent p-0 font-mono text-sm font-semibold text-slate-500 tabular-nums select-none"
+                  :aria-label="`查看第 ${questionIndex + 1} 题详情`"
+                  @click="openQuestionDetail(question)"
+                >
+                  {{ questionIndex + 1 }}.
+                </button>
+                <span
+                  class="inline-flex items-center rounded-md border border-brand-200/70 bg-brand-50/70 px-2 py-0.5 text-xs font-medium text-brand-700"
+                >
+                  {{ $formatEnumLabel(QuestionType.Map, question.questionType) }}
+                </span>
+                <span
+                  v-if="question.difficultyLevel"
+                  class="inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium"
+                  :class="getDifficultyBadgeClass(question.difficultyLevel)"
+                >
+                  {{ $formatEnumLabel(DifficultyLevel.Map, question.difficultyLevel) }}
+                </span>
+                <span
+                  v-if="question.cognitiveLevel"
+                  class="inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium"
+                  :class="getCognitiveBadgeClass(question.cognitiveLevel)"
+                >
+                  {{ formatCognitiveLabel(question.cognitiveLevel) }}
+                </span>
+              </div>
+            </div>
+
             <button
               type="button"
-              :aria-label="selectedQuestionIds.has(question.id) ? `取消选择第 ${questionIndex + 1} 题` : `选择第 ${questionIndex + 1} 题`"
-              :aria-pressed="selectedQuestionIds.has(question.id)"
-              class="mt-0.5 flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded border transition-colors"
-              :class="
-                selectedQuestionIds.has(question.id)
-                  ? 'border-brand-500 bg-brand-500 text-white'
-                  : 'hover:border-brand-300 border-slate-300 bg-white/80 text-transparent'
-              "
-              @click.stop="toggleSelectQuestion(question.id)"
+              :aria-label="`删除第 ${questionIndex + 1} 题`"
+              class="flex min-h-6 min-w-6 shrink-0 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-slate-400 opacity-0 transition-[color,opacity] group-focus-within:opacity-100 group-hover:opacity-100 hover:text-red-500 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 [@media(hover:none)]:opacity-100"
+              @click="handleDeleteQuestion(question)"
             >
-              <check :size="14" :stroke-width="3" aria-hidden="true" />
+              <trash2 :size="15" aria-hidden="true" />
             </button>
+          </header>
 
-            <div class="flex flex-wrap items-center gap-1.5">
-              <span class="font-mono text-sm font-bold text-slate-500 tabular-nums select-none">{{ questionIndex + 1 }}.</span>
-              <el-tag size="small" round disable-transitions>
-                {{ $formatEnumLabel(QuestionType.Map, question.questionType) }}
-              </el-tag>
-              <el-tag size="small" :type="getStatusTagType(question.status)" effect="light" disable-transitions>
-                {{ $formatEnumLabel(ReviewStatus.Map, question.status) }}
-              </el-tag>
-              <el-tag
-                v-if="question.contextType"
-                size="small"
-                :type="getContextTagType(question.contextType)"
-                effect="plain"
-                disable-transitions
-              >
-                {{ $formatEnumLabel(ContextType.Map, question.contextType) }}
-              </el-tag>
-              <span
-                v-if="question.difficultyLevel"
-                class="rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase"
-                :class="getDifficultyBadgeClass(question.difficultyLevel)"
-              >
-                {{ $formatEnumLabel(DifficultyLevel.Map, question.difficultyLevel) }}
+          <!-- 所属情境折叠材料（原生按钮触发，支持键盘展开与无障碍状态宣告） -->
+          <div
+            v-if="question.groupId || question.groupTitle || question.sharedMaterial"
+            class="mt-2.5 rounded-lg border border-slate-200/70 bg-slate-50/60 text-xs"
+          >
+            <button
+              type="button"
+              :aria-expanded="expandedMaterialIds.has(question.id)"
+              class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border-none bg-transparent px-3 py-1.5 text-left font-medium text-slate-700 transition-colors hover:bg-slate-100/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+              @click="toggleMaterialExpand(question.id)"
+            >
+              <span class="flex min-w-0 items-center gap-1.5 truncate">
+                <layers :size="13" class="text-brand-600 shrink-0" aria-hidden="true" />
+                <span class="truncate">所属情境：{{ question.groupTitle || '综合大题' }}</span>
+                <span v-if="question.subOrder" class="font-mono text-slate-500 tabular-nums">第({{ question.subOrder }})问</span>
               </span>
-              <span
-                v-if="question.cognitiveLevel"
-                class="rounded-md border px-2 py-0.5 text-[10px] font-bold"
-                :class="getCognitiveBadgeClass(question.cognitiveLevel)"
-              >
-                {{ formatCognitiveLabel(question.cognitiveLevel) }}
+              <span class="flex shrink-0 items-center gap-0.5 text-brand-600">
+                <span>{{ expandedMaterialIds.has(question.id) ? '收起材料' : '预览材料' }}</span>
+                <chevron-up v-if="expandedMaterialIds.has(question.id)" :size="13" aria-hidden="true" />
+                <chevron-down v-else :size="13" aria-hidden="true" />
               </span>
-              <span
-                v-if="question.aiAnnotated"
-                class="inline-flex items-center gap-0.5 rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-600"
-              >
-                <sparkles :size="10" /> AI标注
-              </span>
+            </button>
+            <div
+              v-if="expandedMaterialIds.has(question.id) && question.sharedMaterial"
+              class="border-t border-slate-200/70 px-3 py-2"
+            >
+              <markdown-render :content="question.sharedMaterial" class="text-xs text-slate-600" />
             </div>
           </div>
 
-          <button
-            type="button"
-            title="删除母题"
-            aria-label="删除母题"
-            class="cursor-pointer border-none bg-transparent p-1 text-slate-500 opacity-0 transition-[color,opacity] group-focus-within:opacity-100 group-hover:opacity-100 hover:text-red-500 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
-            @click.stop="handleDeleteQuestion(question)"
-          >
-            <trash2 :size="16" aria-hidden="true" />
-          </button>
-        </div>
+          <!-- 题干与选项 -->
+          <div class="flex flex-1 flex-col gap-3 py-3">
+            <div v-if="question.localMaterial" class="text-sm text-slate-800">
+              <markdown-render :content="question.localMaterial" />
+            </div>
 
-        <!-- 所属情境折叠材料 -->
-        <div
-          v-if="question.groupId || question.groupTitle || question.sharedMaterial"
-          class="mt-3 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs"
-          @click.stop="toggleMaterialExpand(question.id)"
-        >
-          <div class="flex items-center justify-between gap-2 font-medium text-slate-700">
-            <span class="flex items-center gap-1.5 truncate">
-              <layers :size="13" class="text-brand-600 shrink-0" aria-hidden="true" />
-              <span class="truncate">所属情境：{{ question.groupTitle || '综合大题' }}</span>
-              <span v-if="question.subOrder" class="font-mono text-slate-500 tabular-nums">第({{ question.subOrder }})问</span>
-            </span>
-            <span class="flex shrink-0 items-center gap-0.5 text-brand-600">
-              <span>{{ expandedMaterialIds.has(question.id) ? '收起材料' : '预览材料' }}</span>
-              <chevron-up v-if="expandedMaterialIds.has(question.id)" :size="13" />
-              <chevron-down v-else :size="13" />
-            </span>
-          </div>
-          <div v-if="expandedMaterialIds.has(question.id) && question.sharedMaterial" class="mt-2 border-t border-slate-200 pt-2">
-            <markdown-render :content="question.sharedMaterial" class="text-xs text-slate-600" />
-          </div>
-        </div>
+            <div class="text-sm text-slate-800">
+              <markdown-render :content="question.stem" />
+            </div>
 
-        <!-- 题干与选项 -->
-        <div class="flex flex-1 flex-col gap-3 py-3">
-          <div v-if="question.localMaterial" class="rounded-lg border border-amber-100 bg-amber-50/60 px-3 py-2 text-xs">
-            <markdown-render :content="question.localMaterial" />
-          </div>
-
-          <div class="text-sm text-slate-800">
-            <markdown-render :content="question.stem" />
-          </div>
-
-          <div
-            v-if="
-              ['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'TRUE_FALSE', 'NUMBER_SELECTION'].includes(question.questionType) &&
-              question.options
-            "
-            class="grid grid-cols-1 gap-2 sm:grid-cols-2"
-          >
-            <div v-for="(option, optionIndex) in parseQuestionOptions(question.options)" :key="optionIndex">
-              <div class="block w-full pl-[1.25em] -indent-[1.25em] text-sm wrap-break-word">
-                <markdown-render
-                  :content="option.key ? `${option.key}. ${option.content}` : option.content"
-                  disable-list
-                />
+            <div
+              v-if="
+                ['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'TRUE_FALSE', 'NUMBER_SELECTION'].includes(question.questionType) &&
+                question.options
+              "
+              class="flex flex-col gap-1.5"
+            >
+              <div v-for="(option, optionIndex) in parseQuestionOptions(question.options)" :key="optionIndex">
+                <div class="block w-full pl-[1.25em] -indent-[1.25em] text-sm wrap-break-word">
+                  <markdown-render
+                    :content="option.key ? `${option.key}. ${option.content}` : option.content"
+                    disable-list
+                  />
+                </div>
               </div>
             </div>
           </div>
-        </div>
 
-        <!-- 标签区：学科、核心素养、知识点 -->
-        <div class="mb-3 flex flex-wrap gap-1.5">
-          <span
-            v-if="question.subject"
-            class="rounded border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600"
-          >
-            {{ $formatEnumLabel(Subject.Map, question.subject) }}
-          </span>
-          <span
-            v-for="comp in parseCoreCompetencies(question.coreCompetencies)"
-            :key="comp"
-            class="inline-flex items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-xs text-emerald-700"
-          >
-            <award :size="11" /> {{ comp }}
-          </span>
-          <span
-            v-for="kp in question.knowledgePointNames || []"
-            :key="kp"
-            class="rounded border border-blue-100 bg-blue-50 px-1.5 py-0.5 text-xs text-blue-700"
-          >
-            {{ kp }}
-          </span>
-        </div>
-
-        <!-- 底部三审三校流转与试题篮操作 -->
-        <div class="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
-          <div class="flex flex-wrap items-center gap-1.5" @click.stop>
-            <el-button
-              v-if="question.status === 'DRAFT'"
-              size="small"
-              type="warning"
-              plain
-              @click="handleQuestionStatusChange(question, 'PENDING_REVIEW')"
-            >
-              <span class="flex items-center gap-1"><send :size="12" /> 提交审核</span>
-            </el-button>
-            <el-button
-              v-if="question.status === 'DRAFT' || question.status === 'PENDING_REVIEW'"
-              size="small"
-              type="success"
-              plain
-              @click="handleQuestionStatusChange(question, 'APPROVED')"
-            >
-              <span class="flex items-center gap-1"><shield-check :size="12" /> 通过入库</span>
-            </el-button>
+          <!-- 核心知识点区（最多展示 3 个，超出以 +N 折叠，完整多维标注在详情弹窗查看） -->
+          <div v-if="(question.knowledgePointNames?.length ?? 0) > 0" class="mb-2.5 flex flex-wrap items-center gap-1.5">
             <span
-              v-if="[question.sourceYear, question.sourceRegion, question.sourcePaperType].some(Boolean)"
-              class="text-xs text-slate-500 tabular-nums"
+              v-for="kp in (question.knowledgePointNames || []).slice(0, MAX_VISIBLE_KNOWLEDGE_POINTS)"
+              :key="kp"
+              :title="kp"
+              class="max-w-[320px] truncate rounded-md bg-slate-100/90 px-2 py-0.5 text-xs text-slate-600"
             >
-              {{
-                [question.sourceYear, question.sourceRegion, $formatEnumLabel(PaperType.Map, question.sourcePaperType)]
-                  .filter((v) => v && v !== '-')
-                  .join(' · ')
-              }}
+              {{ kp }}
+            </span>
+            <span
+              v-if="(question.knowledgePointNames?.length ?? 0) > MAX_VISIBLE_KNOWLEDGE_POINTS"
+              :title="(question.knowledgePointNames || []).slice(MAX_VISIBLE_KNOWLEDGE_POINTS).join('、')"
+              class="rounded-md bg-slate-100/90 px-1.5 py-0.5 text-xs font-medium text-slate-500 tabular-nums"
+            >
+              +{{ (question.knowledgePointNames?.length ?? 0) - MAX_VISIBLE_KNOWLEDGE_POINTS }}
             </span>
           </div>
 
-          <el-button
-            size="small"
-            :type="paperStore.hasQuestion(question.id) ? 'success' : 'primary'"
-            :plain="!paperStore.hasQuestion(question.id)"
-            @click.stop="paperStore.toggleQuestion(question)"
-          >
-            <div v-if="paperStore.hasQuestion(question.id)" class="flex items-center gap-1">
-              <check-circle2 :size="14" />
-              <span>已入篮</span>
-            </div>
-            <div v-else class="flex items-center gap-1">
-              <shopping-bag :size="14" />
-              <span>加入试题篮</span>
-            </div>
-          </el-button>
-        </div>
+          <!-- 底部：纯净来源元信息 + 试题篮操作 -->
+          <footer class="mt-auto flex items-center justify-between gap-3 border-t border-slate-100 pt-2.5">
+            <span
+              v-if="formatQuestionSource(question)"
+              :title="formatQuestionSource(question)"
+              class="min-w-0 truncate text-xs text-slate-400 tabular-nums"
+            >
+              {{ formatQuestionSource(question) }}
+            </span>
+            <span v-else></span>
+
+            <el-button
+              size="small"
+              class="shrink-0"
+              :type="paperStore.hasQuestion(question.id) ? 'success' : 'primary'"
+              :plain="!paperStore.hasQuestion(question.id)"
+              @click="paperStore.toggleQuestion(question)"
+            >
+              <div v-if="paperStore.hasQuestion(question.id)" class="flex items-center gap-1">
+                <check-circle2 :size="14" aria-hidden="true" />
+                <span>已入篮</span>
+              </div>
+              <div v-else class="flex items-center gap-1">
+                <shopping-bag :size="14" aria-hidden="true" />
+                <span>加入试题篮</span>
+              </div>
+            </el-button>
+          </footer>
+        </article>
       </el-card>
     </div>
 
@@ -882,31 +1025,28 @@ onMounted(async () => {
       没有更多数据了
     </div>
 
-    <!-- 空状态 -->
-    <page-empty-state
-      v-if="!loading && questions.length === 0"
-      :icon="SearchIcon"
-      :title="hasActiveFilters ? '未找到匹配的试题' : '题库中还没有试题'"
-      :description="
-        hasActiveFilters
-          ? '请尝试调整搜索关键词或多维细目表筛选条件'
-          : '可点击下方按钮上传并解析试卷，校对后 AI 将自动拆题入库'
-      "
-    >
-      <template #actions>
-        <el-button v-if="hasActiveFilters" plain @click="handleReset">清空筛选条件</el-button>
-        <el-button v-else type="primary" @click="uploadVisible = true">
-          <span class="flex items-center gap-1"><upload-cloud :size="15" /> 导入试卷</span>
-        </el-button>
-      </template>
-    </page-empty-state>
+      <!-- 空状态 -->
+      <page-empty-state
+        v-if="!loading && questions.length === 0"
+        :icon="SearchIcon"
+        :title="hasActiveFilters ? '未找到匹配的试题' : '题库中还没有试题'"
+        :description="
+          hasActiveFilters
+            ? '请尝试调整搜索关键词或多维细目表筛选条件'
+            : '可点击下方按钮上传并解析试卷，校对后 AI 将自动拆题入库'
+        "
+      >
+        <template #actions>
+          <el-button v-if="hasActiveFilters" plain @click="handleReset">清空筛选条件</el-button>
+          <el-button v-else type="primary" @click="uploadVisible = true">
+            <span class="flex items-center gap-1"><upload-cloud :size="15" /> 导入试卷</span>
+          </el-button>
+        </template>
+      </page-empty-state>
+    </div>
 
     <!-- 详情弹窗 -->
-    <question-detail-dialog
-      v-model="detailVisible"
-      :question="detailQuestion"
-      @status-change="handleDetailStatusChange"
-    />
+    <question-detail-dialog v-model="detailVisible" :question="detailQuestion" />
 
     <!-- 原地导入试卷弹窗 -->
     <paper-upload v-model="uploadVisible" @success="handleImportSuccess" />
@@ -914,9 +1054,179 @@ onMounted(async () => {
 </template>
 
 <style lang="scss">
+.bank-filter-btn {
+  height: 38px !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+}
+
+.advanced-filter-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 200ms ease;
+
+  &.is-open {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+
+  @supports (interpolate-size: allow-keywords) {
+    interpolate-size: allow-keywords;
+    display: block;
+    block-size: 0;
+    overflow: hidden;
+    transition:
+      block-size 240ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 200ms ease;
+
+    &.is-open {
+      block-size: auto;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none !important;
+  }
+}
+
+.advanced-filter-inner {
+  min-block-size: 0;
+  overflow: hidden;
+}
+
+.kp-tree {
+  --el-tree-node-hover-bg-color: var(--color-slate-100);
+  --el-tree-text-color: var(--color-slate-700);
+  --el-tree-expand-icon-color: var(--color-slate-400);
+  background-color: transparent;
+
+  .el-tree-node__content {
+    height: 32px;
+    border-radius: 0.5rem;
+    padding-right: 0.5rem;
+    margin-bottom: 1px;
+  }
+
+  .el-tree-node.is-current > .el-tree-node__content {
+    background-color: var(--color-brand-50);
+    color: var(--color-brand-700);
+    font-weight: 500;
+  }
+}
+.qf-checkbox-hit {
+  min-inline-size: 24px;
+  min-block-size: 24px;
+
+  @media (pointer: coarse) {
+    min-inline-size: 44px;
+    min-block-size: 44px;
+    margin: -0.875rem;
+  }
+}
+
+.qf-checkbox {
+  --checkbox-size: 1rem;
+  --checkbox-icon-size: 0.6875rem;
+  --icon-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='20 6 9 17 4 12'/%3E%3C/svg%3E");
+  --icon-dash: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cline x1='5' y1='12' x2='19' y2='12'/%3E%3C/svg%3E");
+
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  inline-size: var(--checkbox-size);
+  aspect-ratio: 1;
+  margin: 0;
+  border: 1.5px solid var(--color-slate-300);
+  border-radius: 0.25rem;
+  background-color: #fff;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease;
+
+  &:hover:not(:disabled) {
+    border-color: var(--color-brand-400);
+  }
+
+  &::before {
+    content: '';
+    inline-size: var(--checkbox-icon-size);
+    aspect-ratio: 1;
+    background-color: #fff;
+    mask: var(--checkbox-icon) no-repeat center / contain;
+    scale: 0;
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition: scale 150ms ease;
+    }
+
+    @media (forced-colors: active) {
+      background-color: CanvasText;
+    }
+  }
+
+  &:checked {
+    border-color: var(--color-brand-600);
+    background-color: var(--color-brand-600);
+    --checkbox-icon: var(--icon-check);
+  }
+
+  &:indeterminate {
+    border-color: var(--color-brand-600);
+    background-color: var(--color-brand-600);
+    --checkbox-icon: var(--icon-dash);
+  }
+
+  &:is(:checked, :indeterminate)::before {
+    scale: 1;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-brand-600);
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+}
+
 .bank-card {
+  position: relative;
   content-visibility: auto;
-  contain-intrinsic-size: auto 260px;
+  contain-intrinsic-size: auto 200px;
+
+  .bank-card-trigger {
+    &:focus-visible {
+      outline: none;
+    }
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+    }
+  }
+
+  &:has(.bank-card-trigger:focus-visible) {
+    outline: 2px solid var(--color-brand-600);
+    outline-offset: 2px;
+  }
+
+  &:has(.bank-card-checkbox:checked) {
+    border-color: var(--color-brand-500) !important;
+    box-shadow: 0 0 0 2px var(--color-brand-500);
+  }
+
+  :is(button:not(.bank-card-trigger), a, input, label) {
+    position: relative;
+    z-index: 1;
+  }
 }
 
 .order-select {

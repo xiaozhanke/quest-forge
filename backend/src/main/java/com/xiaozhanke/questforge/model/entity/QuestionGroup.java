@@ -84,7 +84,7 @@ public class QuestionGroup extends BaseEntity {
     @Comment("审核状态")
     @Column(nullable = false, length = 30)
     @Enumerated(EnumType.STRING)
-    private ReviewStatus status = ReviewStatus.DRAFT;
+    private ReviewStatus status = ReviewStatus.APPROVED;
 
     @Comment("审核人")
     @Column(length = 100)

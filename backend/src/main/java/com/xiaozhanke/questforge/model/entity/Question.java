@@ -161,7 +161,7 @@ public class Question extends BaseEntity {
     @Comment("审核状态")
     @Column(nullable = false, length = 30)
     @Enumerated(EnumType.STRING)
-    private ReviewStatus status = ReviewStatus.DRAFT;
+    private ReviewStatus status = ReviewStatus.APPROVED;
 
     @Comment("是否经过 AI 预标注")
     @Column(nullable = false)

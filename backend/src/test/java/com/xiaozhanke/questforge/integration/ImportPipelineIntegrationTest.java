@@ -274,11 +274,16 @@ class ImportPipelineIntegrationTest {
         assertThat(paperItems.get(1).getItemType()).isEqualTo(PaperItemType.STANDALONE);
 
         QuestionGroup group = questionGroupRepository.findById(paperItems.get(0).getGroupId()).orElseThrow();
+        assertThat(group.getStatus()).isEqualTo(ReviewStatus.APPROVED);
         assertThat(group.getSharedMaterial()).contains("/api/files/1001");
         List<Question> groupSubs = questionRepository.findByGroupIdOrderBySubOrderAsc(group.getId());
         assertThat(groupSubs).hasSize(3);
+        assertThat(groupSubs).allSatisfy(sub -> assertThat(sub.getStatus()).isEqualTo(ReviewStatus.APPROVED));
         assertThat(groupSubs.get(1).getQuestionType()).isEqualTo(QuestionType.NUMBER_SELECTION);
         assertThat(groupSubs.get(2).getScoringRubric()).contains("正确设置无鼠兔对照组");
+
+        Question standaloneQuestion = questionRepository.findById(paperItems.get(1).getQuestionId()).orElseThrow();
+        assertThat(standaloneQuestion.getStatus()).isEqualTo(ReviewStatus.APPROVED);
 
         // 验证知识点多对多关联真实命中种子知识点
         List<QuestionKnowledgePoint> kpLinks = questionKnowledgePointRepository

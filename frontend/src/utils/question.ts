@@ -105,13 +105,13 @@ export function formatCognitiveLabel(level?: string | null): string {
 export function getDifficultyBadgeClass(level?: string | null): string {
   switch (level) {
     case 'EASY':
-      return 'bg-green-100 text-green-800 border-green-200'
+      return 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
     case 'MEDIUM':
-      return 'bg-yellow-100 text-yellow-800 border-yellow-200'
+      return 'bg-amber-50 text-amber-700 border-amber-200/80'
     case 'HARD':
-      return 'bg-red-100 text-red-800 border-red-200'
+      return 'bg-rose-50 text-rose-700 border-rose-200/80'
     default:
-      return 'bg-slate-100 text-slate-700 border-slate-200'
+      return 'bg-slate-100 text-slate-600 border-slate-200/80'
   }
 }
 
@@ -120,7 +120,7 @@ export function getDifficultyBadgeClass(level?: string | null): string {
  */
 export function getCognitiveBadgeClass(level?: string | null): string {
   if (level === 'D' || level === 'ANALYZE' || level === 'C' || level === 'APPLY') {
-    return 'bg-brand-100 text-brand-800 border-brand-200'
+    return 'bg-indigo-50 text-indigo-700 border-indigo-200/80'
   }
-  return 'bg-slate-100 text-slate-700 border-slate-200'
+  return 'bg-slate-100 text-slate-700 border-slate-200/80'
 }
