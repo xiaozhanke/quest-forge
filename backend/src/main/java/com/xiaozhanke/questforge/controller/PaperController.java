@@ -9,6 +9,7 @@ import com.xiaozhanke.questforge.model.dto.ReviewStatusUpdateDTO;
 import com.xiaozhanke.questforge.model.response.PageResult;
 import com.xiaozhanke.questforge.model.validation.ValidationGroups;
 import com.xiaozhanke.questforge.model.vo.PaperCompositionVO;
+import com.xiaozhanke.questforge.model.vo.PaperDeleteResultVO;
 import com.xiaozhanke.questforge.model.vo.PaperVO;
 import com.xiaozhanke.questforge.service.PaperService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -21,7 +22,6 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -35,7 +35,6 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
@@ -240,31 +239,39 @@ public class PaperController {
     /**
      * 删除试卷
      *
-     * @param id 试卷 ID
+     * @param id              试卷 ID
+     * @param deleteQuestions 是否连带删除仅属于上传导入试卷的独占关联试题（被其他试卷引用的试题自动保留）
+     * @return 删除结果统计
      */
-    @Operation(summary = "删除试卷")
+    @Operation(summary = "删除试卷", description = "支持通过 deleteQuestions=true 同步清理仅属于上传试卷的独占关联试题")
     @PreAuthorize("hasAnyAuthority('"
             + PermissionCode.BANK_PERSONAL_MANAGE + "', '"
             + PermissionCode.PAPER_GENERATE + "')")
     @DeleteMapping("/{id}")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void deletePaper(@Parameter(description = "试卷 ID", required = true) @PathVariable Long id) {
-        paperService.deletePaper(id);
+    public PaperDeleteResultVO deletePaper(
+            @Parameter(description = "试卷 ID", required = true) @PathVariable Long id,
+            @Parameter(description = "是否连带删除上传试卷的独占关联试题")
+            @RequestParam(defaultValue = "false") boolean deleteQuestions) {
+        return paperService.deletePaper(id, deleteQuestions);
     }
 
     /**
      * 批量删除试卷
      *
-     * @param ids 试卷 ID 列表
+     * @param ids             试卷 ID 列表
+     * @param deleteQuestions 是否连带删除仅属于上传导入试卷的独占关联试题（被其他试卷引用的试题自动保留）
+     * @return 删除结果统计
      */
-    @Operation(summary = "批量删除试卷")
+    @Operation(summary = "批量删除试卷", description = "支持通过 deleteQuestions=true 同步清理仅属于上传试卷的独占关联试题")
     @PreAuthorize("hasAnyAuthority('"
             + PermissionCode.BANK_PERSONAL_MANAGE + "', '"
             + PermissionCode.PAPER_GENERATE + "')")
     @DeleteMapping
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void deletePapers(@RequestBody List<Long> ids) {
-        paperService.deletePapers(ids);
+    public PaperDeleteResultVO deletePapers(
+            @RequestBody List<Long> ids,
+            @Parameter(description = "是否连带删除上传试卷的独占关联试题")
+            @RequestParam(defaultValue = "false") boolean deleteQuestions) {
+        return paperService.deletePapers(ids, deleteQuestions);
     }
 
 }

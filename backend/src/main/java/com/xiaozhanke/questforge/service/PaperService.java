@@ -17,6 +17,7 @@ import com.xiaozhanke.questforge.model.dto.ReviewStatusUpdateDTO;
 import com.xiaozhanke.questforge.model.dto.SubItemOverrideDTO;
 import com.xiaozhanke.questforge.model.entity.Paper;
 import com.xiaozhanke.questforge.model.entity.PaperItem;
+import com.xiaozhanke.questforge.model.entity.PaperImportJob;
 import com.xiaozhanke.questforge.model.entity.PaperQuestion;
 import com.xiaozhanke.questforge.model.entity.PaperSection;
 import com.xiaozhanke.questforge.model.mapper.PaperMapper;
@@ -24,12 +25,14 @@ import com.xiaozhanke.questforge.model.mapper.PaperQuestionMapper;
 import com.xiaozhanke.questforge.model.mapper.PaperSectionMapper;
 import com.xiaozhanke.questforge.model.response.PageResult;
 import com.xiaozhanke.questforge.model.vo.PaperCompositionVO;
+import com.xiaozhanke.questforge.model.vo.PaperDeleteResultVO;
 import com.xiaozhanke.questforge.model.vo.PaperItemVO;
 import com.xiaozhanke.questforge.model.vo.PaperQuestionVO;
 import com.xiaozhanke.questforge.model.vo.PaperSectionVO;
 import com.xiaozhanke.questforge.model.vo.PaperVO;
 import com.xiaozhanke.questforge.model.vo.QuestionBankItemVO;
 import com.xiaozhanke.questforge.model.vo.QuestionGroupVO;
+import com.xiaozhanke.questforge.repository.PaperImportJobRepository;
 import com.xiaozhanke.questforge.repository.PaperItemRepository;
 import com.xiaozhanke.questforge.repository.PaperQuestionRepository;
 import com.xiaozhanke.questforge.repository.PaperRepository;
@@ -53,8 +56,10 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -73,6 +78,7 @@ public class PaperService {
     private final PaperQuestionRepository paperQuestionRepository;
     private final PaperSectionRepository paperSectionRepository;
     private final PaperItemRepository paperItemRepository;
+    private final PaperImportJobRepository paperImportJobRepository;
     private final PaperMapper paperMapper;
     private final PaperQuestionMapper paperQuestionMapper;
     private final PaperSectionMapper paperSectionMapper;
@@ -321,38 +327,166 @@ public class PaperService {
     }
 
     /**
-     * 删除试卷
+     * 删除试卷（默认保留题库关联试题）
+     *
+     * @param id 试卷 ID
      */
     @Transactional(rollbackFor = Exception.class)
     public void deletePaper(Long id) {
-        List<PaperItem> items = paperItemRepository.findByPaperIdOrderBySortOrderAsc(id);
-        if (!items.isEmpty()) {
-            paperItemRepository.deleteAll(items);
-            paperItemRepository.flush();
-        }
-        paperQuestionRepository.deleteByPaperId(id);
-        paperSectionRepository.deleteByPaperId(id);
-        paperRepository.deleteById(id);
-        log.info("删除试卷成功: [paperId={}]", id);
+        deletePaper(id, false);
     }
 
     /**
-     * 批量删除试卷
+     * 删除试卷，支持可选连带清理仅属于上传导入试卷的独占关联试题
+     *
+     * @param id              试卷 ID
+     * @param deleteQuestions 是否连带删除仅属于上传试卷的独占关联试题（被其他试卷引用的试题将自动保留）
+     * @return 删除结果统计
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public PaperDeleteResultVO deletePaper(Long id, boolean deleteQuestions) {
+        if (id == null) {
+            return PaperDeleteResultVO.builder().build();
+        }
+        return deletePapers(List.of(id), deleteQuestions);
+    }
+
+    /**
+     * 批量删除试卷（默认保留题库关联试题）
+     *
+     * @param ids 试卷 ID 列表
      */
     @Transactional(rollbackFor = Exception.class)
     public void deletePapers(List<Long> ids) {
+        deletePapers(ids, false);
+    }
+
+    /**
+     * 批量删除试卷，支持可选连带清理仅属于上传导入试卷的独占关联试题
+     *
+     * <p>安全守卫：仅对 {@link PaperSourceType#UPLOAD} 来源的试卷执行关联试题清理，
+     * 自组试卷永远不删题库母题；且任何仍被其他未删除试卷引用的试题/题组均自动保留。</p>
+     *
+     * @param ids             试卷 ID 列表
+     * @param deleteQuestions 是否连带删除上传试卷的独占关联试题
+     * @return 删除结果统计
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public PaperDeleteResultVO deletePapers(List<Long> ids, boolean deleteQuestions) {
         if (CollectionUtils.isEmpty(ids)) {
-            return;
+            return PaperDeleteResultVO.builder().build();
         }
-        List<PaperItem> items = paperItemRepository.findByPaperIdIn(ids);
+        List<Long> targetIds = ids.stream().filter(Objects::nonNull).distinct().toList();
+        if (targetIds.isEmpty()) {
+            return PaperDeleteResultVO.builder().build();
+        }
+
+        List<Paper> targetPapers = paperRepository.findAllById(targetIds);
+        Set<Long> uploadPaperIds = targetPapers.stream()
+                .filter(p -> p.getSourceType() == PaperSourceType.UPLOAD)
+                .map(Paper::getId)
+                .collect(Collectors.toSet());
+
+        List<PaperItem> items = paperItemRepository.findByPaperIdIn(targetIds);
+        Set<Long> candidateQuestionIds = new LinkedHashSet<>();
+        Set<Long> candidateGroupIds = new LinkedHashSet<>();
+        if (deleteQuestions && !uploadPaperIds.isEmpty()) {
+            collectUploadCandidates(items, uploadPaperIds, candidateQuestionIds, candidateGroupIds);
+        }
+
         if (!items.isEmpty()) {
             paperItemRepository.deleteAll(items);
             paperItemRepository.flush();
         }
-        paperQuestionRepository.deleteByPaperIdIn(ids);
-        paperSectionRepository.deleteByPaperIdIn(ids);
-        paperRepository.deleteAllById(ids);
-        log.info("批量删除试卷成功: [count={}, ids={}]", ids.size(), ids);
+        paperQuestionRepository.deleteByPaperIdIn(targetIds);
+        paperSectionRepository.deleteByPaperIdIn(targetIds);
+        paperRepository.deleteAllById(targetIds);
+        clearImportJobPaperLinks(targetIds);
+
+        int deletedQuestionCount = 0;
+        int preservedSharedCount = 0;
+        if (deleteQuestions && (!candidateQuestionIds.isEmpty() || !candidateGroupIds.isEmpty())) {
+            int[] cleanupCounts = cleanupExclusiveQuestions(targetIds, candidateQuestionIds, candidateGroupIds);
+            deletedQuestionCount = cleanupCounts[0];
+            preservedSharedCount = cleanupCounts[1];
+        }
+
+        int deletedPaperCount = !targetPapers.isEmpty() ? targetPapers.size() : targetIds.size();
+        log.info("删除试卷完成: [paperCount={}, ids={}, deleteQuestions={}, deletedQuestionCount={}, preservedSharedCount={}]",
+                deletedPaperCount, targetIds, deleteQuestions, deletedQuestionCount, preservedSharedCount);
+        return PaperDeleteResultVO.builder()
+                .deletedPaperCount(deletedPaperCount)
+                .deletedQuestionCount(deletedQuestionCount)
+                .preservedSharedQuestionCount(preservedSharedCount)
+                .build();
+    }
+
+    private void collectUploadCandidates(List<PaperItem> items,
+                                         Set<Long> uploadPaperIds,
+                                         Set<Long> candidateQuestionIds,
+                                         Set<Long> candidateGroupIds) {
+        for (PaperItem item : items) {
+            if (!uploadPaperIds.contains(item.getPaperId())) {
+                continue;
+            }
+            if (item.getItemType() == PaperItemType.STANDALONE && item.getQuestionId() != null) {
+                candidateQuestionIds.add(item.getQuestionId());
+            } else if (item.getItemType() == PaperItemType.GROUP && item.getGroupId() != null) {
+                candidateGroupIds.add(item.getGroupId());
+            }
+        }
+    }
+
+    private void clearImportJobPaperLinks(List<Long> deletedPaperIds) {
+        List<PaperImportJob> relatedJobs = paperImportJobRepository.findByGeneratedPaperIdIn(deletedPaperIds);
+        if (CollectionUtils.isEmpty(relatedJobs)) {
+            return;
+        }
+        for (PaperImportJob job : relatedJobs) {
+            job.setGeneratedPaperId(null);
+        }
+        paperImportJobRepository.saveAll(relatedJobs);
+    }
+
+    private int[] cleanupExclusiveQuestions(List<Long> excludedPaperIds,
+                                            Set<Long> candidateQuestionIds,
+                                            Set<Long> candidateGroupIds) {
+        Set<Long> referencedQuestionIds = candidateQuestionIds.isEmpty()
+                ? Collections.emptySet()
+                : paperItemRepository.findByQuestionIdInAndPaperIdNotIn(candidateQuestionIds, excludedPaperIds).stream()
+                        .map(PaperItem::getQuestionId)
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toSet());
+
+        Set<Long> referencedGroupIds = candidateGroupIds.isEmpty()
+                ? Collections.emptySet()
+                : paperItemRepository.findByGroupIdInAndPaperIdNotIn(candidateGroupIds, excludedPaperIds).stream()
+                        .map(PaperItem::getGroupId)
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toSet());
+
+        Set<Long> orphanQuestionIds = new LinkedHashSet<>(candidateQuestionIds);
+        orphanQuestionIds.removeAll(referencedQuestionIds);
+
+        Set<Long> orphanGroupIds = new LinkedHashSet<>(candidateGroupIds);
+        orphanGroupIds.removeAll(referencedGroupIds);
+
+        int deletedQuestionCount = questionBankService.deleteQuestionsAndGroups(orphanQuestionIds, orphanGroupIds);
+        int preservedSharedCount = referencedQuestionIds.size() + countSubQuestionsInGroups(referencedGroupIds);
+        return new int[]{deletedQuestionCount, preservedSharedCount};
+    }
+
+    private int countSubQuestionsInGroups(Set<Long> groupIds) {
+        if (CollectionUtils.isEmpty(groupIds)) {
+            return 0;
+        }
+        Map<Long, List<Long>> subIdsMap = questionBankService.loadGroupSubQuestionIdsMap(groupIds);
+        int total = 0;
+        for (Long groupId : groupIds) {
+            List<Long> subIds = subIdsMap.get(groupId);
+            total += CollectionUtils.isEmpty(subIds) ? 1 : subIds.size();
+        }
+        return total;
     }
 
     /**

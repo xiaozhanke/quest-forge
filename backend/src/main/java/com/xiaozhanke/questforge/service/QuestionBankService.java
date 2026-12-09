@@ -342,6 +342,41 @@ public class QuestionBankService {
     }
 
     /**
+     * 批量软删除无其他试卷引用的独占独立母题与情境题组（含下属子题）
+     *
+     * @param standaloneQuestionIds 待软删独立母题 ID 集合
+     * @param groupIds              待软删情境题组 ID 集合
+     * @return 实际软删除的小题总数（独立母题 + 题组子题）
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public int deleteQuestionsAndGroups(Collection<Long> standaloneQuestionIds, Collection<Long> groupIds) {
+        int deletedCount = 0;
+        if (!CollectionUtils.isEmpty(standaloneQuestionIds)) {
+            List<Question> standaloneQuestions = questionRepository.findAllById(standaloneQuestionIds);
+            if (!standaloneQuestions.isEmpty()) {
+                questionRepository.deleteAll(standaloneQuestions);
+                deletedCount += standaloneQuestions.size();
+            }
+        }
+        if (!CollectionUtils.isEmpty(groupIds)) {
+            List<Question> subQuestions = questionRepository.findByGroupIdInOrderBySubOrderAsc(groupIds);
+            if (!subQuestions.isEmpty()) {
+                questionRepository.deleteAll(subQuestions);
+                deletedCount += subQuestions.size();
+            }
+            List<QuestionGroup> groups = questionGroupRepository.findAllById(groupIds);
+            if (!groups.isEmpty()) {
+                questionGroupRepository.deleteAll(groups);
+            }
+        }
+        log.info("批量软删除独占试题与题组完成: [standaloneIds={}, groupIds={}, deletedQuestionCount={}]",
+                standaloneQuestionIds != null ? standaloneQuestionIds.size() : 0,
+                groupIds != null ? groupIds.size() : 0,
+                deletedCount);
+        return deletedCount;
+    }
+
+    /**
      * 批量按 ID 加载独立母题视图映射，供试卷编排预览与细目表计算复用
      *
      * @param questionIds 母题 ID 集合

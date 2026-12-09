@@ -7,12 +7,15 @@ import com.xiaozhanke.questforge.enums.PaperSourceType;
 import com.xiaozhanke.questforge.enums.ReviewStatus;
 import com.xiaozhanke.questforge.model.dto.PaperDTO;
 import com.xiaozhanke.questforge.model.entity.Paper;
+import com.xiaozhanke.questforge.model.entity.PaperImportJob;
 import com.xiaozhanke.questforge.model.entity.PaperItem;
 import com.xiaozhanke.questforge.model.mapper.PaperMapper;
 import com.xiaozhanke.questforge.model.mapper.PaperQuestionMapper;
 import com.xiaozhanke.questforge.model.mapper.PaperSectionMapper;
 import com.xiaozhanke.questforge.model.response.PageResult;
+import com.xiaozhanke.questforge.model.vo.PaperDeleteResultVO;
 import com.xiaozhanke.questforge.model.vo.PaperVO;
+import com.xiaozhanke.questforge.repository.PaperImportJobRepository;
 import com.xiaozhanke.questforge.repository.PaperItemRepository;
 import com.xiaozhanke.questforge.repository.PaperQuestionRepository;
 import com.xiaozhanke.questforge.repository.PaperRepository;
@@ -40,6 +43,8 @@ import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -59,6 +64,8 @@ class PaperServiceTest {
     private PaperSectionRepository paperSectionRepository;
     @Mock
     private PaperItemRepository paperItemRepository;
+    @Mock
+    private PaperImportJobRepository paperImportJobRepository;
     @Mock
     private PaperMapper paperMapper;
     @Mock
@@ -175,6 +182,88 @@ class PaperServiceTest {
 
         assertThat(pageResult.getContent()).hasSize(1);
         assertThat(pageResult.getContent().get(0).getQuestionCount()).isEqualTo(3);
+    }
+
+    @Test
+    void 删除上传试卷并勾选清理试题时仅删除独占试题并保留跨卷引用试题() {
+        Paper uploadPaper = new Paper();
+        ReflectionTestUtils.setField(uploadPaper, "id", 100L);
+        uploadPaper.setSourceType(PaperSourceType.UPLOAD);
+
+        PaperItem orphanStandalone = new PaperItem();
+        orphanStandalone.setPaperId(100L);
+        orphanStandalone.setItemType(PaperItemType.STANDALONE);
+        orphanStandalone.setQuestionId(201L);
+
+        PaperItem sharedStandalone = new PaperItem();
+        sharedStandalone.setPaperId(100L);
+        sharedStandalone.setItemType(PaperItemType.STANDALONE);
+        sharedStandalone.setQuestionId(202L);
+
+        PaperItem orphanGroup = new PaperItem();
+        orphanGroup.setPaperId(100L);
+        orphanGroup.setItemType(PaperItemType.GROUP);
+        orphanGroup.setGroupId(301L);
+
+        PaperItem sharedGroup = new PaperItem();
+        sharedGroup.setPaperId(100L);
+        sharedGroup.setItemType(PaperItemType.GROUP);
+        sharedGroup.setGroupId(302L);
+
+        PaperItem otherPaperRefQuestion = new PaperItem();
+        otherPaperRefQuestion.setPaperId(999L);
+        otherPaperRefQuestion.setQuestionId(202L);
+
+        PaperItem otherPaperRefGroup = new PaperItem();
+        otherPaperRefGroup.setPaperId(999L);
+        otherPaperRefGroup.setGroupId(302L);
+
+        PaperImportJob importJob = new PaperImportJob();
+        importJob.setGeneratedPaperId(100L);
+
+        when(paperRepository.findAllById(List.of(100L))).thenReturn(List.of(uploadPaper));
+        when(paperItemRepository.findByPaperIdIn(List.of(100L)))
+                .thenReturn(List.of(orphanStandalone, sharedStandalone, orphanGroup, sharedGroup));
+        when(paperImportJobRepository.findByGeneratedPaperIdIn(List.of(100L))).thenReturn(List.of(importJob));
+        when(paperItemRepository.findByQuestionIdInAndPaperIdNotIn(Set.of(201L, 202L), List.of(100L)))
+                .thenReturn(List.of(otherPaperRefQuestion));
+        when(paperItemRepository.findByGroupIdInAndPaperIdNotIn(Set.of(301L, 302L), List.of(100L)))
+                .thenReturn(List.of(otherPaperRefGroup));
+        when(questionBankService.deleteQuestionsAndGroups(Set.of(201L), Set.of(301L))).thenReturn(4);
+        when(questionBankService.loadGroupSubQuestionIdsMap(Set.of(302L)))
+                .thenReturn(Map.of(302L, List.of(501L, 502L)));
+
+        PaperDeleteResultVO result = paperService.deletePaper(100L, true);
+
+        assertThat(result.getDeletedPaperCount()).isEqualTo(1);
+        assertThat(result.getDeletedQuestionCount()).isEqualTo(4);
+        assertThat(result.getPreservedSharedQuestionCount()).isEqualTo(3);
+        assertThat(importJob.getGeneratedPaperId()).isNull();
+        verify(questionBankService).deleteQuestionsAndGroups(Set.of(201L), Set.of(301L));
+        verify(paperImportJobRepository).saveAll(List.of(importJob));
+    }
+
+    @Test
+    void 删除自组试卷时即使传deleteQuestions也不删除题库母题() {
+        Paper composedPaper = new Paper();
+        ReflectionTestUtils.setField(composedPaper, "id", 200L);
+        composedPaper.setSourceType(PaperSourceType.COMPOSED);
+
+        PaperItem standaloneItem = new PaperItem();
+        standaloneItem.setPaperId(200L);
+        standaloneItem.setItemType(PaperItemType.STANDALONE);
+        standaloneItem.setQuestionId(201L);
+
+        when(paperRepository.findAllById(List.of(200L))).thenReturn(List.of(composedPaper));
+        when(paperItemRepository.findByPaperIdIn(List.of(200L))).thenReturn(List.of(standaloneItem));
+        when(paperImportJobRepository.findByGeneratedPaperIdIn(List.of(200L))).thenReturn(List.of());
+
+        PaperDeleteResultVO result = paperService.deletePaper(200L, true);
+
+        assertThat(result.getDeletedPaperCount()).isEqualTo(1);
+        assertThat(result.getDeletedQuestionCount()).isZero();
+        assertThat(result.getPreservedSharedQuestionCount()).isZero();
+        verify(questionBankService, never()).deleteQuestionsAndGroups(anyCollection(), anyCollection());
     }
 
 }

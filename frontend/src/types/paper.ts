@@ -252,3 +252,12 @@ export interface SpecificationTable {
  * 试卷三件套导出类型
  */
 export type PaperExportType = 'paper' | 'answer' | 'spec-table'
+
+/**
+ * 试卷删除结果统计（对应 PaperDeleteResultVO）
+ */
+export interface PaperDeleteResult {
+  deletedPaperCount: number
+  deletedQuestionCount: number
+  preservedSharedQuestionCount: number
+}

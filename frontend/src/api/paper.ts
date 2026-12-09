@@ -4,6 +4,7 @@ import type { PageParams, PageResult } from '@/types/api'
 import type {
   Paper,
   PaperComposition,
+  PaperDeleteResult,
   PaperExportType,
   PaperForm,
   PaperItemPayload,
@@ -54,16 +55,25 @@ export function updatePaper(id: string, data: PaperForm) {
 
 /**
  * 删除试卷
+ * @param id 试卷 ID
+ * @param deleteQuestions 是否连带删除仅属于上传试卷的独占关联试题
  */
-export function deletePaper(id: string) {
-  return request.delete<void>(`/papers/${id}`)
+export function deletePaper(id: string, deleteQuestions = false) {
+  return request.delete<PaperDeleteResult>(`/papers/${id}`, {
+    params: { deleteQuestions },
+  })
 }
 
 /**
  * 批量删除试卷
+ * @param ids 试卷 ID 列表
+ * @param deleteQuestions 是否连带删除仅属于上传试卷的独占关联试题
  */
-export function deletePapers(ids: string[]) {
-  return request.delete<void>('/papers', { data: ids })
+export function deletePapers(ids: string[], deleteQuestions = false) {
+  return request.delete<PaperDeleteResult>('/papers', {
+    data: ids,
+    params: { deleteQuestions },
+  })
 }
 
 /**

@@ -15,11 +15,12 @@ import {
   UploadCloud,
   TableProperties,
   History as HistoryIcon,
+  AlertTriangle,
 } from 'lucide-vue-next'
 import { getPaperPage, deletePaper, deletePapers } from '@/api/paper'
 import { listImportJobs } from '@/api/import-job'
 import { getRegionTree } from '@/api/system'
-import type { Paper, PaperForm } from '@/types/paper'
+import type { Paper, PaperDeleteResult, PaperForm } from '@/types/paper'
 import type { ImportJobStatus } from '@/types/import-job'
 import type { PageParams } from '@/types/api'
 import type { RegionOption } from '@/types/region'
@@ -197,65 +198,75 @@ const toggleSelectPaper = (id: string) => {
   selectedPaperIds.value = newSet
 }
 
-/**
- * 删除试卷
- */
-const handleDeletePaper = (paper: Paper) => {
-  ElMessageBox.confirm('您确定要删除这份试卷吗？', '确认删除试卷', {
-    type: 'warning',
-    confirmButtonText: '确认删除',
-    cancelButtonText: '取消',
-    confirmButtonClass: 'el-button--danger',
-    cancelButtonClass: 'is-text',
-    beforeClose: (action, instance, done) => {
-      if (action === 'confirm') {
-        instance.confirmButtonLoading = true
-        instance.confirmButtonText = '删除中...'
-        deletePaper(paper.id)
-          .then(() => {
-            done()
-            void loadPaperList(true)
-          })
-          .catch(() => {
-            instance.confirmButtonLoading = false
-            instance.confirmButtonText = '确认删除'
-          })
-      } else {
-        done()
-      }
-    },
-  }).catch(() => {})
+// 删除试卷确认弹窗状态
+const deleteDialogVisible = ref(false)
+const deletingPapers = ref(false)
+const deleteTargetPapers = ref<Paper[]>([])
+const deleteLinkedQuestions = ref(true)
+
+const deleteHasUploadPaper = computed(() => deleteTargetPapers.value.some((p) => p.sourceType === 'UPLOAD'))
+const deleteUploadPaperCount = computed(
+  () => deleteTargetPapers.value.filter((p) => p.sourceType === 'UPLOAD').length,
+)
+
+const buildDeleteResultMessage = (res?: PaperDeleteResult) => {
+  if (!res) return '删除成功'
+  const parts: string[] = [`已删除 ${res.deletedPaperCount} 份试卷`]
+  if (res.deletedQuestionCount > 0) {
+    parts.push(`同步清理 ${res.deletedQuestionCount} 道独占试题`)
+  }
+  if (res.preservedSharedQuestionCount > 0) {
+    parts.push(`${res.preservedSharedQuestionCount} 道已被其他试卷引用的试题已自动保留`)
+  }
+  return parts.join('，')
 }
 
 /**
- * 批量删除试卷
+ * 打开单份试卷删除确认弹窗
  */
-const handleBatchDelete = async () => {
+const handleDeletePaper = (paper: Paper) => {
+  deleteTargetPapers.value = [paper]
+  deleteLinkedQuestions.value = paper.sourceType === 'UPLOAD'
+  deleteDialogVisible.value = true
+}
+
+/**
+ * 打开批量删除试卷确认弹窗
+ */
+const handleBatchDelete = () => {
   if (selectedPaperIds.value.size === 0) return
-  await ElMessageBox.confirm(`您确定要删除选中的 ${selectedPaperIds.value.size} 份试卷吗？`, '确认删除试卷', {
-    type: 'warning',
-    confirmButtonText: '确认删除',
-    cancelButtonText: '取消',
-    confirmButtonClass: 'el-button--danger',
-    cancelButtonClass: 'is-text',
-    beforeClose: (action, instance, done) => {
-      if (action === 'confirm') {
-        instance.confirmButtonLoading = true
-        instance.confirmButtonText = '删除中...'
-        deletePapers(Array.from(selectedPaperIds.value))
-          .then(() => {
-            done()
-            void loadPaperList(true)
-          })
-          .catch(() => {
-            instance.confirmButtonLoading = false
-            instance.confirmButtonText = '确认删除'
-          })
-      } else {
-        done()
-      }
-    },
-  }).catch(() => {})
+  const selectedList = paperList.value.filter((p) => selectedPaperIds.value.has(p.id))
+  deleteTargetPapers.value = selectedList
+  deleteLinkedQuestions.value = selectedList.some((p) => p.sourceType === 'UPLOAD')
+  deleteDialogVisible.value = true
+}
+
+/**
+ * 执行删除试卷请求
+ */
+const handleConfirmDelete = async () => {
+  if (deleteTargetPapers.value.length === 0) return
+  deletingPapers.value = true
+  try {
+    const shouldDeleteQuestions = deleteHasUploadPaper.value && deleteLinkedQuestions.value
+    const result =
+      deleteTargetPapers.value.length === 1
+        ? await deletePaper(deleteTargetPapers.value[0]!.id, shouldDeleteQuestions)
+        : await deletePapers(
+            deleteTargetPapers.value.map((p) => p.id),
+            shouldDeleteQuestions,
+          )
+    deleteDialogVisible.value = false
+    ElMessage.success(buildDeleteResultMessage(result))
+    void loadPaperList(true)
+    if (importDrawerVisible.value) {
+      void importDrawerRef.value?.refresh()
+    }
+  } catch (error) {
+    console.error('删除试卷失败:', error)
+  } finally {
+    deletingPapers.value = false
+  }
 }
 
 /**
@@ -871,6 +882,58 @@ onMounted(async () => {
       @success="handleUploadSuccess"
       @open-records="importDrawerVisible = true"
     />
+
+    <!-- 删除试卷确认弹窗 -->
+    <el-dialog
+      v-model="deleteDialogVisible"
+      title="确认删除试卷"
+      width="460px"
+      align-center
+      :close-on-click-modal="!deletingPapers"
+    >
+      <div class="space-y-3">
+        <div class="flex items-start gap-2.5 text-sm text-slate-700">
+          <alert-triangle :size="18" class="mt-0.5 shrink-0 text-amber-500" aria-hidden="true" />
+          <p v-if="deleteTargetPapers.length === 1" class="leading-relaxed">
+            确定要删除试卷「<span class="font-semibold text-slate-900">{{ deleteTargetPapers[0]?.title }}</span>」吗？
+          </p>
+          <p v-else class="leading-relaxed">
+            确定要删除选中的 <span class="font-semibold text-slate-900">{{ deleteTargetPapers.length }}</span> 份试卷吗？
+          </p>
+        </div>
+
+        <div
+          v-if="deleteHasUploadPaper"
+          class="rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-3"
+        >
+          <el-checkbox v-model="deleteLinkedQuestions" class="h-auto! items-start!">
+            <span class="text-sm font-medium text-slate-800 whitespace-normal">
+              {{
+                deleteTargetPapers.length === 1
+                  ? '同时删除仅属于该试卷的关联试题'
+                  : `同时删除所选 ${deleteUploadPaperCount} 份上传试卷的独占关联试题`
+              }}
+            </span>
+          </el-checkbox>
+          <p class="mt-1 pl-6 text-xs leading-relaxed text-slate-500">
+            已被其他组卷引用的试题将自动保留，不会影响其他试卷；自组试卷的原题始终保留在题库中。
+          </p>
+        </div>
+
+        <p v-else class="rounded-xl border border-slate-100 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-500">
+          仅删除试卷编排记录，题库中的原题将完整保留。
+        </p>
+      </div>
+
+      <template #footer>
+        <div class="flex justify-end gap-2">
+          <el-button text :disabled="deletingPapers" @click="deleteDialogVisible = false">取消</el-button>
+          <el-button type="danger" :loading="deletingPapers" @click="handleConfirmDelete">
+            {{ deletingPapers ? '删除中...' : '确认删除' }}
+          </el-button>
+        </div>
+      </template>
+    </el-dialog>
 
     <import-job-drawer
       ref="importDrawerRef"
