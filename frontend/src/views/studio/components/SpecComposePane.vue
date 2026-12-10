@@ -862,364 +862,365 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="flex flex-1 flex-col gap-3">
-    <!-- 顶部清爽单行工具栏（严格同行，低频功能收进下拉与抽屉） -->
-    <div
-      role="toolbar"
-      aria-label="试卷编辑工具栏"
-      class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-2xs"
+  <div class="flex w-full flex-1 flex-col gap-5 lg:flex-row lg:items-start">
+    <!-- 左栏：已选原题面板（宽度、吸顶与视口高度与题库页左侧知识点目录保持一致） -->
+    <aside
+      aria-label="已选原题"
+      class="flex w-full shrink-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs lg:sticky lg:top-22 lg:h-[calc(100dvh-6.5rem)] lg:w-72 xl:w-76"
     >
-      <div role="group" aria-label="试卷切换" class="flex min-w-0 flex-wrap items-center gap-2 sm:flex-nowrap">
-        <el-select
-          v-model="selectedPaperId"
-          filterable
-          clearable
-          placeholder="选择已有试卷进行编排"
-          class="w-56! shrink-0 sm:w-72!"
-          :loading="loadingPapers"
-          @change="handleSelectPaper"
-        >
-          <el-option v-for="p in paperList" :key="p.id" :label="p.title" :value="p.id">
-            <div class="flex items-center justify-between gap-2">
-              <span class="truncate">{{ p.title }}</span>
-              <span class="text-xs text-slate-500 tabular-nums">{{ p.fullScore ?? 100 }}分</span>
-            </div>
-          </el-option>
-        </el-select>
+      <!-- 头部（与题库页“知识点目录”保持单行等高） -->
+      <div class="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
+        <div class="flex min-w-0 items-center gap-2 text-sm font-semibold text-slate-800">
+          <shopping-bag :size="16" class="text-brand-600 shrink-0" aria-hidden="true" />
+          <h3 class="truncate text-sm font-semibold text-slate-800">已选原题</h3>
+        </div>
 
-        <el-button plain class="shrink-0" @click="openCreatePaperDialog(paperStore.count > 0)">
-          <span class="flex items-center gap-1"><plus :size="15" aria-hidden="true" /> 新建试卷</span>
-        </el-button>
+        <span class="shrink-0 text-xs text-slate-500 tabular-nums">
+          {{ paperStore.count }} 项 · 约 {{ paperStore.totalScore }} 分
+        </span>
       </div>
 
-      <!-- 右侧：紧凑分值摘要（点击体检） + 唯一主按钮保存 + 导出下拉 + 更多操作 -->
-      <div v-if="currentPaper" role="group" aria-label="保存与导出" class="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          :aria-label="`查看多维细目表体检（总分 ${specTotalScore}/${targetFullScore}）`"
-          title="点击查看多维细目表分析"
-          class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-brand-300 hover:bg-brand-50/60 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none"
-          @click="showSpecDrawer = true"
-        >
-          <activity :size="14" class="text-brand-600" aria-hidden="true" />
-          <span class="tabular-nums">
-            总分
-            <strong :class="specTotalScore === targetFullScore ? 'text-emerald-600' : 'text-amber-600'">
-              {{ specTotalScore }}
-            </strong>
-            / {{ targetFullScore }}
-          </span>
-          <span
-            v-if="specTable?.alerts?.length"
-            class="rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800 tabular-nums"
-          >
-            {{ specTable.alerts.length }} 项提示
-          </span>
-        </button>
-
-        <span role="separator" aria-orientation="vertical" class="mx-0.5 hidden h-5 w-px bg-slate-200 sm:block"></span>
-
-        <el-button type="primary" :loading="savingItems" @click="handleSaveItems">
-          <span class="flex items-center gap-1">
-            <save :size="15" aria-hidden="true" /> {{ dirty ? '保存*' : '保存' }}
-          </span>
-        </el-button>
-
-        <el-dropdown trigger="click" :disabled="localTotalItems === 0 || Boolean(exportingType)" @command="handleExport">
-          <el-button
-            plain
-            :disabled="localTotalItems === 0"
-            :loading="Boolean(exportingType)"
-            :title="localTotalItems === 0 ? '请先向试卷添加题目后再导出' : '导出试卷文档'"
-          >
-            <span class="flex items-center gap-1">
-              <download :size="15" aria-hidden="true" />
-              <span>导出</span>
-              <chevron-down :size="14" aria-hidden="true" />
+      <!-- 已选原题快捷操作与批量入卷栏（仅在试题篮非空时出现） -->
+      <div v-if="paperStore.count > 0" class="space-y-2 border-b border-slate-100 p-3">
+        <div class="flex items-center justify-between gap-2">
+          <el-button size="small" type="primary" link @click="goQuestionBank">
+            <span class="flex items-center gap-0.5">
+              去题库选题 <arrow-right :size="12" aria-hidden="true" />
             </span>
           </el-button>
-          <template #dropdown>
-            <el-dropdown-menu>
-              <el-dropdown-item command="paper">
-                <span class="flex items-center gap-2"><file-text :size="14" /> 导出试卷 (.docx)</span>
-              </el-dropdown-item>
-              <el-dropdown-item command="answer">
-                <span class="flex items-center gap-2"><file-check :size="14" /> 答案与评分 (.docx)</span>
-              </el-dropdown-item>
-              <el-dropdown-item command="spec-table">
-                <span class="flex items-center gap-2"><file-spreadsheet :size="14" /> 命题细目表 (.xlsx)</span>
-              </el-dropdown-item>
-            </el-dropdown-menu>
-          </template>
-        </el-dropdown>
-
-        <el-dropdown trigger="click" placement="bottom-end" @command="handleMoreCommand">
-          <el-button plain aria-label="更多操作" title="更多操作" class="px-2.5!">
-            <more-vertical :size="16" aria-hidden="true" />
+          <el-button size="small" type="danger" link @click="handleClearBasket">
+            清空
           </el-button>
-          <template #dropdown>
-            <el-dropdown-menu>
-              <el-dropdown-item disabled>
-                <span class="text-xs text-slate-500">
-                  当前状态：{{ $formatEnumLabel(ReviewStatus.Map, currentPaper.status || 'DRAFT') }}
-                </span>
-              </el-dropdown-item>
-              <el-dropdown-item divided command="spec-drawer">
-                <span class="flex items-center gap-2"><activity :size="14" /> 细目表体检</span>
-              </el-dropdown-item>
-              <el-dropdown-item :disabled="!specTable?.rows?.length" command="spec-rows">
-                <span class="flex items-center gap-2"><table-properties :size="14" /> 逐题细目表预览</span>
-              </el-dropdown-item>
-              <el-dropdown-item
-                v-if="!currentPaper.status || currentPaper.status === 'DRAFT'"
-                divided
-                command="status:PENDING_REVIEW"
-              >
-                <span class="flex items-center gap-2"><send :size="14" /> 提交审核</span>
-              </el-dropdown-item>
-              <el-dropdown-item
-                v-else-if="currentPaper.status === 'PENDING_REVIEW'"
-                divided
-                command="status:APPROVED"
-              >
-                <span class="flex items-center gap-2"><shield-check :size="14" /> 审核通过</span>
-              </el-dropdown-item>
-              <el-dropdown-item
-                v-else-if="currentPaper.status === 'APPROVED'"
-                divided
-                command="status:PUBLISHED"
-              >
-                <span class="flex items-center gap-2"><check-circle2 :size="14" /> 发布归档</span>
-              </el-dropdown-item>
-            </el-dropdown-menu>
-          </template>
-        </el-dropdown>
+        </div>
+
+        <template v-if="selectedPaperId && sections.length > 0">
+          <el-select v-model="targetSectionKey" size="small" class="w-full" placeholder="选择目标大题">
+            <el-option v-for="sec in sections" :key="sec.localKey" :label="sec.name" :value="sec.localKey" />
+          </el-select>
+          <el-button
+            size="small"
+            plain
+            class="w-full"
+            :disabled="pendingBasketCount === 0"
+            @click="handleImportBasket"
+          >
+            一键全部加入{{ pendingBasketCount > 0 ? ` (${pendingBasketCount})` : '' }}
+          </el-button>
+        </template>
       </div>
-    </div>
 
-    <!-- 主工作区两栏布局：左已选原题（试题篮） | 右正在编辑的试卷 -->
-    <div class="grid grid-cols-1 gap-4 xl:grid-cols-12">
-      <!-- 左栏：已选原题面板（桌面端粘性跟随，内部列表独立滚动） -->
-      <aside class="xl:col-span-4">
+      <!-- 已选原题纵向滚动列表 -->
+      <div
+        v-if="paperStore.items.length > 0"
+        class="basket-scroll-list max-h-80 min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain p-3 lg:max-h-none"
+      >
         <div
-          class="flex flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs xl:sticky xl:top-20 xl:max-h-[calc(100dvh-104px)]"
+          v-for="item in paperStore.items"
+          :key="item.uid"
+          class="rounded-xl border p-3 transition-colors"
+          :class="
+            isBasketItemInPaper(item)
+              ? 'border-emerald-200 bg-emerald-50/35'
+              : 'border-slate-200 bg-slate-50/60 hover:border-brand-200 hover:bg-white'
+          "
         >
-          <!-- 头部 -->
-          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-            <div class="flex items-center gap-2">
-              <shopping-bag :size="17" class="text-brand-600" aria-hidden="true" />
-              <div>
-                <h3 class="text-sm font-bold text-slate-800">已选原题</h3>
-                <p class="text-[11px] text-slate-500 tabular-nums">
-                  {{ paperStore.count }} 项 · 约 {{ paperStore.totalScore }} 分
-                </p>
-              </div>
-            </div>
+          <!-- 顶部属性徽标行 -->
+          <div class="flex flex-wrap items-center justify-between gap-1.5">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <el-tag v-if="item.itemType === 'GROUP'" size="small" type="primary" effect="dark">
+                <span class="flex items-center gap-1"><layers :size="11" /> 情境题组</span>
+              </el-tag>
+              <el-tag v-else size="small" effect="plain">
+                {{ $formatEnumLabel(QuestionType.Map, item.questionType || 'STANDALONE') }}
+              </el-tag>
 
-            <div v-if="paperStore.count > 0" class="flex items-center gap-1">
-              <el-button size="small" type="primary" link @click="goQuestionBank">
-                <span class="flex items-center gap-0.5">
-                  去题库选题 <arrow-right :size="12" aria-hidden="true" />
-                </span>
-              </el-button>
-              <el-button size="small" type="danger" link @click="handleClearBasket">
-                清空
-              </el-button>
-            </div>
-          </div>
-
-          <!-- 目标大题与批量入卷栏（仅在试题篮非空且右侧有试卷时出现） -->
-          <div
-            v-if="paperStore.count > 0 && selectedPaperId && sections.length > 0"
-            class="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-2.5"
-          >
-            <el-select v-model="targetSectionKey" size="small" class="min-w-0 flex-1" placeholder="选择目标大题">
-              <el-option v-for="sec in sections" :key="sec.localKey" :label="sec.name" :value="sec.localKey" />
-            </el-select>
-            <el-button
-              size="small"
-              plain
-              :disabled="pendingBasketCount === 0"
-              @click="handleImportBasket"
-            >
-              一键全部加入{{ pendingBasketCount > 0 ? ` (${pendingBasketCount})` : '' }}
-            </el-button>
-          </div>
-
-          <!-- 已选原题纵向滚动列表 -->
-          <div
-            v-if="paperStore.items.length > 0"
-            class="basket-scroll-list mt-3 min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain pr-0.5"
-          >
-            <div
-              v-for="item in paperStore.items"
-              :key="item.uid"
-              class="rounded-xl border p-3 transition-colors"
-              :class="
-                isBasketItemInPaper(item)
-                  ? 'border-emerald-200 bg-emerald-50/35'
-                  : 'border-slate-200 bg-slate-50/60 hover:border-brand-200 hover:bg-white'
-              "
-            >
-              <!-- 顶部属性徽标行 -->
-              <div class="flex flex-wrap items-center justify-between gap-1.5">
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <el-tag v-if="item.itemType === 'GROUP'" size="small" type="primary" effect="dark">
-                    <span class="flex items-center gap-1"><layers :size="11" /> 情境题组</span>
-                  </el-tag>
-                  <el-tag v-else size="small" effect="plain">
-                    {{ $formatEnumLabel(QuestionType.Map, item.questionType || 'STANDALONE') }}
-                  </el-tag>
-
-                  <span
-                    v-if="item.difficultyLevel"
-                    class="rounded border px-1.5 py-0.5 text-[11px] font-medium"
-                    :class="getDifficultyBadgeClass(item.difficultyLevel)"
-                  >
-                    {{ $formatEnumLabel(DifficultyLevel.Map, item.difficultyLevel) }}
-                  </span>
-
-                  <span class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700 tabular-nums">
-                    建议 {{ item.score }} 分
-                  </span>
-
-                  <span v-if="item.itemType === 'GROUP'" class="text-[11px] text-slate-500 tabular-nums">
-                    共 {{ item.subQuestionCount }} 小题
-                  </span>
-                </div>
-
-                <span
-                  v-if="isBasketItemInPaper(item)"
-                  class="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-100/80 px-2 py-0.5 text-[11px] font-medium text-emerald-700"
-                >
-                  <check-circle2 :size="11" /> 已在卷中
-                </span>
-              </div>
-
-              <!-- 清晰题干文本（支持展开/收起） -->
-              <div class="mt-2">
-                <p
-                  class="text-xs leading-relaxed break-words whitespace-pre-wrap text-slate-800"
-                  :class="expandedBasketUids[item.uid] ? '' : 'line-clamp-3'"
-                >
-                  {{ item.title }}
-                </p>
-
-                <!-- 情境题组展开后的材料摘要与子问预览 -->
-                <div
-                  v-if="item.itemType === 'GROUP' && expandedBasketUids[item.uid]"
-                  class="mt-2 space-y-1.5 rounded-lg border border-slate-200/80 bg-white p-2 text-[11px]"
-                >
-                  <p
-                    v-if="item.group?.sharedMaterial"
-                    class="leading-relaxed break-words whitespace-pre-wrap text-slate-600"
-                  >
-                    {{ item.group.sharedMaterial }}
-                  </p>
-                  <div v-if="item.group?.subQuestions?.length" class="space-y-1 border-t border-slate-100 pt-1.5">
-                    <div
-                      v-for="(sub, subIdx) in item.group.subQuestions"
-                      :key="sub.id"
-                      class="flex items-start gap-1.5 text-slate-700"
-                    >
-                      <span class="shrink-0 font-mono font-semibold text-brand-600 tabular-nums">
-                        ({{ sub.subOrder ?? subIdx + 1 }})
-                      </span>
-                      <span class="min-w-0 flex-1 break-words">{{ sub.stem }}</span>
-                      <span class="shrink-0 text-slate-400 tabular-nums">
-                        {{ sub.recommendedScore ?? 2 }}分
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <!-- 核心素养与知识点标签 -->
-              <div
-                v-if="item.coreCompetencies.length > 0 || item.knowledgePointNames.length > 0"
-                class="mt-2 flex flex-wrap gap-1"
+              <span
+                v-if="item.difficultyLevel"
+                class="rounded border px-1.5 py-0.5 text-[11px] font-medium"
+                :class="getDifficultyBadgeClass(item.difficultyLevel)"
               >
-                <el-tag
-                  v-for="comp in item.coreCompetencies"
-                  :key="comp"
-                  size="small"
-                  type="success"
-                  effect="plain"
-                >
-                  {{ comp }}
-                </el-tag>
-                <el-tag
-                  v-for="kp in item.knowledgePointNames"
-                  :key="kp"
-                  size="small"
-                  type="info"
-                  effect="plain"
-                >
-                  {{ kp }}
-                </el-tag>
-              </div>
+                {{ $formatEnumLabel(DifficultyLevel.Map, item.difficultyLevel) }}
+              </span>
 
-              <!-- 底部操作栏 -->
-              <div class="mt-2.5 flex items-center justify-between gap-2 border-t border-slate-200/70 pt-2">
-                <div>
-                  <el-button
-                    v-if="shouldShowBasketExpand(item)"
-                    size="small"
-                    text
-                    class="px-1!"
-                    @click="toggleBasketExpand(item.uid)"
-                  >
-                    <span class="flex items-center gap-0.5 text-[11px] text-slate-500">
-                      {{ expandedBasketUids[item.uid] ? '收起内容' : '展开详情' }}
-                      <chevron-up v-if="expandedBasketUids[item.uid]" :size="12" />
-                      <chevron-down v-else :size="12" />
-                    </span>
-                  </el-button>
-                </div>
+              <span class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700 tabular-nums">
+                建议 {{ item.score }} 分
+              </span>
 
-                <div class="flex items-center gap-1.5">
-                  <el-button size="small" text type="danger" @click="handleRemoveFromBasket(item)">
-                    移出
-                  </el-button>
-                  <el-button
-                    v-if="!selectedPaperId"
-                    size="small"
-                    plain
-                    @click="openCreatePaperDialog(true)"
-                  >
-                    新建并加入
-                  </el-button>
-                  <el-button
-                    v-else-if="!isBasketItemInPaper(item)"
-                    size="small"
-                    type="primary"
-                    plain
-                    @click="handleAddSingleBasketItem(item)"
-                  >
-                    + 加入试卷
-                  </el-button>
+              <span v-if="item.itemType === 'GROUP'" class="text-[11px] text-slate-500 tabular-nums">
+                共 {{ item.subQuestionCount }} 小题
+              </span>
+            </div>
+
+            <span
+              v-if="isBasketItemInPaper(item)"
+              class="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-100/80 px-2 py-0.5 text-[11px] font-medium text-emerald-700"
+            >
+              <check-circle2 :size="11" /> 已在卷中
+            </span>
+          </div>
+
+          <!-- 清晰题干文本（支持展开/收起） -->
+          <div class="mt-2">
+            <p
+              class="text-xs leading-relaxed break-words whitespace-pre-wrap text-slate-800"
+              :class="expandedBasketUids[item.uid] ? '' : 'line-clamp-3'"
+            >
+              {{ item.title }}
+            </p>
+
+            <!-- 情境题组展开后的材料摘要与子问预览 -->
+            <div
+              v-if="item.itemType === 'GROUP' && expandedBasketUids[item.uid]"
+              class="mt-2 space-y-1.5 rounded-lg border border-slate-200/80 bg-white p-2 text-[11px]"
+            >
+              <p
+                v-if="item.group?.sharedMaterial"
+                class="leading-relaxed break-words whitespace-pre-wrap text-slate-600"
+              >
+                {{ item.group.sharedMaterial }}
+              </p>
+              <div v-if="item.group?.subQuestions?.length" class="space-y-1 border-t border-slate-100 pt-1.5">
+                <div
+                  v-for="(sub, subIdx) in item.group.subQuestions"
+                  :key="sub.id"
+                  class="flex items-start gap-1.5 text-slate-700"
+                >
+                  <span class="shrink-0 font-mono font-semibold text-brand-600 tabular-nums">
+                    ({{ sub.subOrder ?? subIdx + 1 }})
+                  </span>
+                  <span class="min-w-0 flex-1 break-words">{{ sub.stem }}</span>
+                  <span class="shrink-0 text-slate-400 tabular-nums">
+                    {{ sub.recommendedScore ?? 2 }}分
+                  </span>
                 </div>
               </div>
             </div>
           </div>
 
-          <!-- 试题篮空状态（无多余禁用条，单按钮引导去选题） -->
+          <!-- 核心素养与知识点标签 -->
           <div
-            v-else
-            class="mt-3 flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/50 px-4 py-10 text-center"
+            v-if="item.coreCompetencies.length > 0 || item.knowledgePointNames.length > 0"
+            class="mt-2 flex flex-wrap gap-1"
           >
-            <shopping-bag :size="28" class="mb-2 text-slate-300" aria-hidden="true" />
-            <p class="text-xs font-medium text-slate-600">暂未选择原题</p>
-            <p class="mt-1 text-[11px] text-slate-500">可前往资源题库挑选已有题目，或在右侧直接手动编写新题</p>
-            <el-button size="small" plain class="mt-3" @click="goQuestionBank">
-              前往题库选题
-            </el-button>
+            <el-tag
+              v-for="comp in item.coreCompetencies"
+              :key="comp"
+              size="small"
+              type="success"
+              effect="plain"
+            >
+              {{ comp }}
+            </el-tag>
+            <el-tag
+              v-for="kp in item.knowledgePointNames"
+              :key="kp"
+              size="small"
+              type="info"
+              effect="plain"
+            >
+              {{ kp }}
+            </el-tag>
+          </div>
+
+          <!-- 底部操作栏 -->
+          <div class="mt-2.5 flex flex-wrap items-center justify-between gap-1.5 border-t border-slate-200/70 pt-2">
+            <div>
+              <el-button
+                v-if="shouldShowBasketExpand(item)"
+                size="small"
+                text
+                class="px-1!"
+                @click="toggleBasketExpand(item.uid)"
+              >
+                <span class="flex items-center gap-0.5 text-[11px] text-slate-500">
+                  {{ expandedBasketUids[item.uid] ? '收起内容' : '展开详情' }}
+                  <chevron-up v-if="expandedBasketUids[item.uid]" :size="12" />
+                  <chevron-down v-else :size="12" />
+                </span>
+              </el-button>
+            </div>
+
+            <div class="flex items-center gap-1.5">
+              <el-button size="small" text type="danger" @click="handleRemoveFromBasket(item)">
+                移出
+              </el-button>
+              <el-button
+                v-if="!selectedPaperId"
+                size="small"
+                plain
+                @click="openCreatePaperDialog(true)"
+              >
+                新建并加入
+              </el-button>
+              <el-button
+                v-else-if="!isBasketItemInPaper(item)"
+                size="small"
+                type="primary"
+                plain
+                @click="handleAddSingleBasketItem(item)"
+              >
+                + 加入试卷
+              </el-button>
+            </div>
           </div>
         </div>
-      </aside>
+      </div>
 
-      <!-- 右栏：正在编辑的试卷 -->
-      <section class="min-w-0 xl:col-span-8">
+      <!-- 试题篮空状态（垂直居中撑满左侧面板，与题库页目录引导态统一） -->
+      <div
+        v-else
+        class="flex min-h-48 flex-1 flex-col items-center justify-center gap-2 px-4 py-8 text-center"
+      >
+        <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-400">
+          <shopping-bag :size="18" aria-hidden="true" />
+        </div>
+        <p class="text-xs font-medium text-slate-600">暂未选择原题</p>
+        <p class="text-xs leading-relaxed text-slate-400">可前往题库挑选已有题目，或在右侧直接手动编写新题</p>
+        <el-button size="small" plain class="mt-2" @click="goQuestionBank">
+          前往题库选题
+        </el-button>
+      </div>
+    </aside>
+
+    <!-- 右侧主工作区：顶部操作横条 + 下方试卷编排内容 -->
+    <div class="flex min-w-0 flex-1 flex-col gap-3">
+      <!-- 顶部清爽单行工具栏（与题库页顶部筛选栏宽度、圆角、内边距与按钮高度对齐） -->
+      <div
+        role="toolbar"
+        aria-label="试卷编辑工具栏"
+        class="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs"
+      >
+        <div role="group" aria-label="试卷切换" class="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:flex-nowrap">
+          <el-select
+            v-model="selectedPaperId"
+            filterable
+            clearable
+            placeholder="选择已有试卷进行编排"
+            class="min-w-[200px] flex-1 sm:max-w-xs"
+            :loading="loadingPapers"
+            @change="handleSelectPaper"
+          >
+            <el-option v-for="p in paperList" :key="p.id" :label="p.title" :value="p.id">
+              <div class="flex items-center justify-between gap-2">
+                <span class="truncate">{{ p.title }}</span>
+                <span class="text-xs text-slate-500 tabular-nums">{{ p.fullScore ?? 100 }}分</span>
+              </div>
+            </el-option>
+          </el-select>
+
+          <el-button plain class="studio-toolbar-btn shrink-0 px-3!" @click="openCreatePaperDialog(paperStore.count > 0)">
+            <span class="flex items-center gap-1"><plus :size="15" aria-hidden="true" /> 新建试卷</span>
+          </el-button>
+        </div>
+
+        <!-- 右侧：紧凑分值摘要（点击体检） + 唯一主按钮保存 + 导出下拉 + 更多操作 -->
+        <div v-if="currentPaper" role="group" aria-label="保存与导出" class="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            :aria-label="`查看多维细目表体检（总分 ${specTotalScore}/${targetFullScore}）`"
+            title="点击查看多维细目表分析"
+            class="inline-flex h-[38px] cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-medium text-slate-700 transition-colors hover:border-brand-300 hover:bg-brand-50/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+            @click="showSpecDrawer = true"
+          >
+            <activity :size="14" class="text-brand-600" aria-hidden="true" />
+            <span class="tabular-nums">
+              总分
+              <strong :class="specTotalScore === targetFullScore ? 'text-emerald-600' : 'text-amber-600'">
+                {{ specTotalScore }}
+              </strong>
+              / {{ targetFullScore }}
+            </span>
+            <span
+              v-if="specTable?.alerts?.length"
+              class="rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800 tabular-nums"
+            >
+              {{ specTable.alerts.length }} 项提示
+            </span>
+          </button>
+
+          <span role="separator" aria-orientation="vertical" class="mx-0.5 hidden h-5 w-px bg-slate-200 sm:block"></span>
+
+          <el-button type="primary" class="studio-toolbar-btn px-3.5!" :loading="savingItems" @click="handleSaveItems">
+            <span class="flex items-center gap-1">
+              <save :size="15" aria-hidden="true" /> {{ dirty ? '保存*' : '保存' }}
+            </span>
+          </el-button>
+
+          <el-dropdown trigger="click" :disabled="localTotalItems === 0 || Boolean(exportingType)" @command="handleExport">
+            <el-button
+              plain
+              class="studio-toolbar-btn px-3!"
+              :disabled="localTotalItems === 0"
+              :loading="Boolean(exportingType)"
+              :title="localTotalItems === 0 ? '请先向试卷添加题目后再导出' : '导出试卷文档'"
+            >
+              <span class="flex items-center gap-1">
+                <download :size="15" aria-hidden="true" />
+                <span>导出</span>
+                <chevron-down :size="14" aria-hidden="true" />
+              </span>
+            </el-button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="paper">
+                  <span class="flex items-center gap-2"><file-text :size="14" /> 导出试卷 (.docx)</span>
+                </el-dropdown-item>
+                <el-dropdown-item command="answer">
+                  <span class="flex items-center gap-2"><file-check :size="14" /> 答案与评分 (.docx)</span>
+                </el-dropdown-item>
+                <el-dropdown-item command="spec-table">
+                  <span class="flex items-center gap-2"><file-spreadsheet :size="14" /> 命题细目表 (.xlsx)</span>
+                </el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+
+          <el-dropdown trigger="click" placement="bottom-end" @command="handleMoreCommand">
+            <el-button plain aria-label="更多操作" title="更多操作" class="studio-toolbar-btn px-2.5!">
+              <more-vertical :size="16" aria-hidden="true" />
+            </el-button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item disabled>
+                  <span class="text-xs text-slate-500">
+                    当前状态：{{ $formatEnumLabel(ReviewStatus.Map, currentPaper.status || 'DRAFT') }}
+                  </span>
+                </el-dropdown-item>
+                <el-dropdown-item divided command="spec-drawer">
+                  <span class="flex items-center gap-2"><activity :size="14" /> 细目表体检</span>
+                </el-dropdown-item>
+                <el-dropdown-item :disabled="!specTable?.rows?.length" command="spec-rows">
+                  <span class="flex items-center gap-2"><table-properties :size="14" /> 逐题细目表预览</span>
+                </el-dropdown-item>
+                <el-dropdown-item
+                  v-if="!currentPaper.status || currentPaper.status === 'DRAFT'"
+                  divided
+                  command="status:PENDING_REVIEW"
+                >
+                  <span class="flex items-center gap-2"><send :size="14" /> 提交审核</span>
+                </el-dropdown-item>
+                <el-dropdown-item
+                  v-else-if="currentPaper.status === 'PENDING_REVIEW'"
+                  divided
+                  command="status:APPROVED"
+                >
+                  <span class="flex items-center gap-2"><shield-check :size="14" /> 审核通过</span>
+                </el-dropdown-item>
+                <el-dropdown-item
+                  v-else-if="currentPaper.status === 'APPROVED'"
+                  divided
+                  command="status:PUBLISHED"
+                >
+                  <span class="flex items-center gap-2"><check-circle2 :size="14" /> 发布归档</span>
+                </el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+        </div>
+      </div>
+
+      <!-- 右栏下部：正在编辑的试卷题目编排区 -->
+      <section class="min-w-0 flex-1">
         <div v-if="selectedPaperId" v-loading="loadingWorkspace" class="space-y-4">
           <!-- 大题栏目卡片列表 -->
           <div
@@ -1582,7 +1583,7 @@ onMounted(async () => {
     </el-drawer>
 
     <!-- 新建组卷弹窗 -->
-    <el-dialog v-model="createDialogVisible" title="新建组卷" width="520px" align-center>
+    <el-dialog v-model="createDialogVisible" title="新建组卷" width="520px" align-center append-to-body>
       <el-form ref="createFormRef" :model="createForm" :rules="createFormRules" label-position="top">
         <el-form-item prop="title" label="试卷标题">
           <el-input v-model="createForm.title" placeholder="请输入试卷标题" />
@@ -1633,6 +1634,7 @@ onMounted(async () => {
       class="max-h-[90vh]! w-[calc(100%-2rem)]! max-w-6xl!"
       header-class="p-0!"
       align-center
+      append-to-body
       :show-close="false"
     >
       <template #header>
@@ -1702,6 +1704,12 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.studio-toolbar-btn {
+  height: 38px !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+}
+
 .basket-scroll-list {
   overscroll-behavior: contain;
   scrollbar-gutter: stable;

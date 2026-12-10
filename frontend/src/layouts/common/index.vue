@@ -4,6 +4,7 @@ import { usePaperStore } from '@/stores/paper'
 import { useRoute, useRouter } from 'vue-router'
 import { LayoutDashboard, Library, FileText, Shield, LogOut, FileCheck, ShoppingBag } from 'lucide-vue-next'
 import logoImg from '@/assets/images/logo.svg'
+import BackToTop from '@/components/common/BackToTop.vue'
 import UserCenter from '@/views/user/index.vue'
 
 defineOptions({
@@ -125,6 +126,7 @@ const paperStore = usePaperStore()
 const paperQuestionsCount = computed(() => paperStore.count)
 
 // 缓存视图 (keep-alive)
+const mainRef = ref<HTMLElement | null>(null)
 const cachedViews = ref<string[]>([])
 watch(
   () => route.matched,
@@ -144,7 +146,8 @@ watch(
 <template>
   <div class="selection:bg-brand-100 selection:text-brand-900 flex min-h-dvh w-full flex-col bg-slate-50 text-slate-900">
     <!-- 主内容区域 -->
-    <main class="relative flex w-full flex-1 flex-col items-center overflow-x-clip">
+    <main ref="mainRef" tabindex="-1" class="relative flex w-full flex-1 flex-col items-center overflow-x-clip outline-none">
+      <back-to-top :threshold="380" :focus-target="mainRef" />
       <!-- 顶部导航栏 -->
       <div class="pointer-events-none sticky top-0 z-40 flex w-full shrink-0 justify-center px-4 pt-4">
         <nav

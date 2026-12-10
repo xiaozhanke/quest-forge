@@ -124,25 +124,32 @@ onMounted(async () => {
       </el-form>
     </div>
 
-    <!-- 余额显示 -->
-    <div v-if="isConfigured" class="rounded-xl border border-slate-100 bg-slate-50 p-4">
+    <!-- 账户余额常驻占位区，避免异步接口返回后二次撑高布局 -->
+    <div class="flex min-h-[116px] flex-col justify-between rounded-xl border border-slate-100 bg-slate-50 p-4">
       <div class="mb-3 flex items-center justify-between">
         <span class="flex items-center gap-2 text-sm font-semibold text-slate-700">
-          <wallet :size="16" class="text-green-600" />
+          <wallet :size="16" class="text-green-600" aria-hidden="true" />
           账户余额
         </span>
         <button
-          class="hover:text-brand-600 flex cursor-pointer items-center gap-1 border-none bg-transparent text-xs text-slate-400 transition-colors"
+          v-if="isConfigured"
+          type="button"
+          class="hover:text-brand-600 flex cursor-pointer items-center gap-1 rounded border-none bg-transparent text-xs text-slate-400 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
           :disabled="loadingBalance"
           @click="handleRefreshBalance"
         >
-          <refresh-cw :size="12" :class="{ 'animate-spin': loadingBalance }" />
+          <refresh-cw :size="12" :class="{ 'animate-spin': loadingBalance }" aria-hidden="true" />
           刷新
         </button>
       </div>
 
-      <div v-if="loadingBalance" class="py-4 text-center text-sm text-slate-400">加载中...</div>
-      <div v-else-if="balance" class="grid grid-cols-3 gap-4">
+      <div v-if="loadingCredential || loadingBalance" class="flex flex-1 items-center justify-center py-3 text-sm text-slate-400">
+        加载中...
+      </div>
+      <div v-else-if="!isConfigured" class="flex flex-1 items-center justify-center py-3 text-center text-xs text-slate-400">
+        保存有效的 DeepSeek API Key 后，将自动显示账户余额
+      </div>
+      <div v-else-if="balance" class="grid grid-cols-3 gap-4 tabular-nums">
         <div>
           <div class="mb-1 text-xs text-slate-500">总余额</div>
           <div class="text-xl font-bold text-slate-900">
@@ -163,7 +170,7 @@ onMounted(async () => {
           </div>
         </div>
       </div>
-      <div v-else class="py-2 text-center text-sm text-slate-400">暂无余额信息</div>
+      <div v-else class="flex flex-1 items-center justify-center py-3 text-sm text-slate-400">暂无余额信息</div>
     </div>
 
     <!-- 按钮区域 -->
