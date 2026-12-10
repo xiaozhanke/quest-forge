@@ -308,7 +308,7 @@ onMounted(async () => {
     <!-- 查询结果 -->
     <div class="flex items-end justify-between px-1">
       <p class="text-sm font-medium text-slate-500">
-        共 <span class="text-brand-600 font-bold tabular-nums">{{ total }}</span> 位用户
+        共 <span class="text-brand-600 font-mono font-bold tabular-nums">{{ total }}</span> 位用户
       </p>
     </div>
 

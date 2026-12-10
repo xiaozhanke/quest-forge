@@ -201,17 +201,58 @@ export interface ReviewStatusUpdatePayload {
 }
 
 /**
- * 手动录入独立母题请求载荷（对齐后端 QuestionSaveDTO）
+ * 新版题库母题创建/更新请求载荷（对齐后端 QuestionSaveDTO）
  */
 export interface QuestionSavePayload {
+  groupId?: string | number | null
+  subOrder?: number | null
+  localMaterial?: string | null
+  subject?: string | null
+  grade?: string | null
   questionType: string
   stem: string
-  subject?: string
-  grade?: string
-  options?: string
-  answer?: string
-  analysis?: string
-  difficultyLevel?: string
-  recommendedScore?: number
-  status?: string
+  options?: string | null
+  answer?: string | null
+  scoringRubric?: string | null
+  analysis?: string | null
+  difficultyValue?: number | null
+  difficultyLevel?: string | null
+  cognitiveLevel?: string | null
+  thinkingLevel?: string | null
+  contextType?: string | null
+  coreCompetencies?: string | null
+  recommendedScore?: number | null
+  sourceYear?: string | null
+  sourceRegion?: string | null
+  sourcePaperType?: string | null
+  status?: string | null
+  knowledgePointIds?: Array<string | number>
+}
+
+/**
+ * 情境大题保存请求载荷（对齐后端 QuestionGroupSaveDTO；不传 subQuestions 时仅更新大题本身）
+ */
+export interface QuestionGroupSavePayload {
+  subject: string
+  grade?: string | null
+  title: string
+  sharedMaterial: string
+  contextType?: string | null
+  sourceYear?: string | null
+  sourceRegion?: string | null
+  sourcePaperType?: string | null
+  status?: string | null
+  subQuestions?: QuestionSavePayload[]
+}
+
+/**
+ * 试题在线编辑保存成功后回传的更新载荷（含可选所属大题同步补丁）
+ */
+export interface QuestionEditSaveResult {
+  question: QuestionBankItem
+  groupPatch?: {
+    groupId: string
+    groupTitle: string
+    sharedMaterial: string
+  } | null
 }

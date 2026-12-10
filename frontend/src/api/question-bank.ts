@@ -5,6 +5,7 @@ import type {
   KnowledgePointNode,
   QuestionBankItem,
   QuestionGroup,
+  QuestionGroupSavePayload,
   QuestionQuery,
   QuestionSavePayload,
   ReviewStatusUpdatePayload,
@@ -34,6 +35,15 @@ export function getQuestionV2(id: string) {
  */
 export function createQuestionV2(payload: QuestionSavePayload) {
   return request.post<QuestionBankItem>('/v2/questions', payload)
+}
+
+/**
+ * 在线更新母题内容及多维属性（全量覆盖，归属大题时须回传 groupId）
+ * @param id 母题 ID
+ * @param payload 试题更新载荷
+ */
+export function updateQuestionV2(id: string, payload: QuestionSavePayload) {
+  return request.put<QuestionBankItem>(`/v2/questions/${id}`, payload)
 }
 
 /**
@@ -68,6 +78,15 @@ export function queryQuestionGroups(params: Partial<PageParams> & QuestionQuery)
  */
 export function getQuestionGroup(groupId: string) {
   return request.get<QuestionGroup>(`/v2/questions/groups/${groupId}`)
+}
+
+/**
+ * 更新情境大题信息（不传 subQuestions 时保留原有子题不覆盖）
+ * @param groupId 题组 ID
+ * @param payload 大题更新载荷
+ */
+export function updateQuestionGroup(groupId: string, payload: QuestionGroupSavePayload) {
+  return request.put<QuestionGroup>(`/v2/questions/groups/${groupId}`, payload)
 }
 
 /**

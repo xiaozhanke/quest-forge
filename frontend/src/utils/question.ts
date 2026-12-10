@@ -11,26 +11,34 @@ const toSafeString = (val: unknown): string => {
 }
 
 /**
- * 安全解析试题选项 JSON 字符串
+ * 安全解析试题选项 JSON 字符串（兼容数组与对象字典两种格式）
  */
 export function parseQuestionOptions(optionsJson?: string | null): QuestionOption[] {
   if (!optionsJson) return []
   try {
     const parsed: unknown = JSON.parse(optionsJson)
-    if (!Array.isArray(parsed)) return []
-    return parsed.map((opt) => {
-      if (typeof opt === 'string') {
-        return { content: opt }
-      }
-      if (opt && typeof opt === 'object') {
-        const record = opt as Record<string, unknown>
-        return {
-          key: typeof record.key === 'string' ? record.key : undefined,
-          content: toSafeString(record.content),
+    if (Array.isArray(parsed)) {
+      return parsed.map((opt) => {
+        if (typeof opt === 'string') {
+          return { content: opt }
         }
-      }
-      return { content: toSafeString(opt) }
-    })
+        if (opt && typeof opt === 'object') {
+          const record = opt as Record<string, unknown>
+          return {
+            key: typeof record.key === 'string' ? record.key : undefined,
+            content: toSafeString(record.content),
+          }
+        }
+        return { content: toSafeString(opt) }
+      })
+    }
+    if (parsed && typeof parsed === 'object') {
+      return Object.entries(parsed as Record<string, unknown>).map(([key, content]) => ({
+        key,
+        content: toSafeString(content),
+      }))
+    }
+    return []
   } catch {
     return []
   }
@@ -97,6 +105,29 @@ export function parseCoreCompetencies(raw?: string | string[] | null): string[] 
 export function formatCognitiveLabel(level?: string | null): string {
   if (!level) return '-'
   return COGNITIVE_LEVEL_LABEL_MAP[level] || level
+}
+
+/**
+ * 将认知水平规范化为后端标准枚举码（兼容旧数据 A/B/C/D）
+ */
+export function normalizeCognitiveLevel(level?: string | null): string {
+  if (!level) return ''
+  const legacyMap: Record<string, string> = {
+    A: 'REMEMBER',
+    B: 'UNDERSTAND',
+    C: 'APPLY',
+    D: 'ANALYZE',
+  }
+  return legacyMap[level] || level
+}
+
+/**
+ * 根据难度系数 P 值（0~1，越小越难）推算标准难度等级
+ */
+export function inferDifficultyLevelByP(pValue: number): 'EASY' | 'MEDIUM' | 'HARD' {
+  if (pValue >= 0.75) return 'EASY'
+  if (pValue <= 0.45) return 'HARD'
+  return 'MEDIUM'
 }
 
 /**

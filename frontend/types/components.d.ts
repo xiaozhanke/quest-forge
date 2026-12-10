@@ -40,6 +40,7 @@ declare module 'vue' {
     ElTableColumn: typeof import('element-plus/es')['ElTableColumn']
     ElTag: typeof import('element-plus/es')['ElTag']
     ElTree: typeof import('element-plus/es')['ElTree']
+    ElTreeSelect: typeof import('element-plus/es')['ElTreeSelect']
     ElUpload: typeof import('element-plus/es')['ElUpload']
     MarkdownEditor: typeof import('./../src/components/markdown/MarkdownEditor.vue')['default']
     MarkdownRender: typeof import('./../src/components/markdown/MarkdownRender.vue')['default']

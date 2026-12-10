@@ -2,13 +2,21 @@ import request from '@/utils/request'
 import type { AxiosResponse } from 'axios'
 
 /**
+ * 文件上传结果（对应后端 FileUploadVO）
+ */
+export interface FileUploadResult {
+  id: string
+  url: string
+}
+
+/**
  * 上传文件
  * @param file 文件对象
  */
 export const fileUpload = (file: File) => {
   const formData = new FormData()
   formData.append('file', file)
-  return request.post<void>('/files', formData, {
+  return request.post<FileUploadResult>('/files', formData, {
     headers: {
       'Content-Type': 'multipart/form-data',
     },

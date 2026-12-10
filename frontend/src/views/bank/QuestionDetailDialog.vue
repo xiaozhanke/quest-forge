@@ -1,15 +1,29 @@
 <script setup lang="ts">
-import { X, CheckCircle2, Layers, BookOpen, Award, Sparkles, ShoppingBag } from 'lucide-vue-next'
+import {
+  X,
+  CheckCircle2,
+  Layers,
+  BookOpen,
+  ShoppingBag,
+  SquarePen,
+  Eye,
+  PencilLine,
+} from 'lucide-vue-next'
 import MarkdownRender from '@/components/markdown/MarkdownRender.vue'
-import type { QuestionBankItem, QuestionGroup } from '@/types/question'
+import QuestionEditForm from './QuestionEditForm.vue'
+import type { QuestionBankItem, QuestionEditSaveResult, QuestionGroup } from '@/types/question'
+
+interface QuestionEditFormInstance {
+  isDirty: boolean
+  uploadingField: string | null
+  submit: () => Promise<QuestionEditSaveResult | null>
+}
 import { Grade, Subject } from '@/enums/modules/common'
 import { ContextType, DifficultyLevel, QuestionType, ThinkingLevel } from '@/enums/modules/question'
 import { PaperType } from '@/enums/modules/paper'
 import { usePaperStore } from '@/stores/paper'
 import {
   formatCognitiveLabel,
-  getCognitiveBadgeClass,
-  getDifficultyBadgeClass,
   parseCoreCompetencies,
   parseQuestionOptions,
   parseScoringRubric,
@@ -19,316 +33,542 @@ defineOptions({
   name: 'QuestionDetailDialog',
 })
 
-defineProps<{
-  modelValue: boolean
-  question?: QuestionBankItem | null
-  group?: QuestionGroup | null
-}>()
+const props = withDefaults(
+  defineProps<{
+    modelValue: boolean
+    question?: QuestionBankItem | null
+    group?: QuestionGroup | null
+    initialMode?: 'view' | 'edit'
+  }>(),
+  {
+    question: null,
+    group: null,
+    initialMode: 'view',
+  },
+)
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void
+  (e: 'updated', result: QuestionEditSaveResult): void
 }>()
 
 const paperStore = usePaperStore()
 
-const handleClose = () => {
+const isEditing = ref(false)
+const previewMode = ref(false)
+const saving = ref(false)
+const editFormRef = ref<QuestionEditFormInstance | null>(null)
+
+const canEditQuestion = computed(() => Boolean(props.question && !props.group))
+const isFormDirty = computed(() => Boolean(isEditing.value && editFormRef.value?.isDirty))
+
+watch(
+  () => [props.modelValue, props.question?.id, props.initialMode] as const,
+  ([visible]) => {
+    if (visible) {
+      isEditing.value = Boolean(props.question && !props.group && props.initialMode === 'edit')
+      previewMode.value = false
+    } else {
+      isEditing.value = false
+      previewMode.value = false
+    }
+  },
+)
+
+const confirmDiscardIfDirty = async (): Promise<boolean> => {
+  if (!isFormDirty.value) return true
+  try {
+    await ElMessageBox.confirm('当前试题有尚未保存的修改，确定放弃更改吗？', '放弃未保存的修改', {
+      type: 'warning',
+      confirmButtonText: '放弃修改',
+      cancelButtonText: '继续编辑',
+      confirmButtonClass: 'el-button--danger',
+    })
+    return true
+  } catch {
+    return false
+  }
+}
+
+const requestClose = async () => {
+  if (saving.value) return
+  const ok = await confirmDiscardIfDirty()
+  if (!ok) return
   emit('update:modelValue', false)
 }
+
+const handleBeforeClose = (done: () => void) => {
+  if (saving.value) return
+  void confirmDiscardIfDirty().then((ok) => {
+    if (ok) {
+      done()
+    }
+  })
+}
+
+const handleEnterEdit = () => {
+  if (!canEditQuestion.value) return
+  isEditing.value = true
+  previewMode.value = false
+}
+
+const handleCancelEdit = async () => {
+  if (saving.value) return
+  const ok = await confirmDiscardIfDirty()
+  if (!ok) return
+  isEditing.value = false
+  previewMode.value = false
+}
+
+const handleSaveEdit = async () => {
+  if (!editFormRef.value || saving.value) return
+  saving.value = true
+  try {
+    const result = await editFormRef.value.submit()
+    if (!result) return
+    ElMessage.success(result.groupPatch ? '已保存试题及所属大题修改' : '试题修改已保存')
+    emit('updated', result)
+    isEditing.value = false
+    previewMode.value = false
+  } catch {
+    // 统一请求拦截器已给出错误提示
+  } finally {
+    saving.value = false
+  }
+}
+
+const questionRubric = computed(() => parseScoringRubric(props.question?.scoringRubric))
+const questionOptions = computed(() => parseQuestionOptions(props.question?.options))
+const questionCompetencies = computed(() => parseCoreCompetencies(props.question?.coreCompetencies))
+const hasAnswerSection = computed(() => {
+  const q = props.question
+  if (!q) return false
+  return Boolean(q.answer || questionRubric.value.length > 0 || q.analysis)
+})
+
+const questionMetaRows = computed(() => {
+  const q = props.question
+  if (!q) return []
+  const rows: Array<{ label: string; value: string; mono?: boolean }> = []
+  if (q.questionType) {
+    rows.push({ label: '题型', value: QuestionType.Map[q.questionType]?.label || q.questionType })
+  }
+  const subjectGrade = [
+    q.subject ? Subject.Map[q.subject]?.label : '',
+    q.grade ? Grade.Map[q.grade]?.label : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  if (subjectGrade) {
+    rows.push({ label: '学科年级', value: subjectGrade })
+  }
+  if (q.difficultyLevel || q.difficultyValue != null) {
+    const diffLabel = q.difficultyLevel ? DifficultyLevel.Map[q.difficultyLevel]?.label || q.difficultyLevel : ''
+    const pText = q.difficultyValue != null ? `P=${q.difficultyValue}` : ''
+    rows.push({ label: '难度', value: [diffLabel, pText].filter(Boolean).join(' · '), mono: q.difficultyValue != null })
+  }
+  if (q.cognitiveLevel) {
+    rows.push({ label: '认知水平', value: formatCognitiveLabel(q.cognitiveLevel) })
+  }
+  if (q.thinkingLevel) {
+    rows.push({ label: '思维层级', value: ThinkingLevel.Map[q.thinkingLevel]?.label || q.thinkingLevel })
+  }
+  if (q.contextType) {
+    rows.push({ label: '情境类型', value: ContextType.Map[q.contextType]?.label || q.contextType })
+  }
+  if (q.recommendedScore != null) {
+    rows.push({ label: '建议分值', value: `${q.recommendedScore} 分`, mono: true })
+  }
+  const source = [
+    q.sourceYear,
+    q.sourceRegion,
+    q.sourcePaperType ? PaperType.Map[q.sourcePaperType]?.label : '',
+  ]
+    .filter((v): v is string => Boolean(v && v !== '-'))
+    .join(' · ')
+  if (source) {
+    rows.push({ label: '来源', value: source })
+  }
+  return rows
+})
+
+const groupMetaRows = computed(() => {
+  const g = props.group
+  if (!g) return []
+  const rows: Array<{ label: string; value: string }> = []
+  const subjectGrade = [
+    g.subject ? Subject.Map[g.subject]?.label : '',
+    g.grade ? Grade.Map[g.grade]?.label : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  if (subjectGrade) {
+    rows.push({ label: '学科年级', value: subjectGrade })
+  }
+  if (g.contextType) {
+    rows.push({ label: '情境类型', value: ContextType.Map[g.contextType]?.label || g.contextType })
+  }
+  rows.push({ label: '包含子题', value: `${g.subQuestions?.length || 0} 问` })
+  const source = [
+    g.sourceYear,
+    g.sourceRegion,
+    g.sourcePaperType ? PaperType.Map[g.sourcePaperType]?.label : '',
+  ]
+    .filter((v): v is string => Boolean(v && v !== '-'))
+    .join(' · ')
+  if (source) {
+    rows.push({ label: '来源', value: source })
+  }
+  return rows
+})
 </script>
 
 <template>
   <el-dialog
     :model-value="modelValue"
-    class="max-h-[90vh]! w-[calc(100%-2rem)]! max-w-4xl!"
-    header-class="p-0!"
-    body-class="p-0!"
+    class="question-detail-dialog w-[calc(100%-2rem)]! max-w-5xl!"
+    header-class="p-0! shrink-0"
+    body-class="p-0! flex-1 min-h-0 overflow-hidden"
+    footer-class="p-0! shrink-0"
     align-center
+    append-to-body
     :show-close="false"
-    @close="handleClose"
+    :close-on-click-modal="!isEditing"
+    :before-close="handleBeforeClose"
+    @update:model-value="(val: boolean) => emit('update:modelValue', val)"
   >
     <template #header>
-      <div class="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-6 py-4">
-        <div class="flex flex-wrap items-center gap-2">
-          <layers v-if="group" :size="18" class="text-brand-600" />
-          <book-open v-else :size="18" class="text-brand-600" />
-          <h3 class="text-base font-bold text-slate-800">
-            {{ group ? `情境题组：${group.title}` : '母题详情与多维标注' }}
+      <div class="flex items-center justify-between gap-4 border-b border-slate-100 bg-white px-6 py-4">
+        <div class="flex min-w-0 items-center gap-2">
+          <layers v-if="group" :size="17" class="shrink-0 text-slate-500" aria-hidden="true" />
+          <pencil-line v-else-if="isEditing" :size="17" class="shrink-0 text-slate-600" aria-hidden="true" />
+          <book-open v-else :size="17" class="shrink-0 text-slate-500" aria-hidden="true" />
+          <h3 class="truncate text-base font-semibold text-slate-900">
+            {{ group ? `大题详情 · ${group.title}` : isEditing ? '编辑试题' : '试题详情' }}
           </h3>
-          <span
-            v-if="question?.aiAnnotated"
-            class="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-xs text-slate-500"
-          >
-            <sparkles :size="11" aria-hidden="true" /> AI 预标注
-          </span>
         </div>
 
-        <button
-          type="button"
-          aria-label="关闭弹窗"
-          class="flex min-h-6 min-w-6 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-slate-400 transition-colors hover:text-slate-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
-          @click="handleClose"
-        >
-          <x :size="20" aria-hidden="true" />
-        </button>
+        <div class="flex shrink-0 items-center gap-2.5">
+          <!-- 编辑态顶部：编辑 / 实时预览分段切换 -->
+          <div
+            v-if="isEditing"
+            role="tablist"
+            aria-label="编辑模式切换"
+            class="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs"
+          >
+            <button
+              type="button"
+              role="tab"
+              :aria-selected="!previewMode"
+              class="inline-flex cursor-pointer items-center gap-1 rounded-md border-none px-2.5 py-1 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+              :class="!previewMode ? 'bg-white text-slate-900 shadow-2xs' : 'bg-transparent text-slate-500 hover:text-slate-700'"
+              @click="previewMode = false"
+            >
+              <pencil-line :size="12" aria-hidden="true" />
+              <span>编辑</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              :aria-selected="previewMode"
+              class="inline-flex cursor-pointer items-center gap-1 rounded-md border-none px-2.5 py-1 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+              :class="previewMode ? 'bg-white text-slate-900 shadow-2xs' : 'bg-transparent text-slate-500 hover:text-slate-700'"
+              @click="previewMode = true"
+            >
+              <eye :size="12" aria-hidden="true" />
+              <span>实时预览</span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            aria-label="关闭弹窗"
+            class="flex min-h-7 min-w-7 shrink-0 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+            @click="requestClose"
+          >
+            <x :size="18" aria-hidden="true" />
+          </button>
+        </div>
       </div>
     </template>
 
-    <div class="max-h-[75vh] space-y-5 overflow-y-auto p-6">
-      <!-- 情境题组详情视图 -->
+    <!-- 编辑态：原地双栏表单 -->
+    <question-edit-form
+      v-if="isEditing && question && !group"
+      ref="editFormRef"
+      :question="question"
+      :preview-mode="previewMode"
+    />
+
+    <!-- 阅读态：双栏主体（左纯白文档阅读流 + 右浅灰属性侧栏） -->
+    <div v-else class="flex h-full min-h-0 flex-col overflow-y-auto md:flex-row md:overflow-hidden">
+      <!-- 情境大题视图 -->
       <template v-if="group">
-        <div class="flex flex-wrap items-center gap-2 text-xs text-slate-600">
-          <el-tag v-if="group.subject" size="small" effect="plain">
-            {{ $formatEnumLabel(Subject.Map, group.subject) }}
-          </el-tag>
-          <el-tag v-if="group.grade" size="small" effect="plain">
-            {{ $formatEnumLabel(Grade.Map, group.grade) }}
-          </el-tag>
-          <el-tag v-if="group.contextType" size="small" type="warning" effect="light">
-            {{ $formatEnumLabel(ContextType.Map, group.contextType) }}
-          </el-tag>
-          <span v-if="[group.sourceYear, group.sourceRegion, group.sourcePaperType].some(Boolean)" class="text-slate-500">
-            来源：{{
-              [group.sourceYear, group.sourceRegion, $formatEnumLabel(PaperType.Map, group.sourcePaperType)]
-                .filter((v) => v && v !== '-')
-                .join(' · ')
-            }}
-          </span>
-        </div>
+        <div class="min-w-0 flex-1 bg-white px-6 py-6 md:overflow-y-auto md:px-8">
+          <section v-if="group.sharedMaterial">
+            <h4 class="text-sm font-semibold text-slate-800">共享背景材料</h4>
+            <div class="shared-material-prose mt-2.5 text-[15px] leading-relaxed text-slate-800">
+              <markdown-render :content="group.sharedMaterial" />
+            </div>
+          </section>
 
-        <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
-          <div class="mb-2 text-xs font-semibold tracking-wider text-slate-500 uppercase">共享情境背景材料</div>
-          <markdown-render :content="group.sharedMaterial" class="text-sm text-slate-800" />
-        </div>
-
-        <div class="space-y-4">
-          <div class="flex items-center justify-between">
-            <h4 class="text-sm font-bold text-slate-700">递进子题列表（共 {{ group.subQuestions?.length || 0 }} 问）</h4>
-          </div>
-
-          <div
-            v-for="(sub, idx) in group.subQuestions"
-            :key="sub.id"
-            class="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs"
-          >
-            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
-              <div class="flex flex-wrap items-center gap-2">
-                <span class="font-mono text-sm font-bold text-brand-600">（{{ sub.subOrder ?? idx + 1 }}）</span>
-                <el-tag size="small">{{ $formatEnumLabel(QuestionType.Map, sub.questionType) }}</el-tag>
-                <span v-if="sub.recommendedScore" class="text-xs font-medium text-slate-500">
-                  （{{ sub.recommendedScore }} 分）
+          <section class="mt-7 divide-y divide-slate-100 border-t border-slate-100">
+            <article v-for="(sub, idx) in group.subQuestions" :key="sub.id" class="space-y-3 py-5 first:pt-5">
+              <div class="flex flex-wrap items-center gap-2 text-xs">
+                <span class="font-mono text-sm font-semibold text-slate-900 tabular-nums">
+                  第({{ sub.subOrder ?? idx + 1 }})问
                 </span>
-                <span
-                  v-if="sub.difficultyLevel"
-                  class="rounded border px-2 py-0.5 text-[10px] font-bold"
-                  :class="getDifficultyBadgeClass(sub.difficultyLevel)"
-                >
-                  {{ $formatEnumLabel(DifficultyLevel.Map, sub.difficultyLevel) }}
-                  <template v-if="sub.difficultyValue != null"> (P={{ sub.difficultyValue }})</template>
+                <span class="rounded-md bg-slate-100 px-2 py-0.5 font-medium text-slate-800">
+                  {{ $formatEnumLabel(QuestionType.Map, sub.questionType) }}
                 </span>
-                <span
-                  v-if="sub.cognitiveLevel"
-                  class="rounded border px-2 py-0.5 text-[10px] font-bold"
-                  :class="getCognitiveBadgeClass(sub.cognitiveLevel)"
-                >
-                  {{ formatCognitiveLabel(sub.cognitiveLevel) }}
+                <span v-if="sub.recommendedScore" class="text-slate-600 tabular-nums">
+                  {{ sub.recommendedScore }} 分
+                </span>
+                <span v-if="sub.difficultyLevel" class="text-slate-600">
+                  · {{ $formatEnumLabel(DifficultyLevel.Map, sub.difficultyLevel) }}
+                </span>
+                <span v-if="sub.cognitiveLevel" class="text-slate-600">
+                  · {{ formatCognitiveLabel(sub.cognitiveLevel) }}
                 </span>
               </div>
-            </div>
 
-            <div v-if="sub.localMaterial" class="text-sm text-slate-800">
-              <markdown-render :content="sub.localMaterial" />
-            </div>
-
-            <markdown-render :content="sub.stem" class="text-sm text-slate-800" />
-
-            <div
-              v-if="parseQuestionOptions(sub.options).length > 0"
-              class="grid grid-cols-1 gap-2 pl-2 sm:grid-cols-2"
-            >
-              <div v-for="(opt, oIdx) in parseQuestionOptions(sub.options)" :key="oIdx" class="text-sm">
-                <markdown-render :content="opt.key ? `${opt.key}. ${opt.content}` : opt.content" disable-list />
+              <div v-if="sub.localMaterial" class="text-[15px] leading-relaxed text-slate-900">
+                <markdown-render :content="sub.localMaterial" />
               </div>
-            </div>
 
-            <!-- 答案与采分点 -->
-            <div class="space-y-2 rounded-lg bg-slate-50 p-3 text-xs">
-              <div v-if="sub.answer">
-                <span class="font-bold text-slate-700">参考答案：</span>
-                <span class="text-slate-800">{{ sub.answer }}</span>
+              <div class="text-[15px] leading-relaxed text-slate-900">
+                <markdown-render :content="sub.stem" />
               </div>
-              <div v-if="parseScoringRubric(sub.scoringRubric).length > 0" class="space-y-1">
-                <div class="font-bold text-slate-700">分步采分点：</div>
-                <div
-                  v-for="(sp, spIdx) in parseScoringRubric(sub.scoringRubric)"
-                  :key="spIdx"
-                  class="flex items-start justify-between gap-2 rounded border border-slate-200 bg-white px-2.5 py-1.5"
-                >
-                  <span class="text-slate-700">{{ spIdx + 1 }}. {{ sp.point }}</span>
-                  <span class="shrink-0 font-mono font-bold text-green-700">+{{ sp.score }} 分</span>
+
+              <div v-if="parseQuestionOptions(sub.options).length > 0" class="flex flex-col gap-1.5">
+                <div v-for="(opt, oIdx) in parseQuestionOptions(sub.options)" :key="oIdx" class="text-sm text-slate-800">
+                  <markdown-render :content="opt.key ? `${opt.key}. ${opt.content}` : opt.content" disable-list />
                 </div>
               </div>
-              <div v-if="sub.analysis" class="text-slate-600">
-                <span class="font-bold text-slate-700">解析：</span>{{ sub.analysis }}
-              </div>
-            </div>
 
-            <div class="flex flex-wrap gap-1.5">
-              <el-tag
-                v-for="comp in parseCoreCompetencies(sub.coreCompetencies)"
-                :key="comp"
-                size="small"
-                type="success"
-                effect="plain"
+              <div
+                v-if="sub.answer || parseScoringRubric(sub.scoringRubric).length > 0 || sub.analysis"
+                class="space-y-3 border-t border-slate-100 pt-3 text-sm"
               >
-                <span class="flex items-center gap-1"><award :size="11" /> {{ comp }}</span>
-              </el-tag>
-              <el-tag
-                v-for="kp in sub.knowledgePointNames || []"
-                :key="kp"
-                size="small"
-                type="info"
-                effect="plain"
-              >
-                {{ kp }}
-              </el-tag>
-            </div>
-          </div>
+                <div v-if="sub.answer">
+                  <div class="mb-1 text-xs font-semibold text-slate-700">参考答案</div>
+                  <markdown-render :content="sub.answer" class="text-slate-900" />
+                </div>
+                <div v-if="parseScoringRubric(sub.scoringRubric).length > 0">
+                  <div class="mb-1 text-xs font-semibold text-slate-700">评分标准</div>
+                  <div class="divide-y divide-slate-100 border-y border-slate-100">
+                    <div
+                      v-for="(sp, spIdx) in parseScoringRubric(sub.scoringRubric)"
+                      :key="spIdx"
+                      class="flex items-start justify-between gap-4 py-2 text-xs"
+                    >
+                      <span class="text-slate-800">{{ spIdx + 1 }}. {{ sp.point }}</span>
+                      <span class="shrink-0 font-mono font-semibold text-slate-800 tabular-nums">+{{ sp.score }} 分</span>
+                    </div>
+                  </div>
+                </div>
+                <div v-if="sub.analysis">
+                  <div class="mb-1 text-xs font-semibold text-slate-700">试题解析</div>
+                  <markdown-render :content="sub.analysis" class="text-slate-800" />
+                </div>
+              </div>
+            </article>
+          </section>
         </div>
+
+        <aside
+          aria-label="大题命题属性"
+          class="w-full shrink-0 border-t border-slate-100 bg-slate-50/70 px-6 py-6 md:w-72 md:overflow-y-auto md:border-t-0 md:border-l lg:w-80"
+        >
+          <h4 class="text-xs font-semibold tracking-wide text-slate-800">命题属性</h4>
+          <dl class="mt-4 space-y-3 text-xs">
+            <div v-for="row in groupMetaRows" :key="row.label" class="flex items-baseline justify-between gap-4">
+              <dt class="shrink-0 text-slate-500">{{ row.label }}</dt>
+              <dd class="text-right font-medium text-slate-900">{{ row.value }}</dd>
+            </div>
+          </dl>
+        </aside>
       </template>
 
       <!-- 单题详情视图 -->
       <template v-else-if="question">
-        <div class="flex flex-wrap items-center gap-2">
-          <el-tag size="small">{{ $formatEnumLabel(QuestionType.Map, question.questionType) }}</el-tag>
-          <el-tag v-if="question.subject" size="small" effect="plain">
-            {{ $formatEnumLabel(Subject.Map, question.subject) }}
-          </el-tag>
-          <el-tag v-if="question.grade" size="small" effect="plain">
-            {{ $formatEnumLabel(Grade.Map, question.grade) }}
-          </el-tag>
-          <el-tag v-if="question.contextType" size="small" type="warning" effect="light">
-            {{ $formatEnumLabel(ContextType.Map, question.contextType) }}
-          </el-tag>
-          <span
-            v-if="question.difficultyLevel"
-            class="rounded border px-2 py-0.5 text-[11px] font-bold"
-            :class="getDifficultyBadgeClass(question.difficultyLevel)"
-          >
-            {{ $formatEnumLabel(DifficultyLevel.Map, question.difficultyLevel) }}
-            <template v-if="question.difficultyValue != null"> · P={{ question.difficultyValue }}</template>
-          </span>
-          <span
-            v-if="question.cognitiveLevel"
-            class="rounded border px-2 py-0.5 text-[11px] font-bold"
-            :class="getCognitiveBadgeClass(question.cognitiveLevel)"
-          >
-            {{ formatCognitiveLabel(question.cognitiveLevel) }}
-          </span>
-          <el-tag v-if="question.thinkingLevel" size="small" effect="plain">
-            {{ $formatEnumLabel(ThinkingLevel.Map, question.thinkingLevel) }}
-          </el-tag>
-        </div>
-
-        <!-- 所属题组共享背景 -->
-        <div v-if="question.sharedMaterial" class="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
-          <div class="mb-2 flex items-center justify-between text-xs">
-            <span class="font-bold text-slate-700">所属情境：{{ question.groupTitle || '综合大题' }}</span>
-            <span v-if="question.subOrder" class="font-mono text-slate-500">第 ({{ question.subOrder }}) 问</span>
-          </div>
-          <markdown-render :content="question.sharedMaterial" class="text-sm text-slate-700" />
-        </div>
-
-        <div class="rounded-xl border border-slate-200 bg-white p-4">
-          <div class="mb-2 text-xs font-semibold text-slate-400">题干内容</div>
-          <div v-if="question.localMaterial" class="mb-3 text-sm text-slate-800">
-            <markdown-render :content="question.localMaterial" />
-          </div>
-          <markdown-render :content="question.stem" class="text-sm text-slate-800" />
-
-          <div
-            v-if="parseQuestionOptions(question.options).length > 0"
-            class="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2"
-          >
-            <div v-for="(opt, idx) in parseQuestionOptions(question.options)" :key="idx" class="text-sm">
-              <markdown-render :content="opt.key ? `${opt.key}. ${opt.content}` : opt.content" disable-list />
+        <div class="min-w-0 flex-1 bg-white px-6 py-6 md:overflow-y-auto md:px-8">
+          <!-- 所属大题背景材料：无左边框，首行缩进两字，与题库卡片标题格式保持一致 -->
+          <section v-if="question.sharedMaterial" class="mb-6">
+            <div class="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-slate-800">
+              <span>所属大题：{{ question.groupTitle || '综合大题' }}</span>
+              <span v-if="question.subOrder" class="font-mono text-xs font-medium text-slate-600 tabular-nums">
+                第({{ question.subOrder }})问
+              </span>
             </div>
-          </div>
-        </div>
+            <div class="shared-material-prose mt-2.5 text-[15px] leading-relaxed text-slate-800">
+              <markdown-render :content="question.sharedMaterial" />
+            </div>
+          </section>
 
-        <div class="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
-          <div v-if="question.answer">
-            <div class="mb-1 text-xs font-bold text-slate-600">参考答案</div>
-            <markdown-render :content="question.answer" />
-          </div>
+          <!-- 题干与选项：存在大题材料时明确标明「题干」并分隔，避免混淆 -->
+          <section class="space-y-3" :class="question.sharedMaterial ? 'border-t border-slate-100 pt-5' : ''">
+            <h4 v-if="question.sharedMaterial" class="text-xs font-semibold tracking-wide text-slate-700">题干</h4>
 
-          <div v-if="parseScoringRubric(question.scoringRubric).length > 0">
-            <div class="mb-1.5 text-xs font-bold text-slate-600">分步采分点（评分标准）</div>
-            <div class="space-y-1.5">
-              <div
-                v-for="(sp, idx) in parseScoringRubric(question.scoringRubric)"
-                :key="idx"
-                class="flex items-start justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
-              >
-                <span class="text-slate-700">{{ idx + 1 }}. {{ sp.point }}</span>
-                <span class="shrink-0 font-mono font-bold text-green-700">+{{ sp.score }} 分</span>
+            <div v-if="question.localMaterial" class="text-[15px] leading-relaxed text-slate-900">
+              <markdown-render :content="question.localMaterial" />
+            </div>
+
+            <div class="text-[15px] leading-relaxed text-slate-900">
+              <markdown-render :content="question.stem" />
+            </div>
+
+            <div v-if="questionOptions.length > 0" class="flex flex-col gap-2 pt-1">
+              <div v-for="(opt, idx) in questionOptions" :key="idx" class="pl-[1.25em] -indent-[1.25em] text-sm text-slate-900">
+                <markdown-render :content="opt.key ? `${opt.key}. ${opt.content}` : opt.content" disable-list />
               </div>
             </div>
-          </div>
+          </section>
 
-          <div v-if="question.analysis">
-            <div class="mb-1 text-xs font-bold text-slate-600">试题解析</div>
-            <markdown-render :content="question.analysis" class="text-slate-700" />
-          </div>
+          <!-- 参考答案、评分标准与解析：极细分割线 + 清晰小标题 -->
+          <section v-if="hasAnswerSection" class="mt-7 space-y-5 border-t border-slate-100 pt-6">
+            <div v-if="question.answer">
+              <h4 class="mb-1.5 text-xs font-semibold tracking-wide text-slate-700">参考答案</h4>
+              <div class="text-sm text-slate-900">
+                <markdown-render :content="question.answer" />
+              </div>
+            </div>
+
+            <div v-if="questionRubric.length > 0">
+              <h4 class="mb-2 text-xs font-semibold tracking-wide text-slate-700">评分标准</h4>
+              <div class="divide-y divide-slate-100 border-y border-slate-100">
+                <div
+                  v-for="(sp, idx) in questionRubric"
+                  :key="idx"
+                  class="flex items-start justify-between gap-4 py-2 text-sm"
+                >
+                  <span class="text-slate-800">{{ idx + 1 }}. {{ sp.point }}</span>
+                  <span class="shrink-0 font-mono text-xs font-semibold text-slate-800 tabular-nums">
+                    +{{ sp.score }} 分
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div v-if="question.analysis">
+              <h4 class="mb-1.5 text-xs font-semibold tracking-wide text-slate-700">试题解析</h4>
+              <div class="text-sm leading-relaxed text-slate-800">
+                <markdown-render :content="question.analysis" />
+              </div>
+            </div>
+          </section>
         </div>
 
-        <div
-          v-if="parseCoreCompetencies(question.coreCompetencies).length > 0 || (question.knowledgePointNames?.length ?? 0) > 0"
-          class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3"
+        <!-- 右侧多维命题属性侧栏 -->
+        <aside
+          aria-label="单题命题属性"
+          class="w-full shrink-0 border-t border-slate-100 bg-slate-50/70 px-6 py-6 md:w-72 md:overflow-y-auto md:border-t-0 md:border-l lg:w-80"
         >
-          <div class="flex flex-wrap gap-1.5">
-            <el-tag
-              v-for="comp in parseCoreCompetencies(question.coreCompetencies)"
-              :key="comp"
-              size="small"
-              type="success"
-              effect="plain"
-            >
-              <span class="flex items-center gap-1"><award :size="11" /> {{ comp }}</span>
-            </el-tag>
-            <el-tag
-              v-for="kp in question.knowledgePointNames || []"
-              :key="kp"
-              size="small"
-              type="info"
-              effect="plain"
-            >
-              {{ kp }}
-            </el-tag>
+          <h4 class="text-xs font-semibold tracking-wide text-slate-800">命题属性</h4>
+          <dl class="mt-4 space-y-3 text-xs">
+            <div v-for="row in questionMetaRows" :key="row.label" class="flex items-baseline justify-between gap-4">
+              <dt class="shrink-0 text-slate-500">{{ row.label }}</dt>
+              <dd class="text-right font-medium text-slate-900" :class="row.mono ? 'tabular-nums' : ''">
+                {{ row.value }}
+              </dd>
+            </div>
+          </dl>
+
+          <div v-if="questionCompetencies.length > 0" class="mt-5 border-t border-slate-200/70 pt-4">
+            <h4 class="text-xs font-semibold tracking-wide text-slate-800">核心素养</h4>
+            <div class="mt-2.5 flex flex-wrap gap-1.5">
+              <span
+                v-for="comp in questionCompetencies"
+                :key="comp"
+                class="inline-flex items-center rounded-md border border-slate-200/80 bg-white px-2 py-0.5 text-xs text-slate-700"
+              >
+                {{ comp }}
+              </span>
+            </div>
           </div>
-        </div>
+
+          <div v-if="(question.knowledgePointNames?.length ?? 0) > 0" class="mt-5 border-t border-slate-200/70 pt-4">
+            <h4 class="text-xs font-semibold tracking-wide text-slate-800">关联知识点</h4>
+            <div class="mt-2.5 flex flex-wrap gap-1.5">
+              <span
+                v-for="kp in question.knowledgePointNames || []"
+                :key="kp"
+                class="inline-flex items-center rounded-md bg-slate-200/70 px-2 py-0.5 text-xs text-slate-800"
+              >
+                {{ kp }}
+              </span>
+            </div>
+          </div>
+        </aside>
       </template>
     </div>
 
     <template #footer>
-      <div class="flex items-center justify-between border-t border-slate-100 bg-slate-50 px-6 py-3">
-        <div class="flex flex-wrap items-center gap-2">
+      <div class="flex w-full items-center justify-between gap-3 border-t border-slate-100 bg-white px-6 py-3.5">
+        <div class="text-xs text-slate-400">
+          <span v-if="isEditing && isFormDirty">有尚未保存的修改</span>
+        </div>
+
+        <div v-if="isEditing" class="flex items-center gap-2.5">
+          <el-button class="detail-footer-btn" :disabled="saving" @click="handleCancelEdit">取消编辑</el-button>
+          <el-button
+            class="detail-footer-btn"
+            type="primary"
+            :loading="saving"
+            :disabled="Boolean(editFormRef?.uploadingField)"
+            @click="handleSaveEdit"
+          >
+            保存修改
+          </el-button>
+        </div>
+
+        <div v-else class="flex items-center gap-2.5">
+          <el-button class="detail-footer-btn" @click="requestClose">关闭</el-button>
+          <el-button v-if="canEditQuestion" class="detail-footer-btn" plain @click="handleEnterEdit">
+            <span class="flex items-center gap-1">
+              <square-pen :size="15" aria-hidden="true" /> 编辑试题
+            </span>
+          </el-button>
           <el-button
             v-if="question && !group"
-            size="small"
+            class="detail-footer-btn"
             :type="paperStore.hasQuestion(question.id) ? 'success' : 'primary'"
             :plain="!paperStore.hasQuestion(question.id)"
             @click="paperStore.toggleQuestion(question)"
           >
             <span v-if="paperStore.hasQuestion(question.id)" class="flex items-center gap-1">
-              <check-circle2 :size="14" aria-hidden="true" /> 已入篮
+              <check-circle2 :size="15" aria-hidden="true" /> 已入篮
             </span>
             <span v-else class="flex items-center gap-1">
-              <shopping-bag :size="14" aria-hidden="true" /> 加入试题篮
+              <shopping-bag :size="15" aria-hidden="true" /> 加入试题篮
             </span>
           </el-button>
         </div>
-        <el-button @click="handleClose">关闭</el-button>
       </div>
     </template>
   </el-dialog>
 </template>
+
+<style lang="scss">
+.question-detail-dialog {
+  display: flex !important;
+  flex-direction: column;
+  max-height: min(88dvh, 860px);
+
+  .el-dialog__body {
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* 仅对纯文字段落应用首行缩进两字符，避免图片段落发生偏移 */
+  .shared-material-prose p:not(:has(img)) {
+    text-indent: 2em;
+  }
+
+  .detail-footer-btn {
+    height: 36px !important;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+  }
+}
+</style>

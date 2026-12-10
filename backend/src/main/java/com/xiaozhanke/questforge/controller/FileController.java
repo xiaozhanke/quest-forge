@@ -1,13 +1,13 @@
 package com.xiaozhanke.questforge.controller;
 
 import com.xiaozhanke.questforge.constant.PermissionCode;
+import com.xiaozhanke.questforge.model.vo.FileUploadVO;
 import com.xiaozhanke.questforge.service.FileStorageService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.Resource;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -16,7 +16,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
@@ -56,18 +55,20 @@ public class FileController {
     /**
      * 上传文件
      */
-    @Operation(summary = "上传文件", description = "上传文件并保存文件记录")
-    @PreAuthorize("hasAuthority('" + PermissionCode.QUESTION_UPLOAD + "')")
+    @Operation(summary = "上传文件", description = "上传文件并保存文件记录，返回文件 ID 与访问路径")
+    @PreAuthorize("hasAnyAuthority('"
+            + PermissionCode.QUESTION_UPLOAD + "', '"
+            + PermissionCode.BANK_PERSONAL_MANAGE + "')")
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public ResponseEntity<Void> uploadFile(
+    public ResponseEntity<FileUploadVO> uploadFile(
             @Parameter(description = "文件", required = true) @RequestParam MultipartFile file) {
         Long fileId = fileStorageService.storeFile(file);
         URI location = ServletUriComponentsBuilder.fromCurrentRequest()
                 .path("/{id}")
                 .buildAndExpand(fileId)
                 .toUri();
-        return ResponseEntity.created(location).build();
+        return ResponseEntity.created(location)
+                .body(new FileUploadVO(fileId, "/api/files/" + fileId));
     }
 
 }

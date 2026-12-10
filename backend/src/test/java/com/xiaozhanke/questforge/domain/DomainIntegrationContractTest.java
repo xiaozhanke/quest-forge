@@ -9,6 +9,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -18,8 +19,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -135,6 +139,67 @@ class DomainIntegrationContractTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("APPROVED"));
 
+        // 仅更新所属大题标题与共享背景材料（不传 subQuestions）不应破坏子题归属
+        String updateGroupPayload = """
+                {
+                  "subject": "BIOLOGY",
+                  "grade": "GRADE_12",
+                  "title": "高寒草甸生态调控综合探究（修订版）",
+                  "sharedMaterial": "围栏封育 5 年后，群落演替趋势出现显著分化。",
+                  "contextType": "SOCIAL_PRODUCTION",
+                  "sourceYear": "2026",
+                  "sourceRegion": "上海市"
+                }
+                """;
+        mockMvc.perform(put("/api/v2/questions/groups/" + groupId)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(updateGroupPayload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("高寒草甸生态调控综合探究（修订版）"))
+                .andExpect(jsonPath("$.subQuestions.length()").value(1))
+                .andExpect(jsonPath("$.subQuestions[0].id").value(subQuestionId));
+
+        // 在线编辑子题内容、多维属性与知识点（含重复知识点 ID 去重，并回传 groupId 保持大题归属）
+        String updateQuestionPayload = """
+                {
+                  "groupId": %s,
+                  "subOrder": 1,
+                  "subject": "BIOLOGY",
+                  "grade": "GRADE_12",
+                  "questionType": "SINGLE_CHOICE",
+                  "stem": "修订后题干：围栏封育后群落丰富度显著提升的选项是（ ）。",
+                  "options": "{\\"A\\":\\"丰富度上升\\",\\"B\\":\\"丰富度下降\\"}",
+                  "answer": "A",
+                  "scoringRubric": "[{\\"point\\":\\"正确判断丰富度上升\\",\\"score\\":2}]",
+                  "analysis": "围栏封育减少放牧压力，物种丰富度上升。",
+                  "difficultyValue": 0.55,
+                  "difficultyLevel": "MEDIUM",
+                  "cognitiveLevel": "APPLY",
+                  "thinkingLevel": "LEVEL_3",
+                  "contextType": "SOCIAL_PRODUCTION",
+                  "coreCompetencies": "[\\"生命观念\\",\\"科学思维\\"]",
+                  "recommendedScore": 2.0,
+                  "sourceYear": "2026",
+                  "sourceRegion": "上海市",
+                  "status": "APPROVED",
+                  "knowledgePointIds": [32, 32]
+                }
+                """.formatted(groupId);
+        mockMvc.perform(put("/api/v2/questions/" + subQuestionId)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(updateQuestionPayload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.groupId").value(groupId))
+                .andExpect(jsonPath("$.groupTitle").value("高寒草甸生态调控综合探究（修订版）"))
+                .andExpect(jsonPath("$.questionType").value("SINGLE_CHOICE"))
+                .andExpect(jsonPath("$.stem").value("修订后题干：围栏封育后群落丰富度显著提升的选项是（ ）。"))
+                .andExpect(jsonPath("$.answer").value("A"))
+                .andExpect(jsonPath("$.cognitiveLevel").value("APPLY"))
+                .andExpect(jsonPath("$.knowledgePointIds.length()").value(1))
+                .andExpect(jsonPath("$.knowledgePointIds[0]").value(32));
+
         // 软删除情境题组后不可查询且数据库标记 deleted = 1
         mockMvc.perform(delete("/api/v2/questions/groups/" + groupId).with(csrf()))
                 .andExpect(status().isNoContent());
@@ -154,6 +219,30 @@ class DomainIntegrationContractTest {
         );
         assertThat(groupDeleted).isEqualTo(1);
         assertThat(questionDeleted).isEqualTo(1);
+    }
+
+    @Test
+    @WithMockUser(username = "researcher", authorities = {PermissionCode.BANK_PERSONAL_MANAGE})
+    void 题库管理员上传试题配图返回文件ID与访问路径() throws Exception {
+        byte[] pngHeader = new byte[]{(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'};
+        MockMultipartFile imageFile = new MockMultipartFile(
+                "file",
+                "diagram.png",
+                MediaType.IMAGE_PNG_VALUE,
+                pngHeader
+        );
+
+        MvcResult uploadResult = mockMvc.perform(multipart("/api/files")
+                        .file(imageFile)
+                        .with(csrf()))
+                .andExpect(status().isCreated())
+                .andExpect(header().exists("Location"))
+                .andExpect(jsonPath("$.id").isString())
+                .andExpect(jsonPath("$.url").isString())
+                .andReturn();
+
+        JsonNode body = objectMapper.readTree(uploadResult.getResponse().getContentAsString());
+        assertThat(body.get("url").asString()).isEqualTo("/api/files/" + body.get("id").asString());
     }
 
     @Test

@@ -40,6 +40,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -533,17 +534,23 @@ public class QuestionBankService {
             return;
         }
         questionKnowledgePointRepository.deleteByIdQuestionId(questionId);
+        // 显式 flush 确保旧关联先从数据库与持久化上下文移除，避免保留同一知识点时触发主键冲突
+        questionKnowledgePointRepository.flush();
         if (kpIds.isEmpty()) {
             return;
         }
-        List<QuestionKnowledgePoint> links = new ArrayList<>();
-        for (int i = 0; i < kpIds.size(); i++) {
-            Long kpId = kpIds.get(i);
-            if (kpId == null) {
-                continue;
+        Set<Long> uniqueKpIds = new LinkedHashSet<>();
+        for (Long kpId : kpIds) {
+            if (kpId != null) {
+                uniqueKpIds.add(kpId);
             }
-            BigDecimal weight = i == 0 ? BigDecimal.ONE : new BigDecimal("0.50");
+        }
+        List<QuestionKnowledgePoint> links = new ArrayList<>();
+        int index = 0;
+        for (Long kpId : uniqueKpIds) {
+            BigDecimal weight = index == 0 ? BigDecimal.ONE : new BigDecimal("0.50");
             links.add(new QuestionKnowledgePoint(new QuestionKnowledgePointId(questionId, kpId), weight));
+            index++;
         }
         if (!links.isEmpty()) {
             questionKnowledgePointRepository.saveAll(links);

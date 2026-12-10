@@ -223,6 +223,58 @@ export const usePaperStore = defineStore('paper', {
     },
 
     /**
+     * 同步已在线编辑保存的母题与可选所属大题信息，确保试题篮缓存一致
+     */
+    syncUpdatedQuestion(
+      updated: QuestionBankItem,
+      groupPatch?: { groupId: string; groupTitle: string; sharedMaterial: string } | null,
+    ) {
+      const targetUid = buildStandaloneUid(updated.id)
+      const standaloneIdx = this.items.findIndex((item) => item.uid === targetUid)
+      if (standaloneIdx > -1) {
+        const current = this.items[standaloneIdx]!
+        this.items[standaloneIdx] = {
+          ...current,
+          title: updated.stem,
+          subject: updated.subject,
+          grade: updated.grade,
+          questionType: updated.questionType,
+          difficultyLevel: updated.difficultyLevel ?? undefined,
+          difficultyValue: updated.difficultyValue,
+          cognitiveLevel: updated.cognitiveLevel ?? undefined,
+          contextType: updated.contextType ?? undefined,
+          coreCompetencies: parseCoreCompetencies(updated.coreCompetencies),
+          knowledgePointNames: updated.knowledgePointNames ?? [],
+          score: inferQuestionScore(updated),
+          question: updated,
+        }
+      }
+
+      if (groupPatch) {
+        for (let i = 0; i < this.items.length; i++) {
+          const item = this.items[i]!
+          if (item.itemType === 'STANDALONE' && item.question && 'groupId' in item.question) {
+            if (String(item.question.groupId) === String(groupPatch.groupId)) {
+              item.question = {
+                ...item.question,
+                groupTitle: groupPatch.groupTitle,
+                sharedMaterial: groupPatch.sharedMaterial,
+              }
+            }
+          } else if (item.itemType === 'GROUP' && String(item.id) === String(groupPatch.groupId) && item.group) {
+            item.title = groupPatch.groupTitle || item.title
+            item.group = {
+              ...item.group,
+              title: groupPatch.groupTitle,
+              sharedMaterial: groupPatch.sharedMaterial,
+              subQuestions: item.group.subQuestions.map((sub) => (sub.id === updated.id ? updated : sub)),
+            }
+          }
+        }
+      }
+    },
+
+    /**
      * 清空试题篮
      */
     clearBasket() {

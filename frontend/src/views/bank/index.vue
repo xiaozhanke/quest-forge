@@ -7,21 +7,24 @@ import {
   RotateCcw,
   ArrowUpDown,
   ShoppingBag,
+  Check,
   CheckCircle2,
   Layers,
   ChevronDown,
   ChevronUp,
   UploadCloud,
   BookOpen,
+  SquarePen,
   X,
 } from 'lucide-vue-next'
 import { deleteQuestionV2, getKnowledgePointTree, queryQuestionsV2 } from '@/api/question-bank'
-import type { KnowledgePointNode, QuestionBankItem, QuestionQuery } from '@/types/question'
+import type { KnowledgePointNode, QuestionBankItem, QuestionEditSaveResult, QuestionQuery } from '@/types/question'
 import type { PageParams } from '@/types/api'
 import PageEmptyState from '@/components/common/PageEmptyState.vue'
 import MarkdownRender from '@/components/markdown/MarkdownRender.vue'
 import PaperUpload from '@/views/paper/PaperUpload.vue'
 import QuestionDetailDialog from './QuestionDetailDialog.vue'
+import { useRouter } from 'vue-router'
 import { useInfiniteScroll } from '@vueuse/core'
 import { Grade, Subject } from '@/enums/modules/common'
 import {
@@ -34,17 +37,13 @@ import {
 import { PaperType } from '@/enums/modules/paper'
 import type { FormInstance, TreeInstance } from 'element-plus'
 import { usePaperStore } from '@/stores/paper'
-import {
-  formatCognitiveLabel,
-  getCognitiveBadgeClass,
-  getDifficultyBadgeClass,
-  parseQuestionOptions,
-} from '@/utils/question'
+import { formatCognitiveLabel, parseQuestionOptions } from '@/utils/question'
 
 defineOptions({
   name: 'QuestionManagement',
 })
 
+const router = useRouter()
 const paperStore = usePaperStore()
 
 // 原地导入试卷弹窗状态
@@ -74,6 +73,7 @@ const expandedMaterialIds = ref<Set<string>>(new Set())
 // 详情弹窗
 const detailVisible = ref(false)
 const detailQuestion = ref<QuestionBankItem | null>(null)
+const detailInitialMode = ref<'view' | 'edit'>('view')
 
 // 批量选择状态
 const selectedQuestionIds = ref<Set<string>>(new Set())
@@ -327,11 +327,36 @@ const toggleSelectQuestion = (id: string) => {
 }
 
 /**
- * 打开母题详情弹窗
+ * 打开母题详情或编辑弹窗
  */
-const openQuestionDetail = (q: QuestionBankItem) => {
+const openQuestionDetail = (q: QuestionBankItem, mode: 'view' | 'edit' = 'view') => {
   detailQuestion.value = q
+  detailInitialMode.value = mode
   detailVisible.value = true
+}
+
+/**
+ * 试题在线编辑保存后原地同步当前详情、列表卡片（含同大题其他子问）与试题篮缓存
+ */
+const handleQuestionUpdated = (result: QuestionEditSaveResult) => {
+  const { question: updated, groupPatch } = result
+  detailQuestion.value = updated
+
+  questions.value = questions.value.map((item) => {
+    if (item.id === updated.id) {
+      return updated
+    }
+    if (groupPatch && item.groupId != null && String(item.groupId) === String(groupPatch.groupId)) {
+      return {
+        ...item,
+        groupTitle: groupPatch.groupTitle,
+        sharedMaterial: groupPatch.sharedMaterial,
+      }
+    }
+    return item
+  })
+
+  paperStore.syncUpdatedQuestion(updated, groupPatch)
 }
 
 /**
@@ -743,28 +768,33 @@ onMounted(async () => {
       </search>
 
       <!-- 操作栏 -->
-      <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex flex-wrap items-center justify-between gap-2 transition-all duration-300 ease-in-out">
         <div class="flex flex-wrap items-center gap-2">
-          <label
-            for="bank-select-all"
-            class="group flex min-h-8 cursor-pointer items-center gap-2 rounded-lg px-1.5 transition-colors select-none hover:bg-black/5 [@media(pointer:coarse)]:min-h-11"
+          <button
+            type="button"
+            :aria-pressed="isAllSelected"
+            :disabled="questions.length === 0"
+            class="group flex cursor-pointer items-center gap-2 rounded-lg border-none bg-transparent p-1.5 transition-colors hover:bg-black/5 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:cursor-not-allowed disabled:opacity-50"
+            @click="handleSelectAll(!(isAllSelected || selectedQuestionIds.size > 0))"
           >
-            <input
-              id="bank-select-all"
-              type="checkbox"
-              class="qf-checkbox"
-              :checked="isAllSelected"
-              :indeterminate="isIndeterminate"
-              :disabled="questions.length === 0"
-              @change="handleSelectAll(($event.target as HTMLInputElement).checked)"
-            />
+            <div
+              class="relative flex h-5 w-5 items-center justify-center rounded transition-colors"
+              :class="
+                isAllSelected || isIndeterminate
+                  ? 'bg-brand-600 text-white'
+                  : 'group-hover:border-brand-400 border-2 border-slate-300 bg-white'
+              "
+            >
+              <check v-if="isAllSelected" :size="14" :stroke-width="3" aria-hidden="true" />
+              <div v-else-if="isIndeterminate" class="h-0.5 w-3 bg-white"></div>
+            </div>
             <span
               class="text-sm font-medium transition-colors"
               :class="selectedQuestionIds.size > 0 ? 'text-brand-600' : 'text-slate-600 group-hover:text-slate-900'"
             >
               全选
             </span>
-          </label>
+          </button>
 
           <div class="h-4 w-px bg-slate-200"></div>
 
@@ -797,7 +827,7 @@ onMounted(async () => {
             type="danger"
             size="small"
             plain
-            class="ml-1"
+            class="ml-2"
             @click="handleBatchDelete"
           >
             <div class="flex items-center gap-1">
@@ -807,14 +837,21 @@ onMounted(async () => {
           </el-button>
         </div>
 
-      <div class="flex items-center gap-3">
-        <span
+      <div class="flex items-center gap-2.5">
+        <el-button
           v-if="paperStore.count > 0"
-          class="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-600 shadow-2xs"
+          plain
+          size="small"
+          class="px-3!"
+          @click="router.push('/studio')"
         >
-          试题篮已选 <span class="text-brand-600 font-mono font-bold tabular-nums">{{ paperStore.count }}</span> 项
-          <span v-if="paperStore.totalScore > 0" class="tabular-nums">（约 {{ paperStore.totalScore }} 分）</span>
-        </span>
+          <span class="flex items-center gap-1.5">
+            <shopping-bag :size="14" aria-hidden="true" />
+            <span>
+              试题篮已选 <span class="text-brand-600 font-mono font-bold tabular-nums">{{ paperStore.count }}</span> 项
+            </span>
+          </span>
+        </el-button>
 
         <el-select
           v-model="pageParams.sort"
@@ -870,38 +907,48 @@ onMounted(async () => {
                   {{ questionIndex + 1 }}.
                 </button>
                 <span
-                  class="inline-flex items-center rounded-md border border-brand-200/70 bg-brand-50/70 px-2 py-0.5 text-xs font-medium text-brand-700"
+                  class="inline-flex items-center rounded-md border border-slate-200/80 bg-slate-100/90 px-2 py-0.5 text-xs font-semibold text-slate-700"
                 >
                   {{ $formatEnumLabel(QuestionType.Map, question.questionType) }}
                 </span>
                 <span
                   v-if="question.difficultyLevel"
-                  class="inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium"
-                  :class="getDifficultyBadgeClass(question.difficultyLevel)"
+                  class="inline-flex items-center rounded-md border border-slate-200/80 bg-white px-2 py-0.5 text-xs font-normal text-slate-600"
                 >
                   {{ $formatEnumLabel(DifficultyLevel.Map, question.difficultyLevel) }}
                 </span>
                 <span
                   v-if="question.cognitiveLevel"
-                  class="inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium"
-                  :class="getCognitiveBadgeClass(question.cognitiveLevel)"
+                  class="inline-flex items-center rounded-md border border-slate-200/80 bg-white px-2 py-0.5 text-xs font-normal text-slate-600"
                 >
                   {{ formatCognitiveLabel(question.cognitiveLevel) }}
                 </span>
               </div>
             </div>
 
-            <button
-              type="button"
-              :aria-label="`删除第 ${questionIndex + 1} 题`"
-              class="flex min-h-6 min-w-6 shrink-0 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-slate-400 opacity-0 transition-[color,opacity] group-focus-within:opacity-100 group-hover:opacity-100 hover:text-red-500 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 [@media(hover:none)]:opacity-100"
-              @click="handleDeleteQuestion(question)"
-            >
-              <trash2 :size="15" aria-hidden="true" />
-            </button>
+            <div class="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                :aria-label="`编辑第 ${questionIndex + 1} 题`"
+                title="编辑试题"
+                class="flex min-h-6 min-w-6 shrink-0 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-slate-400 opacity-0 transition-[color,opacity] group-focus-within:opacity-100 group-hover:opacity-100 hover:text-brand-600 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 [@media(hover:none)]:opacity-100"
+                @click="openQuestionDetail(question, 'edit')"
+              >
+                <square-pen :size="15" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                :aria-label="`删除第 ${questionIndex + 1} 题`"
+                title="删除试题"
+                class="flex min-h-6 min-w-6 shrink-0 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-slate-400 opacity-0 transition-[color,opacity] group-focus-within:opacity-100 group-hover:opacity-100 hover:text-red-500 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 [@media(hover:none)]:opacity-100"
+                @click="handleDeleteQuestion(question)"
+              >
+                <trash2 :size="15" aria-hidden="true" />
+              </button>
+            </div>
           </header>
 
-          <!-- 所属情境折叠材料（原生按钮触发，支持键盘展开与无障碍状态宣告） -->
+          <!-- 所属大题折叠材料（原生按钮触发，支持键盘展开与无障碍状态宣告） -->
           <div
             v-if="question.groupId || question.groupTitle || question.sharedMaterial"
             class="mt-2.5 rounded-lg border border-slate-200/70 bg-slate-50/60 text-xs"
@@ -909,15 +956,15 @@ onMounted(async () => {
             <button
               type="button"
               :aria-expanded="expandedMaterialIds.has(question.id)"
-              class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border-none bg-transparent px-3 py-1.5 text-left font-medium text-slate-700 transition-colors hover:bg-slate-100/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+              class="group/mat flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border-none bg-transparent px-3 py-1.5 text-left font-medium text-slate-700 transition-colors hover:bg-slate-100/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
               @click="toggleMaterialExpand(question.id)"
             >
               <span class="flex min-w-0 items-center gap-1.5 truncate">
-                <layers :size="13" class="text-brand-600 shrink-0" aria-hidden="true" />
-                <span class="truncate">所属情境：{{ question.groupTitle || '综合大题' }}</span>
+                <layers :size="13" class="shrink-0 text-slate-400" aria-hidden="true" />
+                <span class="truncate">所属大题：{{ question.groupTitle || '综合大题' }}</span>
                 <span v-if="question.subOrder" class="font-mono text-slate-500 tabular-nums">第({{ question.subOrder }})问</span>
               </span>
-              <span class="flex shrink-0 items-center gap-0.5 text-brand-600">
+              <span class="flex shrink-0 items-center gap-0.5 text-slate-500 transition-colors group-hover/mat:text-brand-600">
                 <span>{{ expandedMaterialIds.has(question.id) ? '收起材料' : '预览材料' }}</span>
                 <chevron-up v-if="expandedMaterialIds.has(question.id)" :size="13" aria-hidden="true" />
                 <chevron-down v-else :size="13" aria-hidden="true" />
@@ -1045,8 +1092,13 @@ onMounted(async () => {
       </page-empty-state>
     </div>
 
-    <!-- 详情弹窗 -->
-    <question-detail-dialog v-model="detailVisible" :question="detailQuestion" />
+    <!-- 详情 / 在线编辑弹窗 -->
+    <question-detail-dialog
+      v-model="detailVisible"
+      :question="detailQuestion"
+      :initial-mode="detailInitialMode"
+      @updated="handleQuestionUpdated"
+    />
 
     <!-- 原地导入试卷弹窗 -->
     <paper-upload v-model="uploadVisible" @success="handleImportSuccess" />
@@ -1198,6 +1250,7 @@ onMounted(async () => {
 
 .bank-card {
   position: relative;
+  isolation: isolate;
   content-visibility: auto;
   contain-intrinsic-size: auto 200px;
 
@@ -1210,6 +1263,7 @@ onMounted(async () => {
       content: '';
       position: absolute;
       inset: 0;
+      z-index: 1;
     }
   }
 
@@ -1225,7 +1279,7 @@ onMounted(async () => {
 
   :is(button:not(.bank-card-trigger), a, input, label) {
     position: relative;
-    z-index: 1;
+    z-index: 2;
   }
 }
 
