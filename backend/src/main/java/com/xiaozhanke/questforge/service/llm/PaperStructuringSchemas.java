@@ -56,6 +56,7 @@ public final class PaperStructuringSchemas {
                 "FINAL", "MIDTERM", "MONTHLY", "UNIT", "SYNC", "ACADEMIC",
                 "START", "QUALIFYING_EXAM", "GRADING_EXAM"
         )));
+        props.put("examNotice", nullableType("string"));
         return strictObject(props);
     }
 

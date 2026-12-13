@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useRouter } from 'vue-router'
+import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import {
   Activity,
   AlertTriangle,
@@ -8,38 +8,62 @@ import {
   ArrowUp,
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
+  Copy,
   Download,
+  Eye,
+  EyeOff,
   FileCheck,
+  FilePlus2,
+  FileSearch,
   FileSpreadsheet,
   FileText,
   Layers,
+  List,
   ListPlus,
+  Loader2,
+  Lock,
   MoreVertical,
+  Pencil,
   Plus,
+  RotateCcw,
   Save,
-  Send,
-  ShieldCheck,
   ShoppingBag,
+  SquarePen,
   TableProperties,
   Trash2,
   X,
 } from 'lucide-vue-next'
 import {
+  clonePaper,
   createPaper,
   exportPaperDocument,
   getPaper,
   getPaperItems,
   getPaperPage,
   savePaperItems,
-  updatePaperStatus,
 } from '@/api/paper'
 import { getPaperSpecification } from '@/api/blueprint'
+import {
+  createQuestionV2,
+  getQuestionGroup,
+  getQuestionGroupUsage,
+  getQuestionUsage,
+  updateQuestionGroup,
+  updateQuestionV2,
+} from '@/api/question-bank'
+import { getRegionTree } from '@/api/system'
 import { usePaperStore, type PaperBasketItem } from '@/stores/paper'
 import PageEmptyState from '@/components/common/PageEmptyState.vue'
 import MarkdownRender from '@/components/markdown/MarkdownRender.vue'
+import PaperDetail from '@/views/paper/PaperDetail.vue'
+import QuestionDetailDialog from '@/views/bank/QuestionDetailDialog.vue'
+import CreatePaperDialog from './CreatePaperDialog.vue'
 import ManualQuestionDialog from './ManualQuestionDialog.vue'
-import { Grade, ReviewStatus, Subject } from '@/enums/modules/common'
+import MaterialEditDialog from './MaterialEditDialog.vue'
+import PaperCanvasHeader from './PaperCanvasHeader.vue'
+import { Subject } from '@/enums/modules/common'
 import { PaperType } from '@/enums/modules/paper'
 import { DifficultyLevel, QuestionType } from '@/enums/modules/question'
 import type {
@@ -53,10 +77,21 @@ import type {
   SpecificationTable,
   SubItemOverride,
 } from '@/types/paper'
-import type { QuestionBankItem, QuestionGroup } from '@/types/question'
+import type {
+  QuestionBankItem,
+  QuestionEditSaveResult,
+  QuestionGroup,
+  QuestionSavePayload,
+  QuestionUsage,
+} from '@/types/question'
+import type { RegionOption } from '@/types/region'
 import { saveBlobResponse } from '@/utils/file'
-import { formatCognitiveLabel, parseCoreCompetencies, parseQuestionOptions } from '@/utils/question'
-import type { FormInstance, FormRules } from 'element-plus'
+import {
+  formatCognitiveLabel,
+  parseCoreCompetencies,
+  parseQuestionOptions,
+  parseScoringRubric,
+} from '@/utils/question'
 
 defineOptions({
   name: 'SpecComposePane',
@@ -74,6 +109,13 @@ const router = useRouter()
 const paperStore = usePaperStore()
 
 // --- 本地编排数据结构 ---
+interface LocalSubOverride {
+  score: number
+  hidden: boolean
+  /** 本卷写时复制替换后的新子题 ID（仅替换该槽位，不复制未修改的其他子问） */
+  replacementQuestionId?: string
+}
+
 interface LocalComposeItem {
   localKey: string
   id?: string
@@ -89,10 +131,15 @@ interface LocalComposeItem {
   cognitiveLevel?: string | null
   coreCompetencies: string[]
   knowledgePointNames: string[]
-  subItemOverrides: Record<string, number>
+  subItemOverrides: Record<string, LocalSubOverride>
+  /** 本卷覆写的情境题组标题（不修改题库原大题） */
+  overrideTitle?: string | null
+  /** 本卷覆写的情境题组开篇共享背景材料（不修改题库原大题） */
+  overrideSharedMaterial?: string | null
   question?: QuestionBankItem | null
   group?: QuestionGroup | null
-  expanded?: boolean
+  /** 大纲模式下是否展开题组子问 */
+  outlineExpanded?: boolean
 }
 
 interface LocalComposeSection {
@@ -103,22 +150,49 @@ interface LocalComposeSection {
   items: LocalComposeItem[]
 }
 
-// --- 状态定义 ---
+// --- 页面与试卷编排状态 ---
 const loadingPapers = ref(false)
 const loadingWorkspace = ref(false)
 const savingItems = ref(false)
+const autoSaveStatus = ref<'idle' | 'saving' | 'saved' | 'error'>('idle')
+const lastSavedTimeText = ref('')
+const cloningPaper = ref(false)
 const exportingType = ref<PaperExportType | null>(null)
 const dirty = ref(false)
 
+let autoSaveTimer: ReturnType<typeof setTimeout> | null = null
+let activeSavePromise: Promise<boolean> | null = null
+let needsResaveAfterCurrent = false
+let suppressAutoSaveWatch = false
+
 const paperList = ref<Paper[]>([])
+const regionOptions = ref<RegionOption[]>([])
 const selectedPaperId = ref<string>('')
 const currentPaper = ref<Paper | null>(null)
 const sections = ref<LocalComposeSection[]>([])
 const targetSectionKey = ref<string>('')
 
+// 卷头可编辑字段（随保存编排一并持久化）
+const draftTitle = ref('')
+const draftRegion = ref('')
+const draftFullScore = ref(100)
+const draftDuration = ref(60)
+const draftExamNotice = ref('')
+
+// 画布展示模式：paper（连续纸质卷面） | outline（紧凑大纲调序）
+const viewMode = ref<'paper' | 'outline'>('paper')
+const showAnswers = ref(false)
+
 const specTable = ref<SpecificationTable | null>(null)
 const showSpecDrawer = ref(false)
 const showSpecRowsDialog = ref(false)
+const previewDialogVisible = ref(false)
+const openingPreview = ref(false)
+
+// 新建试卷弹窗状态
+const createDialogVisible = ref(false)
+const creatingPaper = ref(false)
+const includeBasketInNewPaper = ref(true)
 
 // 手动编写新题弹窗状态
 const manualDialogVisible = ref(false)
@@ -126,6 +200,12 @@ const manualTargetSectionKey = ref('')
 const manualTargetSection = computed(
   () => sections.value.find((s) => s.localKey === manualTargetSectionKey.value) ?? sections.value[0] ?? null,
 )
+
+// 试题详情 / 在线编辑弹窗状态
+const detailDialogVisible = ref(false)
+const detailQuestion = ref<QuestionBankItem | null>(null)
+const detailGroup = ref<QuestionGroup | null>(null)
+const detailInitialMode = ref<'view' | 'edit'>('view')
 
 // 左侧原题卡片展开状态与真实溢出测量映射
 const BASKET_COLLAPSED_MAX_HEIGHT = 112
@@ -170,25 +250,29 @@ const setBasketInnerRef = (uid: string, el: unknown) => {
   }
 }
 
-// 新建试卷弹窗
-const createDialogVisible = ref(false)
-const createFormRef = ref<FormInstance>()
-const creatingPaper = ref(false)
-const includeBasketInNewPaper = ref(true)
-const createForm = reactive<PaperForm>({
-  title: '',
-  subject: 'BIOLOGY',
-  grade: 'GRADE_12',
-  paperType: 'MOCK',
-  fullScore: 100,
-  duration: 60,
-  year: String(new Date().getFullYear()),
-  region: '上海市',
-  sourceType: 'COMPOSED',
+// --- 归档只读状态与下拉选项 ---
+const isPaperReadonly = computed(() => {
+  if (!currentPaper.value) return false
+  return currentPaper.value.sourceType === 'UPLOAD' || currentPaper.value.status === 'PUBLISHED'
 })
-const createFormRules = reactive<FormRules<PaperForm>>({
-  title: [{ required: true, message: '请输入试卷标题', trigger: 'blur' }],
-  subject: [{ required: true, message: '请选择学科', trigger: 'change' }],
+
+const readonlyReason = computed(() => {
+  if (!currentPaper.value) return ''
+  if (currentPaper.value.sourceType === 'UPLOAD') {
+    return '历史上传原卷已归档只读，不可直接修改编排；如需改编，请另存为新组卷。'
+  }
+  return '该试卷已发布归档处于只读状态，不可直接修改编排；如需二次改编，请另存为新组卷。'
+})
+
+/**
+ * 顶部下拉仅列出自组卷；若从试卷管理页跳转查看了某份上传原卷，则将其临时置顶回显避免下拉显示空白
+ */
+const selectorPaperOptions = computed<Paper[]>(() => {
+  const cur = currentPaper.value
+  if (cur && !paperList.value.some((p) => p.id === cur.id)) {
+    return [cur, ...paperList.value]
+  }
+  return paperList.value
 })
 
 const localTotalScore = computed(() =>
@@ -203,11 +287,11 @@ const localTotalItems = computed(() =>
 )
 
 const targetFullScore = computed(() => {
-  return specTable.value?.targetFullScore ?? currentPaper.value?.fullScore ?? 100
+  return draftFullScore.value || specTable.value?.targetFullScore || currentPaper.value?.fullScore || 100
 })
 
 const specTotalScore = computed(() => {
-  return specTable.value?.actualTotalScore ?? localTotalScore.value
+  return dirty.value ? localTotalScore.value : (specTable.value?.actualTotalScore ?? localTotalScore.value)
 })
 
 const specEstimatedP = computed(() => {
@@ -215,27 +299,15 @@ const specEstimatedP = computed(() => {
   return typeof val === 'number' ? val.toFixed(2) : '-'
 })
 
-// 规范化难易度分布列表
-const normalizedDifficultyStats = computed<DimensionStatItem[]>(() => {
-  return specTable.value?.difficultyStats ?? []
-})
-
-// 规范化认知水平分布列表
-const normalizedCognitiveStats = computed<DimensionStatItem[]>(() => {
-  return specTable.value?.cognitiveStats ?? []
-})
-
-// 规范化核心素养覆盖度列表
+const normalizedDifficultyStats = computed<DimensionStatItem[]>(() => specTable.value?.difficultyStats ?? [])
+const normalizedCognitiveStats = computed<DimensionStatItem[]>(() => specTable.value?.cognitiveStats ?? [])
 const normalizedCompetencyCoverage = computed<Array<{ name: string; count: number }>>(() => {
   const raw = specTable.value?.competencyStats ?? []
   return raw.map((item) => ({ name: item.label || item.code, count: item.questionCount ?? 0 }))
 })
 
-// 解析当前试卷已绑定的蓝图配置
 const currentBlueprintConfig = computed<BlueprintConfig | null>(() => {
-  if (specTable.value?.blueprintConfig) {
-    return specTable.value.blueprintConfig
-  }
+  if (specTable.value?.blueprintConfig) return specTable.value.blueprintConfig
   if (!currentPaper.value?.blueprintConfig) return null
   try {
     return JSON.parse(currentPaper.value.blueprintConfig) as BlueprintConfig
@@ -244,7 +316,7 @@ const currentBlueprintConfig = computed<BlueprintConfig | null>(() => {
   }
 })
 
-// 实时汇总右侧当前试卷已编排的题目/题组唯一键，用于左侧原题“已在卷中”实时识别
+// 实时汇总右侧当前试卷已编排的题目/题组唯一键
 const composedItemKeys = computed(() => {
   const keys = new Set<string>()
   for (const sec of sections.value) {
@@ -263,7 +335,6 @@ const isBasketItemInPaper = (item: PaperBasketItem) => {
   return Boolean(selectedPaperId.value) && composedItemKeys.value.has(item.uid)
 }
 
-// 左侧尚有未入卷的题目数量
 const pendingBasketCount = computed(() => {
   if (!selectedPaperId.value) return paperStore.count
   return paperStore.items.filter((item) => !composedItemKeys.value.has(item.uid)).length
@@ -272,12 +343,9 @@ const pendingBasketCount = computed(() => {
 let uidCounter = 1
 const nextKey = (prefix: string) => `${prefix}_${Date.now()}_${uidCounter++}`
 
-/**
- * 解析子题分值覆写映射（兼容 { score, hidden } 对象与数字格式）
- */
 const parseSubOverrides = (
   raw?: string | Record<string, SubItemOverride | number> | null,
-): Record<string, number> => {
+): Record<string, LocalSubOverride> => {
   if (!raw) return {}
   let source: Record<string, unknown>
   if (typeof raw === 'string') {
@@ -289,22 +357,135 @@ const parseSubOverrides = (
   } else {
     source = raw as Record<string, unknown>
   }
-  const out: Record<string, number> = {}
+  const out: Record<string, LocalSubOverride> = {}
   Object.entries(source).forEach(([k, v]) => {
-    if (v && typeof v === 'object' && 'score' in v) {
-      out[k] = Number((v as SubItemOverride).score) || 0
+    if (v && typeof v === 'object') {
+      const ov = v as SubItemOverride
+      out[k] = {
+        score: Number(ov.score ?? 0) || 0,
+        hidden: Boolean(ov.hidden),
+        replacementQuestionId: ov.replacementQuestionId ? String(ov.replacementQuestionId) : undefined,
+      }
     } else {
-      out[k] = Number(v) || 0
+      out[k] = {
+        score: Number(v) || 0,
+        hidden: false,
+      }
     }
   })
   return out
 }
 
-/**
- * 为尚未启用 ES2023 lib 的 TypeScript 环境补充原生 Array.prototype.toSorted 类型定义
- */
+const getSubSlotKey = (sub: QuestionBankItem): string => String(sub.originalSubQuestionId ?? sub.id)
+
+const isSubHidden = (item: LocalComposeItem, slotKey: string): boolean => {
+  return Boolean(item.subItemOverrides[slotKey]?.hidden)
+}
+
+const getVisibleSubQuestions = (item: LocalComposeItem): QuestionBankItem[] => {
+  const subs = item.group?.subQuestions ?? []
+  return subs.filter((sub) => !isSubHidden(item, getSubSlotKey(sub)))
+}
+
+const getHiddenSubQuestions = (item: LocalComposeItem): QuestionBankItem[] => {
+  const subs = item.group?.subQuestions ?? []
+  return subs.filter((sub) => isSubHidden(item, getSubSlotKey(sub)))
+}
+
+const getSubScore = (item: LocalComposeItem, sub: QuestionBankItem) => {
+  const ov = item.subItemOverrides[getSubSlotKey(sub)]
+  return ov !== undefined ? ov.score : Number(sub.recommendedScore ?? 2)
+}
+
+const recalcGroupScore = (item: LocalComposeItem) => {
+  if (!item.group?.subQuestions) return
+  item.score = getVisibleSubQuestions(item).reduce((sum, sub) => sum + getSubScore(item, sub), 0)
+}
+
 const withToSorted = <T>(arr: readonly T[]) =>
   arr as readonly T[] & { toSorted(compareFn?: (a: T, b: T) => number): T[] }
+
+/**
+ * 去除大题前缀序号（如“一、”“二、”“第 1 大题”）以便与唯一情境题组标题智能去重
+ */
+const stripSectionOrdinal = (name?: string) => {
+  if (!name) return ''
+  return name
+    .trim()
+    .replace(/^[一二三四五六七八九十百]+[、.．\s]+/, '')
+    .replace(/^第\s*\d+\s*大题[:：、.\s]*/, '')
+    .trim()
+}
+
+/**
+ * 判断某大题是否仅包含 1 个同名情境题组（如上海生物“五道大题”模式），若是则在卷面视图中合并标题层
+ */
+const isMergedSingleGroupSection = (sec: LocalComposeSection): boolean => {
+  if (sec.items.length !== 1) return false
+  const only = sec.items[0]
+  if (!only || only.itemType !== 'GROUP') return false
+  const secTitle = stripSectionOrdinal(sec.name)
+  const groupTitle = (only.group?.title || only.title || '').trim()
+  if (!secTitle || !groupTitle) return false
+  return secTitle === groupTitle || secTitle.includes(groupTitle) || groupTitle.includes(secTitle)
+}
+
+/**
+ * 统计单个大题下展开后的总小题数（自动跳过本卷隐藏子问）与总分
+ */
+const getSectionQuestionCount = (sec: LocalComposeSection) => {
+  return sec.items.reduce((sum, item) => {
+    if (item.itemType === 'GROUP' && item.group?.subQuestions?.length) {
+      return sum + getVisibleSubQuestions(item).length
+    }
+    return sum + 1
+  }, 0)
+}
+
+const getSectionTotalScore = (sec: LocalComposeSection) => {
+  return sec.items.reduce((sum, item) => sum + (Number(item.score) || 0), 0)
+}
+
+/**
+ * 清理 Markdown/LaTeX 符号生成干净的大纲单行摘要
+ */
+const toPlainSummary = (raw?: string | null) => {
+  if (!raw) return '（无题干内容）'
+  return raw
+    .replace(/!\[[^\]]*\]\([^)]+\)/g, '[图]')
+    .replace(/[#>*_`~]/g, '')
+    .replace(/\|/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/**
+ * 组装卷面全局连续题号映射（独立题与题组可见子问顺延编号 1, 2, 3...）
+ */
+const paperQuestionNoMap = computed(() => {
+  const map = new Map<string, number>()
+  let seq = 1
+  for (const sec of sections.value) {
+    for (const item of sec.items) {
+      if (item.itemType === 'GROUP' && item.group?.subQuestions?.length) {
+        for (const sub of getVisibleSubQuestions(item)) {
+          map.set(`${item.localKey}:${sub.id}`, seq++)
+        }
+      } else {
+        map.set(item.localKey, seq++)
+      }
+    }
+  }
+  return map
+})
+
+const getStandalonePaperNo = (item: LocalComposeItem) => {
+  return paperQuestionNoMap.value.get(item.localKey) ?? item.displayNo
+}
+
+const getSubPaperNo = (item: LocalComposeItem, sub: QuestionBankItem, fallbackIdx: number) => {
+  return paperQuestionNoMap.value.get(`${item.localKey}:${sub.id}`) ?? (sub.subOrder ?? fallbackIdx + 1)
+}
 
 /**
  * 将后端 Paper + PaperItemView 组装为可编辑的大题栏目与编排列表
@@ -318,7 +499,7 @@ const buildLocalSections = (paper: Paper, items: PaperItemView[]) => {
       localKey: nextKey('sec'),
       id: sec.id,
       name: sec.name || '未命名大题',
-      description: sec.description || '',
+      description: sec.material || sec.description || '',
       items: [],
     })
   }
@@ -373,9 +554,11 @@ const buildLocalSections = (paper: Paper, items: PaperItemView[]) => {
       coreCompetencies: competencies,
       knowledgePointNames: kpNames,
       subItemOverrides: subOverrides,
+      overrideTitle: item.overrideTitle ?? null,
+      overrideSharedMaterial: item.overrideSharedMaterial ?? null,
       question: q,
       group: g,
-      expanded: false,
+      outlineExpanded: true,
     })
   }
 
@@ -392,12 +575,24 @@ const buildLocalSections = (paper: Paper, items: PaperItemView[]) => {
   targetSectionKey.value = list[0]?.localKey ?? ''
 }
 
+const syncDraftHeaderFromPaper = (paper: Paper | null) => {
+  draftTitle.value = paper?.title ?? ''
+  draftRegion.value = paper?.region ?? ''
+  draftFullScore.value = Number(paper?.fullScore ?? 100)
+  draftDuration.value = Number(paper?.duration ?? 60)
+  draftExamNotice.value = paper?.examNotice ?? ''
+}
+
 /**
  * 加载试卷详情、编排项与实时细目表
  */
 const loadPaperWorkspace = async (id: string) => {
+  clearAutoSaveTimer()
+  autoSaveStatus.value = 'idle'
+  lastSavedTimeText.value = ''
   if (!id) {
     currentPaper.value = null
+    syncDraftHeaderFromPaper(null)
     sections.value = []
     targetSectionKey.value = ''
     specTable.value = null
@@ -406,6 +601,7 @@ const loadPaperWorkspace = async (id: string) => {
   }
 
   loadingWorkspace.value = true
+  suppressAutoSaveWatch = true
   try {
     const [paper, composition] = await Promise.all([getPaper(id), getPaperItems(id).catch(() => null)])
     const mergedPaper: Paper =
@@ -413,6 +609,7 @@ const loadPaperWorkspace = async (id: string) => {
         ? { ...paper, sections: composition.sections }
         : paper
     currentPaper.value = mergedPaper
+    syncDraftHeaderFromPaper(mergedPaper)
     buildLocalSections(mergedPaper, composition?.items ?? [])
     dirty.value = false
 
@@ -421,12 +618,12 @@ const loadPaperWorkspace = async (id: string) => {
     ElMessage.error('加载试卷编排数据失败')
   } finally {
     loadingWorkspace.value = false
+    void nextTick(() => {
+      suppressAutoSaveWatch = false
+    })
   }
 }
 
-/**
- * 刷新多维细目表校验统计
- */
 const refreshSpecification = async (id: string) => {
   try {
     specTable.value = await getPaperSpecification(id)
@@ -436,13 +633,19 @@ const refreshSpecification = async (id: string) => {
 }
 
 /**
- * 加载可选试卷列表
+ * 加载可选自组卷列表（排除历史上传原卷 UPLOAD）及上海地区树
  */
 const loadBaseData = async () => {
   loadingPapers.value = true
   try {
-    const paperRes = await getPaperPage({ page: 0, size: 50, sort: 'createTime,desc' })
+    const [paperRes, regions] = await Promise.all([
+      getPaperPage({ page: 0, size: 50, sort: 'updateTime,desc', excludeSourceType: 'UPLOAD' }),
+      regionOptions.value.length > 0 ? Promise.resolve(regionOptions.value) : getRegionTree().catch(() => []),
+    ])
     paperList.value = paperRes.content ?? []
+    if (regions.length > 0) {
+      regionOptions.value = regions
+    }
   } finally {
     loadingPapers.value = false
   }
@@ -450,19 +653,97 @@ const loadBaseData = async () => {
 
 const handleSelectPaper = async (id?: string) => {
   const nextId = id ?? ''
+  if (nextId !== selectedPaperId.value && (dirty.value || activeSavePromise)) {
+    const saved = await flushPendingSave()
+    if (!saved) {
+      try {
+        await ElMessageBox.confirm(
+          '当前试卷仍有未保存的修改且自动保存失败，确定放弃修改并切换试卷吗？',
+          '切换试卷确认',
+          {
+            type: 'warning',
+            confirmButtonText: '放弃修改并切换',
+            cancelButtonText: '留在当前试卷',
+          },
+        )
+      } catch {
+        return
+      }
+    }
+  }
   selectedPaperId.value = nextId
   emit('selectPaper', nextId)
   await loadPaperWorkspace(nextId)
 }
 
 /**
- * 将试题篮条目转换为本地编排项
+ * 将归档只读卷（上传原卷或已发布卷）一键深拷贝另存为可编辑的新组卷
  */
+const handleCloneCurrentPaper = async () => {
+  if (!currentPaper.value) return
+  cloningPaper.value = true
+  try {
+    const cloned = await clonePaper(currentPaper.value.id)
+    ElMessage.success(`已另存为可编辑新组卷「${cloned.title}」`)
+    await loadBaseData()
+    await handleSelectPaper(cloned.id)
+  } catch (error) {
+    console.error('复制试卷失败:', error)
+  } finally {
+    cloningPaper.value = false
+  }
+}
+
+// --- 左侧已选原题入卷交互 ---
+const upgradingBasketUids = ref<Set<string>>(new Set())
+
+const getBasketStandaloneGroupId = (item: PaperBasketItem): string | null => {
+  if (item.itemType !== 'STANDALONE' || !item.question || !('groupId' in item.question)) return null
+  return item.question.groupId ? String(item.question.groupId) : null
+}
+
+const getBasketStandaloneGroupTitle = (item: PaperBasketItem): string => {
+  if (item.itemType !== 'STANDALONE' || !item.question || !('groupTitle' in item.question)) return ''
+  return item.question.groupTitle || '综合大题'
+}
+
+/**
+ * 将左侧某道带所属大题的单题一键升级为完整情境大题（自动带入开篇材料、阶段性材料与全部子问）
+ */
+const handleUpgradeBasketToGroup = async (item: PaperBasketItem) => {
+  const groupId = getBasketStandaloneGroupId(item)
+  if (!groupId || upgradingBasketUids.value.has(item.uid)) return
+  const nextSet = new Set(upgradingBasketUids.value)
+  nextSet.add(item.uid)
+  upgradingBasketUids.value = nextSet
+  try {
+    const group = await getQuestionGroup(groupId)
+    paperStore.upgradeQuestionToGroup(item.id, group)
+  } catch {
+    ElMessage.error('加载完整大题信息失败')
+  } finally {
+    const after = new Set(upgradingBasketUids.value)
+    after.delete(item.uid)
+    upgradingBasketUids.value = after
+  }
+}
+
+const isPlaceholderSectionName = (name: string) => {
+  const clean = stripSectionOrdinal(name)
+  return !clean || clean === '试题部分' || clean === '综合试题' || clean === '综合编排区' || clean === '未命名大题'
+}
+
+const buildOrderedSectionTitle = (index: number, rawTitle: string) => {
+  const clean = stripSectionOrdinal(rawTitle) || '综合试题'
+  const prefix = CHINESE_NUMBERS[index] ? `${CHINESE_NUMBERS[index]}、` : `第 ${index + 1} 大题 `
+  return `${prefix}${clean}`
+}
+
 const convertBasketItemToLocal = (basketItem: PaperBasketItem, displayNo: string): LocalComposeItem => {
-  const subOverrides: Record<string, number> = {}
+  const subOverrides: Record<string, LocalSubOverride> = {}
   if (basketItem.itemType === 'GROUP' && basketItem.group?.subQuestions) {
     for (const sub of basketItem.group.subQuestions) {
-      subOverrides[sub.id] = Number(sub.recommendedScore) || 2
+      subOverrides[sub.id] = { score: Number(sub.recommendedScore) || 2, hidden: false }
     }
   }
   const q = basketItem.question
@@ -483,13 +764,10 @@ const convertBasketItemToLocal = (basketItem: PaperBasketItem, displayNo: string
     subItemOverrides: subOverrides,
     question: q && 'aiAnnotated' in q ? q : null,
     group: basketItem.group ?? null,
-    expanded: false,
+    outlineExpanded: true,
   }
 }
 
-/**
- * 获取或初始化当前目标大题
- */
 const resolveTargetSection = (): LocalComposeSection => {
   let targetSec = sections.value.find((s) => s.localKey === targetSectionKey.value) ?? sections.value[0]
   if (!targetSec) {
@@ -501,11 +779,49 @@ const resolveTargetSection = (): LocalComposeSection => {
 }
 
 /**
- * 将左侧单张原题卡片加入当前选中大题
+ * 智能判断左侧情境题组是否应作为独立新大题加入（目标大题非空时自动新开大题，契合上海五道大题结构）
  */
+const shouldAddGroupAsNewSection = computed(() => {
+  if (!selectedPaperId.value || sections.value.length === 0) return false
+  const target = sections.value.find((s) => s.localKey === targetSectionKey.value) ?? sections.value[0]
+  return Boolean(target && target.items.length > 0)
+})
+
+const insertBasketItemSmartly = (basketItem: PaperBasketItem): LocalComposeSection => {
+  const targetSec = resolveTargetSection()
+  if (basketItem.itemType === 'GROUP') {
+    if (targetSec.items.length === 0) {
+      if (isPlaceholderSectionName(targetSec.name)) {
+        const secIdx = Math.max(0, sections.value.indexOf(targetSec))
+        targetSec.name = buildOrderedSectionTitle(secIdx, basketItem.title)
+      }
+      targetSec.items.push(convertBasketItemToLocal(basketItem, '1'))
+      return targetSec
+    }
+    // 目标大题已有题目时，自动新开一个以该情境大题命名的独立大题栏目
+    const newSec: LocalComposeSection = {
+      localKey: nextKey('sec'),
+      name: buildOrderedSectionTitle(sections.value.length, basketItem.title),
+      description: '',
+      items: [convertBasketItemToLocal(basketItem, '1')],
+    }
+    sections.value.push(newSec)
+    targetSectionKey.value = newSec.localKey
+    return newSec
+  }
+
+  const nextNo = String(targetSec.items.length + 1)
+  targetSec.items.push(convertBasketItemToLocal(basketItem, nextNo))
+  return targetSec
+}
+
 const handleAddSingleBasketItem = (basketItem: PaperBasketItem) => {
   if (!selectedPaperId.value) {
     openCreatePaperDialog(true)
+    return
+  }
+  if (isPaperReadonly.value) {
+    ElMessage.warning('当前为只读归档卷，请先点击“另存为新组卷”或新建一份试卷')
     return
   }
   if (isBasketItemInPaper(basketItem)) {
@@ -513,19 +829,18 @@ const handleAddSingleBasketItem = (basketItem: PaperBasketItem) => {
     return
   }
 
-  const targetSec = resolveTargetSection()
-  const nextNo = String(targetSec.items.length + 1)
-  targetSec.items.push(convertBasketItemToLocal(basketItem, nextNo))
+  const placedSec = insertBasketItemSmartly(basketItem)
   dirty.value = true
-  ElMessage.success(`已加入「${targetSec.name}」，记得保存编排`)
+  ElMessage.success(`已加入「${placedSec.name}」`)
 }
 
-/**
- * 一键将左侧尚未入卷的全部原题加入目标大题
- */
 const handleImportBasket = () => {
   if (!selectedPaperId.value) {
     ElMessage.warning('请先选择或新建一份试卷')
+    return
+  }
+  if (isPaperReadonly.value) {
+    ElMessage.warning('当前为只读归档卷，请先另存为新组卷')
     return
   }
   if (paperStore.items.length === 0) {
@@ -533,14 +848,11 @@ const handleImportBasket = () => {
     return
   }
 
-  const targetSec = resolveTargetSection()
   const existingKeys = new Set(composedItemKeys.value)
-
   let added = 0
   for (const bItem of paperStore.items) {
     if (existingKeys.has(bItem.uid)) continue
-    const nextNo = String(targetSec.items.length + 1)
-    targetSec.items.push(convertBasketItemToLocal(bItem, nextNo))
+    insertBasketItemSmartly(bItem)
     existingKeys.add(bItem.uid)
     added++
   }
@@ -551,12 +863,9 @@ const handleImportBasket = () => {
   }
 
   dirty.value = true
-  ElMessage.success(`已新加入 ${added} 项到「${targetSec.name}」，请记得保存编排`)
+  ElMessage.success(`已智能编排加入 ${added} 项原题`)
 }
 
-/**
- * 清空左侧已选原题（带二次确认）
- */
 const handleClearBasket = async () => {
   if (paperStore.count === 0) return
   try {
@@ -577,33 +886,21 @@ const handleClearBasket = async () => {
   }
 }
 
-/**
- * 移出左侧单条已选原题
- */
 const handleRemoveFromBasket = (item: PaperBasketItem) => {
   paperStore.removeItem(item.uid)
   delete expandedBasketUids.value[item.uid]
   delete overflowBasketUids.value[item.uid]
 }
 
-/**
- * 切换左侧原题卡片题干/子问展开态
- */
 const toggleBasketExpand = (uid: string) => {
   expandedBasketUids.value[uid] = !expandedBasketUids.value[uid]
 }
 
-/**
- * 解析左侧单题卡片的选项列表（单选、多选、判断、编号选填等）
- */
 const getBasketOptions = (item: PaperBasketItem) => {
   if (item.itemType !== 'STANDALONE') return []
   return parseQuestionOptions(item.question?.options)
 }
 
-/**
- * 判断左侧卡片是否需要显示展开/收起切换按钮（以真实 DOM 溢出高度为准，避免字数误判）
- */
 const shouldShowBasketExpand = (item: PaperBasketItem) => {
   if (item.itemType === 'GROUP' && (item.group?.sharedMaterial || item.group?.subQuestions?.length)) {
     return true
@@ -611,40 +908,53 @@ const shouldShowBasketExpand = (item: PaperBasketItem) => {
   return Boolean(overflowBasketUids.value[item.uid])
 }
 
-/**
- * 跳转题库选题
- */
 const goQuestionBank = () => {
   void router.push('/bank')
 }
 
-/**
- * 打开新建试卷弹窗
- */
+// --- 新建组卷弹窗 ---
 const openCreatePaperDialog = (withBasket = paperStore.count > 0) => {
-  createForm.title = `${new Date().getFullYear()}年上海高中教学质量检测卷`
   includeBasketInNewPaper.value = withBasket && paperStore.count > 0
   createDialogVisible.value = true
 }
 
-const handleCreatePaperSubmit = async () => {
-  if (!createFormRef.value) return
-  const valid = await createFormRef.value.validate().catch(() => false)
-  if (!valid) return
-
+const handleCreatePaperSubmit = async ({ form, includeBasket }: { form: PaperForm; includeBasket: boolean }) => {
   creatingPaper.value = true
   try {
-    const created = await createPaper({ ...createForm, sourceType: 'COMPOSED' })
-    if (includeBasketInNewPaper.value && paperStore.items.length > 0) {
-      const initialSection: LocalComposeSection = {
-        localKey: nextKey('sec'),
-        name: '一、试题部分',
-        description: '',
-        items: paperStore.items.map((item, idx) => convertBasketItemToLocal(item, String(idx + 1))),
+    const created = await createPaper({ ...form, sourceType: 'COMPOSED' })
+    if (includeBasket && paperStore.items.length > 0) {
+      // 智能按情境题组独立成大题、独立单题归并入大题的规则生成初始结构
+      const initialSections: LocalComposeSection[] = []
+      let standaloneSection: LocalComposeSection | null = null
+      for (const bItem of paperStore.items) {
+        if (bItem.itemType === 'GROUP') {
+          initialSections.push({
+            localKey: nextKey('sec'),
+            name: buildOrderedSectionTitle(initialSections.length, bItem.title),
+            description: '',
+            items: [convertBasketItemToLocal(bItem, '1')],
+          })
+          standaloneSection = null
+        } else {
+          if (!standaloneSection) {
+            standaloneSection = {
+              localKey: nextKey('sec'),
+              name: buildOrderedSectionTitle(initialSections.length, '试题部分'),
+              description: '',
+              items: [],
+            }
+            initialSections.push(standaloneSection)
+          }
+          standaloneSection.items.push(
+            convertBasketItemToLocal(bItem, String(standaloneSection.items.length + 1)),
+          )
+        }
       }
-      const payload = buildSavePayload([initialSection], {
-        fullScore: created.fullScore ?? createForm.fullScore,
-        duration: created.duration ?? createForm.duration,
+      const payload = buildSavePayload(initialSections, {
+        title: created.title,
+        region: created.region,
+        fullScore: created.fullScore ?? form.fullScore,
+        duration: created.duration ?? form.duration,
       })
       await savePaperItems(created.id, payload)
     }
@@ -660,14 +970,16 @@ const handleCreatePaperSubmit = async () => {
   }
 }
 
-/**
- * 大题栏目与编排项操作
- */
+// --- 大题栏目与题目编排操作 ---
+const CHINESE_NUMBERS = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十']
+
 const addSection = () => {
-  const idx = sections.value.length + 1
+  if (isPaperReadonly.value) return
+  const idx = sections.value.length
+  const prefix = CHINESE_NUMBERS[idx] ? `${CHINESE_NUMBERS[idx]}、` : `第 ${idx + 1} 大题 `
   const sec: LocalComposeSection = {
     localKey: nextKey('sec'),
-    name: `第 ${idx} 大题`,
+    name: `${prefix}综合试题`,
     description: '',
     items: [],
   }
@@ -676,7 +988,19 @@ const addSection = () => {
   dirty.value = true
 }
 
+const moveSection = (index: number, delta: -1 | 1) => {
+  if (isPaperReadonly.value) return
+  const targetIdx = index + delta
+  if (targetIdx < 0 || targetIdx >= sections.value.length) return
+  const [moved] = sections.value.splice(index, 1)
+  if (moved) {
+    sections.value.splice(targetIdx, 0, moved)
+    dirty.value = true
+  }
+}
+
 const removeSection = (index: number) => {
+  if (isPaperReadonly.value) return
   if (sections.value.length <= 1) {
     ElMessage.warning('至少保留一个大题栏目')
     return
@@ -689,6 +1013,7 @@ const removeSection = (index: number) => {
 }
 
 const moveItem = (sec: LocalComposeSection, index: number, delta: -1 | 1) => {
+  if (isPaperReadonly.value) return
   const targetIdx = index + delta
   if (targetIdx < 0 || targetIdx >= sec.items.length) return
   const [moved] = sec.items.splice(index, 1)
@@ -699,33 +1024,526 @@ const moveItem = (sec: LocalComposeSection, index: number, delta: -1 | 1) => {
 }
 
 const removeItem = (sec: LocalComposeSection, index: number) => {
+  if (isPaperReadonly.value) return
   sec.items.splice(index, 1)
   dirty.value = true
 }
 
-const handleSubScoreChange = (item: LocalComposeItem, subId: string, val: number | undefined) => {
-  item.subItemOverrides[subId] = Number(val ?? 0)
-  if (item.group?.subQuestions) {
-    item.score = item.group.subQuestions.reduce(
-      (sum, sub) => sum + (item.subItemOverrides[sub.id] ?? Number(sub.recommendedScore) ?? 2),
-      0,
-    )
-  }
+const handleStandaloneScoreInput = (item: LocalComposeItem, event: Event) => {
+  const raw = Number((event.target as HTMLInputElement).value)
+  item.score = Number.isFinite(raw) && raw >= 0 ? raw : 0
   dirty.value = true
 }
 
+const handleSubScoreChange = (item: LocalComposeItem, slotKey: string, val: number | undefined) => {
+  const safeVal = Number.isFinite(Number(val)) && Number(val) >= 0 ? Number(val) : 0
+  const prev = item.subItemOverrides[slotKey]
+  item.subItemOverrides[slotKey] = {
+    score: safeVal,
+    hidden: Boolean(prev?.hidden),
+    replacementQuestionId: prev?.replacementQuestionId,
+  }
+  recalcGroupScore(item)
+  dirty.value = true
+}
+
+const handleSubScoreNativeInput = (item: LocalComposeItem, slotKey: string, event: Event) => {
+  const raw = Number((event.target as HTMLInputElement).value)
+  handleSubScoreChange(item, slotKey, Number.isFinite(raw) ? raw : 0)
+}
+
 /**
- * 组装保存编排的请求载荷（严格匹配后端 PaperItemsSaveDTO）
+ * 按本卷粒度移出或加回情境题组中的单个子问（不修改题库原题组，实时重算总分与连续题号）
+ */
+const toggleSubHidden = (item: LocalComposeItem, sub: QuestionBankItem, hidden: boolean) => {
+  if (isPaperReadonly.value) return
+  if (hidden && getVisibleSubQuestions(item).length <= 1) {
+    ElMessage.warning('请至少保留 1 道可见子问；若整道大题都不需要，请直接移出该题组')
+    return
+  }
+  const slotKey = getSubSlotKey(sub)
+  const prev = item.subItemOverrides[slotKey]
+  const currentScore = getSubScore(item, sub)
+  item.subItemOverrides[slotKey] = {
+    score: currentScore,
+    hidden,
+    replacementQuestionId: prev?.replacementQuestionId,
+  }
+  recalcGroupScore(item)
+  dirty.value = true
+}
+
+const restoreAllHiddenSubs = (item: LocalComposeItem) => {
+  if (isPaperReadonly.value) return
+  for (const sub of getHiddenSubQuestions(item)) {
+    const slotKey = getSubSlotKey(sub)
+    const prev = item.subItemOverrides[slotKey]
+    item.subItemOverrides[slotKey] = {
+      score: getSubScore(item, sub),
+      hidden: false,
+      replacementQuestionId: prev?.replacementQuestionId,
+    }
+  }
+  recalcGroupScore(item)
+  dirty.value = true
+}
+
+// --- 画布原地材料编排弹窗（开篇材料 / 任意小题前置阶段性材料 / 自建大题材料） ---
+type MaterialEditTarget =
+  | { mode: 'group-shared'; item: LocalComposeItem }
+  | { mode: 'question-local'; question: QuestionBankItem; item?: LocalComposeItem }
+  | { mode: 'section-material'; section: LocalComposeSection }
+
+const materialDialogVisible = ref(false)
+const materialDialogSaving = ref(false)
+const materialDialogTitle = ref('')
+const materialDialogSubtitle = ref('')
+const materialDialogContent = ref('')
+const materialDialogAllowClear = ref(true)
+const materialDialogUsage = ref<QuestionUsage | null>(null)
+const materialEditTarget = ref<MaterialEditTarget | null>(null)
+let materialUsageReqSeq = 0
+
+const loadMaterialUsage = async (loader: () => Promise<QuestionUsage>) => {
+  const seq = ++materialUsageReqSeq
+  materialDialogUsage.value = null
+  try {
+    const usage = await loader()
+    if (seq === materialUsageReqSeq) {
+      materialDialogUsage.value = usage
+    }
+  } catch {
+    if (seq === materialUsageReqSeq) {
+      materialDialogUsage.value = null
+    }
+  }
+}
+
+const openGroupSharedMaterialEditor = (item: LocalComposeItem) => {
+  if (!item.group) return
+  materialEditTarget.value = { mode: 'group-shared', item }
+  materialDialogTitle.value = '编辑大题开篇背景材料'
+  materialDialogSubtitle.value = `${item.group.title || item.title} · 仅放第 1 小问前的开篇材料、图 1 与表 1`
+  materialDialogContent.value = item.group.sharedMaterial ?? ''
+  materialDialogAllowClear.value = false
+  materialDialogVisible.value = true
+  if (!isPaperReadonly.value && selectedPaperId.value && item.group.id) {
+    const groupId = item.group.id
+    const paperId = selectedPaperId.value
+    void loadMaterialUsage(() => getQuestionGroupUsage(groupId, paperId))
+  } else {
+    materialUsageReqSeq++
+    materialDialogUsage.value = null
+  }
+}
+
+const openQuestionLocalMaterialEditor = (
+  question: QuestionBankItem | null | undefined,
+  questionNoLabel: string,
+  item?: LocalComposeItem,
+) => {
+  if (!question) return
+  materialEditTarget.value = { mode: 'question-local', question, item }
+  materialDialogTitle.value = question.localMaterial?.trim()
+    ? `编辑第 ${questionNoLabel} 题前置阶段性材料`
+    : `在第 ${questionNoLabel} 题前插入阶段性材料`
+  materialDialogSubtitle.value = '用于补充穿插在小题之间的新实验导语、图 2/表 2，保存后同步生效于预览与 Word 导出'
+  materialDialogContent.value = question.localMaterial ?? ''
+  materialDialogAllowClear.value = true
+  materialDialogVisible.value = true
+  if (!isPaperReadonly.value && selectedPaperId.value && question.id) {
+    const questionId = question.id
+    const paperId = selectedPaperId.value
+    void loadMaterialUsage(() => getQuestionUsage(questionId, paperId))
+  } else {
+    materialUsageReqSeq++
+    materialDialogUsage.value = null
+  }
+}
+
+const openSectionMaterialEditor = (section: LocalComposeSection) => {
+  materialUsageReqSeq++
+  materialDialogUsage.value = null
+  materialEditTarget.value = { mode: 'section-material', section }
+  materialDialogTitle.value = '编辑大题背景材料 / 作答说明'
+  materialDialogSubtitle.value = `${section.name || '未命名大题'} · 支持 Markdown、图片与表格，随试卷保存一并持久化`
+  materialDialogContent.value = section.description ?? ''
+  materialDialogAllowClear.value = true
+  materialDialogVisible.value = true
+}
+
+/**
+ * 写时复制后仅替换当前画布情境大题中被修改的那 1 道子问（不复制其余未改子问）
+ */
+const replaceSubQuestionOnCanvas = (
+  oldSubId: string,
+  newQuestion: QuestionBankItem,
+  localGroupPatch?: { groupId: string; groupTitle?: string; sharedMaterial?: string } | null,
+): boolean => {
+  let replaced = false
+  for (const sec of sections.value) {
+    for (const item of sec.items) {
+      if (item.itemType !== 'GROUP' || !item.group?.subQuestions?.length) continue
+      const matchIdx = item.group.subQuestions.findIndex((sub) => String(sub.id) === String(oldSubId))
+      if (matchIdx === -1) continue
+
+      const origSub = item.group.subQuestions[matchIdx]!
+      const slotKey = getSubSlotKey(origSub)
+      const prevOv = item.subItemOverrides[slotKey]
+      const currentScore = getSubScore(item, origSub)
+
+      const nextTitle = localGroupPatch?.groupTitle?.trim() || item.group.title
+      const nextSharedMaterial = localGroupPatch?.sharedMaterial?.trim() || item.group.sharedMaterial
+      const replacedSub: QuestionBankItem = {
+        ...newQuestion,
+        groupId: null,
+        originalSubQuestionId: slotKey,
+        subOrder: origSub.subOrder ?? newQuestion.subOrder,
+        groupTitle: nextTitle,
+        sharedMaterial: nextSharedMaterial,
+      }
+
+      const nextSubs = item.group.subQuestions.map((sub, idx) => (idx === matchIdx ? replacedSub : sub))
+      item.group = {
+        ...item.group,
+        title: nextTitle,
+        sharedMaterial: nextSharedMaterial,
+        subQuestions: nextSubs,
+      }
+      if (localGroupPatch?.groupTitle?.trim()) {
+        item.overrideTitle = localGroupPatch.groupTitle.trim()
+        item.title = localGroupPatch.groupTitle.trim()
+      }
+      if (localGroupPatch?.sharedMaterial?.trim()) {
+        item.overrideSharedMaterial = localGroupPatch.sharedMaterial.trim()
+      }
+      item.subItemOverrides[slotKey] = {
+        score: prevOv ? prevOv.score : currentScore,
+        hidden: Boolean(prevOv?.hidden),
+        replacementQuestionId: newQuestion.id,
+      }
+      item.coreCompetencies = Array.from(
+        new Set(nextSubs.flatMap((sub) => parseCoreCompetencies(sub.coreCompetencies))),
+      )
+      item.knowledgePointNames = Array.from(
+        new Set(nextSubs.flatMap((sub) => sub.knowledgePointNames ?? [])),
+      )
+      recalcGroupScore(item)
+      replaced = true
+    }
+  }
+  if (replaced) {
+    dirty.value = true
+  }
+  return replaced
+}
+
+/**
+ * 写时复制后替换当前画布上的独立单题
+ */
+const replaceStandaloneOnCanvas = (oldQuestionId: string, newQuestion: QuestionBankItem): boolean => {
+  let replaced = false
+  for (const sec of sections.value) {
+    for (const item of sec.items) {
+      if (
+        item.itemType === 'STANDALONE' &&
+        String(item.questionId ?? item.question?.id ?? '') === String(oldQuestionId)
+      ) {
+        item.questionId = newQuestion.id
+        item.question = newQuestion
+        item.title = newQuestion.stem
+        item.questionType = newQuestion.questionType
+        item.difficultyLevel = newQuestion.difficultyLevel
+        item.difficultyValue = newQuestion.difficultyValue
+        item.cognitiveLevel = newQuestion.cognitiveLevel
+        item.coreCompetencies = parseCoreCompetencies(newQuestion.coreCompetencies)
+        item.knowledgePointNames = newQuestion.knowledgePointNames ?? []
+        replaced = true
+      }
+    }
+  }
+  if (replaced) {
+    dirty.value = true
+  }
+  return replaced
+}
+
+const buildQuestionUpdatePayloadForMaterial = (
+  q: QuestionBankItem,
+  nextLocalMaterial: string,
+  parentGroupId?: string | null,
+): QuestionSavePayload => {
+  const numDifficulty =
+    q.difficultyValue != null && String(q.difficultyValue).trim() !== ''
+      ? Number(q.difficultyValue)
+      : null
+  const resolvedGroupId = q.originalSubQuestionId ? null : (q.groupId ?? parentGroupId ?? null)
+  return {
+    groupId: resolvedGroupId,
+    subOrder: q.subOrder ?? null,
+    localMaterial: nextLocalMaterial.trim() || null,
+    subject: q.subject ?? currentPaper.value?.subject ?? null,
+    grade: q.grade ?? currentPaper.value?.grade ?? null,
+    questionType: q.questionType,
+    stem: q.stem,
+    options: q.options ?? null,
+    answer: q.answer ?? null,
+    scoringRubric: q.scoringRubric ?? null,
+    analysis: q.analysis ?? null,
+    difficultyValue: numDifficulty != null && Number.isFinite(numDifficulty) ? numDifficulty : null,
+    difficultyLevel: q.difficultyLevel ?? null,
+    cognitiveLevel: q.cognitiveLevel ?? null,
+    thinkingLevel: q.thinkingLevel ?? null,
+    contextType: q.contextType ?? null,
+    coreCompetencies: q.coreCompetencies ?? null,
+    recommendedScore: q.recommendedScore != null ? Number(q.recommendedScore) : null,
+    sourceYear: q.sourceYear ?? null,
+    sourceRegion: q.sourceRegion ?? null,
+    sourcePaperType: q.sourcePaperType ?? null,
+    status: q.status ?? 'APPROVED',
+    knowledgePointIds: q.knowledgePointIds ?? [],
+  }
+}
+
+const handleMaterialDialogSave = async (nextContent: string, strategy: 'in-place' | 'clone' = 'in-place') => {
+  const target = materialEditTarget.value
+  if (!target) return
+
+  if (target.mode === 'section-material') {
+    target.section.description = nextContent
+    dirty.value = true
+    materialDialogVisible.value = false
+    ElMessage.success('大题材料已更新')
+    return
+  }
+
+  materialDialogSaving.value = true
+  try {
+    if (target.mode === 'group-shared') {
+      const group = target.item.group
+      if (!group) return
+      if (!nextContent.trim()) {
+        ElMessage.warning('大题开篇背景材料不能为空')
+        return
+      }
+      if (strategy === 'clone') {
+        target.item.overrideSharedMaterial = nextContent
+        target.item.group = {
+          ...group,
+          sharedMaterial: nextContent,
+        }
+        dirty.value = true
+        materialDialogVisible.value = false
+        ElMessage.success('已仅修改本卷开篇材料，不影响原卷与题库原大题')
+        return
+      }
+      const updatedGroup = await updateQuestionGroup(group.id, {
+        subject: group.subject || currentPaper.value?.subject || 'BIOLOGY',
+        grade: group.grade ?? currentPaper.value?.grade ?? null,
+        title: group.title || target.item.title || '综合大题',
+        sharedMaterial: nextContent,
+        contextType: group.contextType ?? null,
+        sourceYear: group.sourceYear ?? null,
+        sourceRegion: group.sourceRegion ?? null,
+        sourcePaperType: group.sourcePaperType ?? null,
+        status: group.status ?? 'APPROVED',
+      })
+      const groupPatch = {
+        groupId: updatedGroup.id,
+        groupTitle: updatedGroup.title || group.title || '',
+        sharedMaterial: updatedGroup.sharedMaterial || nextContent,
+      }
+      for (const sec of sections.value) {
+        for (const item of sec.items) {
+          if (item.itemType === 'GROUP' && item.group && String(item.group.id) === String(updatedGroup.id)) {
+            item.group = {
+              ...item.group,
+              title: groupPatch.groupTitle || item.group.title,
+              sharedMaterial: groupPatch.sharedMaterial,
+            }
+          }
+        }
+      }
+      const firstSub = group.subQuestions?.[0]
+      if (firstSub) {
+        paperStore.syncUpdatedQuestion(firstSub, groupPatch)
+      }
+      materialDialogVisible.value = false
+      ElMessage.success('大题开篇背景材料已保存')
+      return
+    }
+
+    if (target.mode === 'question-local') {
+      const q = target.question
+      const payload = buildQuestionUpdatePayloadForMaterial(
+        q,
+        nextContent,
+        target.item?.group?.id ?? target.item?.groupId ?? null,
+      )
+      if (strategy === 'clone') {
+        const created = await createQuestionV2({
+          ...payload,
+          groupId: null,
+          subOrder: 0,
+          status: 'APPROVED',
+        })
+        if (target.item?.itemType === 'GROUP' && target.item.group) {
+          replaceSubQuestionOnCanvas(q.id, created)
+        } else {
+          replaceStandaloneOnCanvas(q.id, created)
+        }
+        materialDialogVisible.value = false
+        ElMessage.success('已仅将本题另存为新题并替换本卷，不影响原卷与其他小题')
+        return
+      }
+      const updated = await updateQuestionV2(q.id, payload)
+      handleQuestionEdited({ question: updated, strategy: 'in-place', groupPatch: null })
+      materialDialogVisible.value = false
+      ElMessage.success(nextContent ? '阶段性前置材料已保存' : '已移除该题前置材料')
+    }
+  } catch (error) {
+    console.error('保存背景材料失败:', error)
+    ElMessage.error('保存材料失败，请稍后重试')
+  } finally {
+    materialDialogSaving.value = false
+  }
+}
+
+// --- 试题详情 / 在线编辑弹窗交互 ---
+const INTERACTIVE_CLICK_SELECTOR =
+  'button, a, input, textarea, select, summary, .el-button, .el-input, .el-input-number, .el-checkbox'
+
+const isClickOnInteractiveChild = (event: MouseEvent): boolean => {
+  const target = event.target as HTMLElement | null
+  if (!target) return false
+  if (target.closest(INTERACTIVE_CLICK_SELECTOR)) return true
+  const selection = window.getSelection()
+  return Boolean(selection && selection.toString().trim().length > 0)
+}
+
+const openQuestionDetail = (question: QuestionBankItem | null | undefined, mode: 'view' | 'edit' = 'view') => {
+  if (!question) return
+  detailGroup.value = null
+  detailQuestion.value = question
+  detailInitialMode.value = mode
+  detailDialogVisible.value = true
+}
+
+const openSubQuestionDetail = (
+  item: LocalComposeItem,
+  sub: QuestionBankItem,
+  mode: 'view' | 'edit' = 'view',
+) => {
+  const enriched: QuestionBankItem = {
+    ...sub,
+    // 已经按卷单题替换的新题属于独立改编题，不重新挂回旧大题 ID，避免二次保存误改旧大题
+    groupId: sub.originalSubQuestionId ? null : (sub.groupId ?? item.group?.id ?? item.groupId ?? null),
+    groupTitle: sub.groupTitle ?? item.group?.title ?? item.title ?? null,
+    sharedMaterial: sub.sharedMaterial ?? item.group?.sharedMaterial ?? null,
+  }
+  openQuestionDetail(enriched, mode)
+}
+
+const handleStandaloneClick = (item: LocalComposeItem, event: MouseEvent) => {
+  if (isClickOnInteractiveChild(event)) return
+  openQuestionDetail(item.question, 'view')
+}
+
+const handleSubQuestionClick = (item: LocalComposeItem, sub: QuestionBankItem, event: MouseEvent) => {
+  if (isClickOnInteractiveChild(event)) return
+  openSubQuestionDetail(item, sub, 'view')
+}
+
+/**
+ * 弹窗内在线编辑试题保存后，按保存策略同步右侧画布（写时复制替换本卷或原地勘误）
+ */
+const handleQuestionEdited = (result: QuestionEditSaveResult) => {
+  const updated = result.question
+  const groupPatch = result.groupPatch ?? null
+
+  if (result.strategy === 'clone') {
+    if (result.replacedQuestionId) {
+      replaceSubQuestionOnCanvas(result.replacedQuestionId, updated, result.localGroupPatch)
+      replaceStandaloneOnCanvas(result.replacedQuestionId, updated)
+    }
+    if (
+      detailQuestion.value &&
+      (detailQuestion.value.id === result.replacedQuestionId || detailQuestion.value.id === updated.id)
+    ) {
+      detailQuestion.value = updated
+    }
+    return
+  }
+
+  for (const sec of sections.value) {
+    for (const item of sec.items) {
+      if (item.itemType === 'STANDALONE' && item.question?.id === updated.id) {
+        item.question = updated
+        item.title = updated.stem
+        item.questionType = updated.questionType
+        item.difficultyLevel = updated.difficultyLevel
+        item.difficultyValue = updated.difficultyValue
+        item.cognitiveLevel = updated.cognitiveLevel
+        item.coreCompetencies = parseCoreCompetencies(updated.coreCompetencies)
+        item.knowledgePointNames = updated.knowledgePointNames ?? []
+      } else if (item.itemType === 'GROUP' && item.group) {
+        if (groupPatch && String(item.group.id) === String(groupPatch.groupId)) {
+          item.group = {
+            ...item.group,
+            title: groupPatch.groupTitle || item.group.title,
+            sharedMaterial: groupPatch.sharedMaterial,
+          }
+          item.title = groupPatch.groupTitle || item.title
+        }
+        if (item.group.subQuestions?.some((sub) => sub.id === updated.id)) {
+          item.group = {
+            ...item.group,
+            subQuestions: item.group.subQuestions.map((sub) =>
+              sub.id === updated.id
+                ? {
+                    ...updated,
+                    originalSubQuestionId: sub.originalSubQuestionId ?? updated.originalSubQuestionId,
+                    subOrder: sub.subOrder ?? updated.subOrder,
+                  }
+                : sub,
+            ),
+          }
+          item.coreCompetencies = Array.from(
+            new Set(item.group.subQuestions.flatMap((sub) => parseCoreCompetencies(sub.coreCompetencies))),
+          )
+          item.knowledgePointNames = Array.from(
+            new Set(item.group.subQuestions.flatMap((sub) => sub.knowledgePointNames ?? [])),
+          )
+        }
+      }
+    }
+  }
+
+  paperStore.syncUpdatedQuestion(updated, groupPatch)
+
+  if (detailQuestion.value?.id === updated.id) {
+    detailQuestion.value = groupPatch
+      ? {
+          ...updated,
+          groupTitle: groupPatch.groupTitle,
+          sharedMaterial: groupPatch.sharedMaterial,
+        }
+      : updated
+  }
+
+  if (selectedPaperId.value) {
+    void refreshSpecification(selectedPaperId.value)
+  }
+}
+
+/**
+ * 组装保存编排的请求载荷（含卷头元信息与大题/题目编排）
  */
 const buildSavePayload = (
   sourceSections: LocalComposeSection[],
-  paperMeta?: { fullScore?: number; duration?: number },
+  paperMeta?: { title?: string; region?: string; examNotice?: string; fullScore?: number; duration?: number },
 ): PaperItemPayload => {
   let globalOrder = 1
-  const sectionTotalScore = sourceSections.reduce(
-    (sum, sec) => sum + sec.items.reduce((itemSum, item) => itemSum + (Number(item.score) || 0), 0),
-    0,
-  )
   const sectionPayloads = sourceSections.map((sec, sIdx) => ({
     id: sec.id,
     name: sec.name.trim() || `第 ${sIdx + 1} 大题`,
@@ -737,8 +1555,12 @@ const buildSavePayload = (
     sec.items.map((item, iIdx) => {
       const overrides: Record<string, SubItemOverride> = {}
       if (item.itemType === 'GROUP') {
-        Object.entries(item.subItemOverrides).forEach(([subId, subScore]) => {
-          overrides[subId] = { score: Number(subScore) || 0, hidden: false }
+        Object.entries(item.subItemOverrides).forEach(([subId, ov]) => {
+          overrides[subId] = {
+            score: Number(ov.score) || 0,
+            hidden: Boolean(ov.hidden),
+            ...(ov.replacementQuestionId ? { replacementQuestionId: ov.replacementQuestionId } : {}),
+          }
         })
       }
       return {
@@ -751,52 +1573,176 @@ const buildSavePayload = (
         score: Number(item.score) || 0,
         sortOrder: globalOrder++,
         subItemOverrides: Object.keys(overrides).length > 0 ? overrides : undefined,
+        overrideTitle: item.itemType === 'GROUP' && item.overrideTitle?.trim() ? item.overrideTitle.trim() : undefined,
+        overrideSharedMaterial:
+          item.itemType === 'GROUP' && item.overrideSharedMaterial?.trim()
+            ? item.overrideSharedMaterial.trim()
+            : undefined,
       }
     }),
   )
 
   return {
-    fullScore: sectionTotalScore > 0 ? sectionTotalScore : (paperMeta?.fullScore ?? currentPaper.value?.fullScore),
-    duration: paperMeta?.duration ?? currentPaper.value?.duration,
+    title: (paperMeta?.title ?? draftTitle.value).trim() || currentPaper.value?.title,
+    region: paperMeta?.region ?? draftRegion.value,
+    examNotice: paperMeta?.examNotice ?? draftExamNotice.value,
+    fullScore: paperMeta?.fullScore ?? draftFullScore.value ?? currentPaper.value?.fullScore,
+    duration: paperMeta?.duration ?? draftDuration.value ?? currentPaper.value?.duration,
     sections: sectionPayloads,
     items: flatItems,
   }
 }
 
-/**
- * 保存编排并刷新多维细目表
- */
-const handleSaveItems = async () => {
-  if (!selectedPaperId.value) {
-    ElMessage.warning('请先选择试卷')
-    return
-  }
+const formatSavedClock = () => {
+  const now = new Date()
+  const hh = String(now.getHours()).padStart(2, '0')
+  const mm = String(now.getMinutes()).padStart(2, '0')
+  return `${hh}:${mm}`
+}
 
-  savingItems.value = true
-  try {
-    const payload = buildSavePayload(sections.value)
-    await savePaperItems(selectedPaperId.value, payload)
-    dirty.value = false
-    ElMessage.success('编排已保存，正在更新细目表校验')
-    await loadPaperWorkspace(selectedPaperId.value)
-  } catch (error) {
-    console.error('保存试卷编排失败:', error)
-  } finally {
-    savingItems.value = false
+const clearAutoSaveTimer = () => {
+  if (autoSaveTimer) {
+    clearTimeout(autoSaveTimer)
+    autoSaveTimer = null
   }
 }
 
-/**
- * 打开指定大题的“手动编写新题”弹窗
- */
+const persistCurrentPaper = async ({ silent }: { silent: boolean }): Promise<boolean> => {
+  const paperId = selectedPaperId.value
+  if (!paperId || isPaperReadonly.value) {
+    if (!silent && !paperId) {
+      ElMessage.warning('请先选择试卷')
+    } else if (!silent && isPaperReadonly.value) {
+      ElMessage.warning('当前为只读归档卷，请先另存为新组卷')
+    }
+    return false
+  }
+  if (!draftTitle.value.trim()) {
+    if (!silent) {
+      ElMessage.warning('试卷标题不能为空')
+    }
+    return false
+  }
+
+  clearAutoSaveTimer()
+
+  if (activeSavePromise) {
+    needsResaveAfterCurrent = true
+    return activeSavePromise
+  }
+
+  const runSave = async (): Promise<boolean> => {
+    savingItems.value = !silent
+    autoSaveStatus.value = 'saving'
+    needsResaveAfterCurrent = false
+    try {
+      const payload = buildSavePayload(sections.value)
+      const saved = await savePaperItems(paperId, payload)
+
+      // 仅当仍在同一份试卷时回填服务端生成的最新栏目 ID 与卷头元信息，避免打断输入与折叠态
+      if (selectedPaperId.value === paperId) {
+        suppressAutoSaveWatch = true
+        const savedSections = withToSorted(saved.sections ?? []).toSorted(
+          (a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0),
+        )
+        sections.value.forEach((sec, idx) => {
+          const matched = savedSections[idx]
+          if (matched?.id) {
+            sec.id = matched.id
+          }
+        })
+        if (currentPaper.value) {
+          currentPaper.value = {
+            ...currentPaper.value,
+            title: saved.title ?? draftTitle.value,
+            region: saved.region ?? draftRegion.value,
+            examNotice: saved.examNotice ?? draftExamNotice.value,
+            fullScore: saved.fullScore ?? draftFullScore.value,
+            duration: saved.duration ?? draftDuration.value,
+          }
+        }
+        const listTarget = paperList.value.find((p) => p.id === paperId)
+        if (listTarget) {
+          listTarget.title = saved.title ?? draftTitle.value
+          listTarget.fullScore = saved.fullScore ?? draftFullScore.value
+        }
+
+        if (!needsResaveAfterCurrent) {
+          dirty.value = false
+          autoSaveStatus.value = 'saved'
+          lastSavedTimeText.value = formatSavedClock()
+        }
+        void nextTick(() => {
+          suppressAutoSaveWatch = false
+        })
+        void refreshSpecification(paperId)
+      }
+
+      if (!silent) {
+        ElMessage.success('编排已保存')
+      }
+      return true
+    } catch (error) {
+      console.error('保存试卷编排失败:', error)
+      autoSaveStatus.value = 'error'
+      if (!silent) {
+        ElMessage.error('保存试卷失败，请稍后重试')
+      }
+      return false
+    } finally {
+      savingItems.value = false
+      activeSavePromise = null
+    }
+  }
+
+  activeSavePromise = runSave()
+  const ok = await activeSavePromise
+  if (ok && needsResaveAfterCurrent && selectedPaperId.value === paperId && dirty.value) {
+    return persistCurrentPaper({ silent: true })
+  }
+  return ok
+}
+
+const scheduleAutoSave = (delayMs = 900) => {
+  if (suppressAutoSaveWatch || loadingWorkspace.value || !selectedPaperId.value || isPaperReadonly.value) {
+    return
+  }
+  if (!dirty.value || !draftTitle.value.trim()) {
+    return
+  }
+  if (activeSavePromise) {
+    needsResaveAfterCurrent = true
+    return
+  }
+  clearAutoSaveTimer()
+  autoSaveTimer = setTimeout(() => {
+    autoSaveTimer = null
+    void persistCurrentPaper({ silent: true })
+  }, delayMs)
+}
+
+const flushPendingSave = async (): Promise<boolean> => {
+  clearAutoSaveTimer()
+  if (activeSavePromise) {
+    const ok = await activeSavePromise
+    if (!ok) return false
+  }
+  if (dirty.value && selectedPaperId.value && !isPaperReadonly.value && draftTitle.value.trim()) {
+    return persistCurrentPaper({ silent: true })
+  }
+  return true
+}
+
+const handleSaveItems = async () => {
+  await persistCurrentPaper({ silent: false })
+}
+
 const openManualQuestionDialog = (sec: LocalComposeSection) => {
+  if (isPaperReadonly.value) return
   manualTargetSectionKey.value = sec.localKey
   manualDialogVisible.value = true
 }
 
-/**
- * 新题创建并入库后追加到目标大题
- */
 const handleManualQuestionCreated = ({ question, score }: { question: QuestionBankItem; score: number }) => {
   const sec =
     sections.value.find((s) => s.localKey === manualTargetSectionKey.value) ?? resolveTargetSection()
@@ -815,14 +1761,11 @@ const handleManualQuestionCreated = ({ question, score }: { question: QuestionBa
     knowledgePointNames: question.knowledgePointNames ?? [],
     subItemOverrides: {},
     question,
-    expanded: false,
+    outlineExpanded: true,
   })
   dirty.value = true
 }
 
-/**
- * 处理顶栏“更多操作”下拉命令
- */
 const handleMoreCommand = (command: string) => {
   if (command === 'spec-drawer') {
     showSpecDrawer.value = true
@@ -832,44 +1775,51 @@ const handleMoreCommand = (command: string) => {
     showSpecRowsDialog.value = true
     return
   }
-  if (command.startsWith('status:')) {
-    const nextStatus = command.slice('status:'.length)
-    void handlePaperStatusChange(nextStatus)
+  if (command === 'clone') {
+    void handleCloneCurrentPaper()
   }
 }
 
-/**
- * 试卷三审三校状态流转
- */
-const handlePaperStatusChange = async (status: string) => {
-  if (!selectedPaperId.value) return
-  try {
-    const updated = await updatePaperStatus(selectedPaperId.value, status)
-    currentPaper.value = updated
-    ElMessage.success(`试卷状态已更新为「${ReviewStatus.Map[status]?.label || status}」`)
-  } catch (error) {
-    console.error('更新试卷审核状态失败:', error)
+const handleOpenFinalPreview = async () => {
+  if (!selectedPaperId.value || !currentPaper.value) {
+    ElMessage.warning('请先选择试卷')
+    return
   }
+  if (dirty.value || activeSavePromise) {
+    openingPreview.value = true
+    try {
+      const saved = await flushPendingSave()
+      if (!saved) {
+        ElMessage.warning('当前编排自动保存失败，请先点击“保存”后再预览最新效果')
+        return
+      }
+    } finally {
+      openingPreview.value = false
+    }
+  }
+  previewDialogVisible.value = true
 }
 
-/**
- * 一键导出上海标准三件套
- */
 const handleExport = async (type: PaperExportType) => {
   if (!selectedPaperId.value || !currentPaper.value) {
     ElMessage.warning('请先选择要导出的试卷')
     return
   }
-  if (dirty.value) {
-    ElMessage.warning('编排有未保存修改，请先点击“保存”后再导出最新文件')
-    return
+  if (dirty.value || activeSavePromise) {
+    const saved = await flushPendingSave()
+    if (!saved) {
+      ElMessage.warning('编排自动保存失败，请先点击“保存”后再导出最新文件')
+      return
+    }
   }
 
   const title = currentPaper.value.title || `paper_${selectedPaperId.value}`
   const fallbackMap: Record<PaperExportType, string> = {
-    paper: `${title}_规范试卷.docx`,
-    answer: `${title}_参考答案与评分标准.docx`,
-    'spec-table': `${title}_命题多维细目表.xlsx`,
+    'paper-pdf': `${title}-规范试卷.pdf`,
+    'answer-pdf': `${title}-参考答案.pdf`,
+    paper: `${title}-规范试卷.docx`,
+    answer: `${title}-参考答案.docx`,
+    'spec-table': `${title}-命题多维细目表.xlsx`,
   }
 
   exportingType.value = type
@@ -901,18 +1851,67 @@ watch(
   },
 )
 
+watch(dirty, (isDirty) => {
+  if (isDirty) {
+    scheduleAutoSave()
+  }
+})
+
+watch(
+  [draftTitle, draftRegion, draftFullScore, draftDuration, draftExamNotice, sections],
+  () => {
+    if (dirty.value) {
+      scheduleAutoSave()
+    }
+  },
+  { deep: true },
+)
+
+const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+  if (!dirty.value && !activeSavePromise) return
+  event.preventDefault()
+  event.returnValue = ''
+}
+
+onBeforeRouteLeave(async () => {
+  if (!dirty.value && !activeSavePromise) return true
+  const saved = await flushPendingSave()
+  if (saved) return true
+  try {
+    await ElMessageBox.confirm(
+      '当前试卷编排自动保存失败，离开页面可能会丢失最后一步操作，确定仍要离开吗？',
+      '离开确认',
+      {
+        type: 'warning',
+        confirmButtonText: '仍要离开',
+        cancelButtonText: '留在本页',
+      },
+    )
+    return true
+  } catch {
+    return false
+  }
+})
+
 onMounted(async () => {
+  window.addEventListener('beforeunload', handleBeforeUnload)
   await loadBaseData()
   if (props.paperId) {
     selectedPaperId.value = props.paperId
     await loadPaperWorkspace(props.paperId)
   } else if (paperList.value.length > 0 && !selectedPaperId.value) {
-    selectedPaperId.value = paperList.value[0]!.id
-    await loadPaperWorkspace(selectedPaperId.value)
+    // 优先默认打开最近一份未归档草稿自组卷
+    const preferred = paperList.value.find((p) => p.status !== 'PUBLISHED') ?? paperList.value[0]
+    if (preferred) {
+      selectedPaperId.value = preferred.id
+      await loadPaperWorkspace(preferred.id)
+    }
   }
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('beforeunload', handleBeforeUnload)
+  clearAutoSaveTimer()
   basketResizeObserver?.disconnect()
   basketResizeObserver = null
   basketInnerEls.clear()
@@ -920,25 +1919,23 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="flex w-full flex-1 flex-col gap-5 lg:flex-row lg:items-start">
+  <div class="flex w-full flex-1 flex-col gap-5 lg:flex-row">
     <!-- 左栏：已选原题面板（宽度、吸顶与视口高度与题库页左侧知识点目录保持一致） -->
     <aside
       aria-label="已选原题"
-      class="flex w-full shrink-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs lg:sticky lg:top-22 lg:h-[calc(100dvh-6.5rem)] lg:w-72 xl:w-76"
+      class="flex w-full shrink-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs lg:sticky lg:top-22 lg:h-[calc(100dvh-6.5rem)] lg:w-72 lg:self-start xl:w-76"
     >
-      <!-- 头部（与题库页“知识点目录”保持单行等高） -->
       <div class="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
         <div class="flex min-w-0 items-center gap-2 text-sm font-semibold text-slate-800">
           <shopping-bag :size="16" class="text-brand-600 shrink-0" aria-hidden="true" />
           <h3 class="truncate text-sm font-semibold text-slate-800">已选原题</h3>
         </div>
-
         <span class="shrink-0 text-xs text-slate-500 tabular-nums">
           {{ paperStore.count }} 项
         </span>
       </div>
 
-      <!-- 紧凑单行工具栏：左去题库选题，右图标化全部加入与清空 -->
+      <!-- 紧凑单行工具栏 -->
       <div v-if="paperStore.count > 0" class="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-2">
         <button
           type="button"
@@ -953,19 +1950,23 @@ onBeforeUnmount(() => {
           <el-tooltip
             v-if="selectedPaperId && sections.length > 0"
             :content="
-              pendingBasketCount > 0
-                ? `一键全部加入当前大题（待加入 ${pendingBasketCount} 项）`
-                : '已选原题均已在当前试卷中'
+              isPaperReadonly
+                ? '当前为只读归档卷，请先另存为新组卷后再加入'
+                : pendingBasketCount > 0
+                  ? `一键全部加入当前大题（待加入 ${pendingBasketCount} 项）`
+                  : '已选原题均已在当前试卷中'
             "
             placement="top"
           >
             <button
               type="button"
-              :disabled="pendingBasketCount === 0"
+              :disabled="isPaperReadonly || pendingBasketCount === 0"
               :aria-label="
-                pendingBasketCount > 0
-                  ? `一键全部加入当前大题（待加入 ${pendingBasketCount} 项）`
-                  : '已选原题均已在当前试卷中'
+                isPaperReadonly
+                  ? '当前为只读归档卷，不可加入题目'
+                  : pendingBasketCount > 0
+                    ? `一键全部加入当前大题（待加入 ${pendingBasketCount} 项）`
+                    : '已选原题均已在当前试卷中'
               "
               class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-slate-500 transition-colors hover:bg-slate-100 hover:text-brand-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:cursor-not-allowed disabled:opacity-40"
               @click="handleImportBasket"
@@ -987,7 +1988,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <!-- 已选原题纵向滚动列表（无彩色极简纸质卡片） -->
+      <!-- 已选原题纵向滚动列表 -->
       <div
         v-if="paperStore.items.length > 0"
         class="basket-scroll-list max-h-80 min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain p-3 lg:max-h-none"
@@ -997,7 +1998,6 @@ onBeforeUnmount(() => {
           :key="item.uid"
           class="group rounded-xl border border-slate-200/90 bg-white p-3 transition-colors hover:border-slate-300"
         >
-          <!-- 顶部中性灰属性行 + hover 显露的移出图标 -->
           <div class="flex items-center justify-between gap-2">
             <div class="flex min-w-0 flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
               <span class="rounded-md bg-slate-100 px-1.5 py-0.5 font-medium text-slate-700">
@@ -1023,7 +2023,26 @@ onBeforeUnmount(() => {
             </button>
           </div>
 
-          <!-- 题干、表格、配图与选项（接入 MarkdownRender，按真实溢出高度决定是否折叠渐隐） -->
+          <!-- 若单题归属于情境大题，提示并支持一键升级为完整大题（带回全部开篇与阶段性材料） -->
+          <div
+            v-if="getBasketStandaloneGroupId(item)"
+            class="mt-1.5 flex items-center justify-between gap-1.5 rounded-lg bg-slate-50 px-2 py-1 text-[11px] text-slate-500"
+          >
+            <span class="flex min-w-0 items-center gap-1 truncate">
+              <layers :size="11" class="shrink-0 text-slate-400" aria-hidden="true" />
+              <span class="truncate">{{ getBasketStandaloneGroupTitle(item) }}</span>
+            </span>
+            <button
+              type="button"
+              :disabled="upgradingBasketUids.has(item.uid)"
+              class="shrink-0 cursor-pointer rounded border-none bg-transparent px-1 py-0.5 text-[11px] font-medium text-brand-600 transition-colors hover:bg-brand-50 disabled:opacity-50"
+              title="一键替换为完整情境大题（含全部背景材料与递进子问）"
+              @click="handleUpgradeBasketToGroup(item)"
+            >
+              {{ upgradingBasketUids.has(item.uid) ? '加载中...' : '改为整组' }}
+            </button>
+          </div>
+
           <div class="relative mt-2">
             <div
               :class="!expandedBasketUids[item.uid] && overflowBasketUids[item.uid] ? 'max-h-28 overflow-hidden' : ''"
@@ -1034,7 +2053,6 @@ onBeforeUnmount(() => {
               >
                 <markdown-render :content="item.title" />
 
-                <!-- 单选/多选/判断/编号选填选项列表 -->
                 <div v-if="getBasketOptions(item).length > 0" class="flex flex-col gap-1 pt-0.5">
                   <div
                     v-for="(opt, optIdx) in getBasketOptions(item)"
@@ -1047,14 +2065,12 @@ onBeforeUnmount(() => {
               </div>
             </div>
 
-            <!-- 仅在真实溢出且处于收起态时显示底部柔和渐隐遮罩 -->
             <div
               v-if="!expandedBasketUids[item.uid] && overflowBasketUids[item.uid]"
               class="pointer-events-none absolute inset-x-0 bottom-0 h-7 bg-gradient-to-t from-white to-transparent"
               aria-hidden="true"
             ></div>
 
-            <!-- 情境题组展开后的材料摘要与子问预览 -->
             <div
               v-if="item.itemType === 'GROUP' && expandedBasketUids[item.uid]"
               class="basket-card-prose mt-2 space-y-1.5 rounded-lg border border-slate-200/80 bg-slate-50/70 p-2 text-[11px]"
@@ -1080,7 +2096,6 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <!-- 极简底部操作行：左按需展开，右唯一入卷动作/状态 -->
           <div class="mt-2.5 flex items-center justify-between gap-2 border-t border-slate-100 pt-2">
             <div>
               <button
@@ -1099,19 +2114,27 @@ onBeforeUnmount(() => {
               <button
                 v-if="!selectedPaperId"
                 type="button"
-                class="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:border-brand-300 hover:text-brand-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+                class="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:border-brand-300 hover:text-brand-600"
                 @click="openCreatePaperDialog(true)"
               >
                 新建并加入
               </button>
+              <span
+                v-else-if="isPaperReadonly"
+                class="inline-flex items-center gap-1 py-1 text-[11px] text-slate-400"
+                title="当前为只读归档卷，请先另存为新组卷"
+              >
+                <lock :size="11" aria-hidden="true" />
+                <span>只读卷</span>
+              </span>
               <button
                 v-else-if="!isBasketItemInPaper(item)"
                 type="button"
-                class="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-brand-200/80 bg-brand-50/40 px-2.5 py-1 text-xs font-medium text-brand-600 transition-colors hover:border-brand-300 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+                class="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-brand-200/80 bg-brand-50/40 px-2.5 py-1 text-xs font-medium text-brand-600 transition-colors hover:border-brand-300 hover:bg-brand-50"
                 @click="handleAddSingleBasketItem(item)"
               >
                 <plus :size="12" aria-hidden="true" />
-                <span>加入试卷</span>
+                <span>{{ item.itemType === 'GROUP' && shouldAddGroupAsNewSection ? '作为新大题' : '加入试卷' }}</span>
               </button>
               <span
                 v-else
@@ -1125,7 +2148,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <!-- 试题篮空状态（垂直居中撑满左侧面板，与题库页目录引导态统一） -->
+      <!-- 试题篮空状态 -->
       <div
         v-else
         class="flex min-h-48 flex-1 flex-col items-center justify-center gap-2 px-4 py-8 text-center"
@@ -1141,9 +2164,9 @@ onBeforeUnmount(() => {
       </div>
     </aside>
 
-    <!-- 右侧主工作区：顶部操作横条 + 下方试卷编排内容 -->
+    <!-- 右侧主工作区：紧凑单行工具栏 + 连续纸质试卷画布 -->
     <div class="flex min-w-0 flex-1 flex-col gap-3">
-      <!-- 顶部清爽单行工具栏（与题库页顶部筛选栏宽度、圆角、内边距与按钮高度对齐） -->
+      <!-- 顶部单行工具栏（保持高度与题库页一致，次要项收纳至抽屉与下拉菜单） -->
       <div
         role="toolbar"
         aria-label="试卷编辑工具栏"
@@ -1154,15 +2177,26 @@ onBeforeUnmount(() => {
             v-model="selectedPaperId"
             filterable
             clearable
-            placeholder="选择已有试卷进行编排"
-            class="min-w-[200px] flex-1 sm:max-w-xs"
+            placeholder="选择我的组卷进行编排"
+            class="min-w-[200px] flex-1 sm:max-w-sm"
             :loading="loadingPapers"
             @change="handleSelectPaper"
           >
-            <el-option v-for="p in paperList" :key="p.id" :label="p.title" :value="p.id">
-              <div class="flex items-center justify-between gap-2">
+            <el-option v-for="p in selectorPaperOptions" :key="p.id" :label="p.title" :value="p.id">
+              <div class="flex items-center justify-between gap-3">
                 <span class="truncate">{{ p.title }}</span>
-                <span class="text-xs text-slate-500 tabular-nums">{{ p.fullScore ?? 100 }}分</span>
+                <span class="flex shrink-0 items-center gap-1.5 text-[11px] text-slate-400 tabular-nums">
+                  <span
+                    v-if="p.sourceType === 'UPLOAD' || p.status === 'PUBLISHED'"
+                    class="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500"
+                  >
+                    归档
+                  </span>
+                  <span v-else-if="p.subject">
+                    {{ $formatEnumLabel(Subject.Map, p.subject) }}
+                  </span>
+                  <span>{{ p.fullScore ?? 100 }}分</span>
+                </span>
               </div>
             </el-option>
           </el-select>
@@ -1172,46 +2206,159 @@ onBeforeUnmount(() => {
           </el-button>
         </div>
 
-        <!-- 右侧：紧凑分值摘要（点击体检） + 唯一主按钮保存 + 导出下拉 + 更多操作 -->
-        <div v-if="currentPaper" role="group" aria-label="保存与导出" class="flex flex-wrap items-center gap-2">
+        <!-- 右侧：双视图切换 + 答案开关 + 细目表分值胶囊 + 保存/克隆 + 导出 + 更多 -->
+        <div v-if="currentPaper" role="group" aria-label="视图与保存导出" class="flex flex-wrap items-center gap-2">
+          <!-- 卷面 / 大纲 双视图分段切换 -->
+          <div
+            role="group"
+            aria-label="试卷视图模式"
+            class="inline-flex h-[38px] items-center rounded-xl border border-slate-200 bg-slate-100/80 p-0.5"
+          >
+            <button
+              type="button"
+              :aria-pressed="viewMode === 'paper'"
+              class="inline-flex h-full cursor-pointer items-center gap-1 rounded-[9px] border-none px-2.5 text-xs font-medium transition-colors"
+              :class="
+                viewMode === 'paper'
+                  ? 'bg-white text-slate-800 shadow-2xs'
+                  : 'bg-transparent text-slate-500 hover:text-slate-700'
+              "
+              @click="viewMode = 'paper'"
+            >
+              <file-text :size="13" aria-hidden="true" />
+              <span>卷面</span>
+            </button>
+            <button
+              type="button"
+              :aria-pressed="viewMode === 'outline'"
+              class="inline-flex h-full cursor-pointer items-center gap-1 rounded-[9px] border-none px-2.5 text-xs font-medium transition-colors"
+              :class="
+                viewMode === 'outline'
+                  ? 'bg-white text-slate-800 shadow-2xs'
+                  : 'bg-transparent text-slate-500 hover:text-slate-700'
+              "
+              @click="viewMode = 'outline'"
+            >
+              <list :size="13" aria-hidden="true" />
+              <span>大纲</span>
+            </button>
+          </div>
+
+          <!-- 卷面模式下支持快速显隐答案与解析 -->
+          <el-tooltip
+            v-if="viewMode === 'paper'"
+            :content="showAnswers ? '隐藏卷面答案与解析' : '在卷面显示参考答案与解析'"
+            placement="top"
+          >
+            <button
+              type="button"
+              :aria-pressed="showAnswers"
+              class="inline-flex h-[38px] cursor-pointer items-center gap-1 rounded-xl border px-2.5 text-xs font-medium transition-colors"
+              :class="
+                showAnswers
+                  ? 'border-slate-300 bg-slate-800 text-white'
+                  : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-800'
+              "
+              @click="showAnswers = !showAnswers"
+            >
+              <eye v-if="showAnswers" :size="14" aria-hidden="true" />
+              <eye-off v-else :size="14" aria-hidden="true" />
+              <span>答案</span>
+            </button>
+          </el-tooltip>
+
+          <!-- 分值闭环体检胶囊 -->
           <button
             type="button"
             :aria-label="`查看多维细目表体检（总分 ${specTotalScore}/${targetFullScore}）`"
-            title="点击查看多维细目表分析"
-            class="inline-flex h-[38px] cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-medium text-slate-700 transition-colors hover:border-brand-300 hover:bg-brand-50/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+            title="点击查看多维细目表体检"
+            class="inline-flex h-[38px] cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-medium text-slate-700 transition-colors hover:border-brand-300 hover:bg-brand-50/60"
             @click="showSpecDrawer = true"
           >
             <activity :size="14" class="text-brand-600" aria-hidden="true" />
             <span class="tabular-nums">
-              总分
               <strong :class="specTotalScore === targetFullScore ? 'text-emerald-600' : 'text-amber-600'">
                 {{ specTotalScore }}
               </strong>
-              / {{ targetFullScore }}
+              / {{ targetFullScore }} 分
             </span>
             <span
               v-if="specTable?.alerts?.length"
               class="rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800 tabular-nums"
             >
-              {{ specTable.alerts.length }} 项提示
+              {{ specTable.alerts.length }}
             </span>
           </button>
 
           <span role="separator" aria-orientation="vertical" class="mx-0.5 hidden h-5 w-px bg-slate-200 sm:block"></span>
 
-          <el-button type="primary" class="studio-toolbar-btn px-3.5!" :loading="savingItems" @click="handleSaveItems">
+          <!-- 主按钮：只读归档态为“另存为新组卷”，可编辑态展示轻量自动保存状态与手动“保存” -->
+          <el-button
+            v-if="isPaperReadonly"
+            type="primary"
+            class="studio-toolbar-btn px-3.5!"
+            :loading="cloningPaper"
+            @click="handleCloneCurrentPaper"
+          >
+            <span class="flex items-center gap-1.5">
+              <copy :size="14" aria-hidden="true" /> 另存为新组卷
+            </span>
+          </el-button>
+          <template v-else>
+            <span
+              v-if="autoSaveStatus === 'saving'"
+              class="hidden items-center gap-1 text-xs text-slate-400 xl:inline-flex"
+            >
+              <loader2 :size="12" class="animate-spin" aria-hidden="true" />
+              <span>自动保存中</span>
+            </span>
+            <span
+              v-else-if="autoSaveStatus === 'saved' && !dirty && lastSavedTimeText"
+              class="hidden text-xs text-slate-400 tabular-nums xl:inline"
+            >
+              已自动保存 {{ lastSavedTimeText }}
+            </span>
+            <span
+              v-else-if="autoSaveStatus === 'error' && dirty"
+              class="hidden text-xs text-red-500 xl:inline"
+            >
+              自动保存失败
+            </span>
+            <el-button
+              type="primary"
+              class="studio-toolbar-btn px-3.5!"
+              :loading="savingItems"
+              @click="handleSaveItems"
+            >
+              <span class="flex items-center gap-1">
+                <save :size="15" aria-hidden="true" /> {{ dirty ? '保存*' : '保存' }}
+              </span>
+            </el-button>
+          </template>
+
+          <!-- 预览最终成卷 A4 效果 -->
+          <el-button
+            plain
+            class="studio-toolbar-btn px-3!"
+            :disabled="localTotalItems === 0"
+            :loading="openingPreview"
+            :title="localTotalItems === 0 ? '请先向试卷添加题目后再预览' : '预览最终 A4 成卷效果'"
+            @click="handleOpenFinalPreview"
+          >
             <span class="flex items-center gap-1">
-              <save :size="15" aria-hidden="true" /> {{ dirty ? '保存*' : '保存' }}
+              <file-search :size="15" aria-hidden="true" />
+              <span>预览</span>
             </span>
           </el-button>
 
+          <!-- 导出文档下拉（以 PDF 为主，兼容 Word 与多维细目表） -->
           <el-dropdown trigger="click" :disabled="localTotalItems === 0 || Boolean(exportingType)" @command="handleExport">
             <el-button
               plain
               class="studio-toolbar-btn px-3!"
               :disabled="localTotalItems === 0"
               :loading="Boolean(exportingType)"
-              :title="localTotalItems === 0 ? '请先向试卷添加题目后再导出' : '导出试卷文档'"
+              :title="localTotalItems === 0 ? '请先向试卷添加题目后再导出' : '导出试卷 PDF / Word / 细目表'"
             >
               <span class="flex items-center gap-1">
                 <download :size="15" aria-hidden="true" />
@@ -1221,56 +2368,47 @@ onBeforeUnmount(() => {
             </el-button>
             <template #dropdown>
               <el-dropdown-menu>
-                <el-dropdown-item command="paper">
-                  <span class="flex items-center gap-2"><file-text :size="14" /> 导出试卷 (.docx)</span>
+                <el-dropdown-item command="paper-pdf">
+                  <span class="flex items-center gap-2 font-medium text-slate-800">
+                    <file-text :size="14" class="text-brand-600" />
+                    <span>导出试卷 (.pdf)</span>
+                    <span class="rounded bg-brand-50 px-1.5 py-0.5 text-[10px] font-medium text-brand-700">推荐</span>
+                  </span>
+                </el-dropdown-item>
+                <el-dropdown-item command="answer-pdf">
+                  <span class="flex items-center gap-2 font-medium text-slate-800">
+                    <file-check :size="14" class="text-brand-600" />
+                    <span>参考答案 (.pdf)</span>
+                  </span>
+                </el-dropdown-item>
+                <el-dropdown-item divided command="paper">
+                  <span class="flex items-center gap-2 text-slate-600"><file-text :size="14" /> 导出试卷 (.docx)</span>
                 </el-dropdown-item>
                 <el-dropdown-item command="answer">
-                  <span class="flex items-center gap-2"><file-check :size="14" /> 答案与评分 (.docx)</span>
+                  <span class="flex items-center gap-2 text-slate-600"><file-check :size="14" /> 参考答案 (.docx)</span>
                 </el-dropdown-item>
-                <el-dropdown-item command="spec-table">
-                  <span class="flex items-center gap-2"><file-spreadsheet :size="14" /> 命题细目表 (.xlsx)</span>
+                <el-dropdown-item divided command="spec-table">
+                  <span class="flex items-center gap-2 text-slate-600"><file-spreadsheet :size="14" /> 命题细目表 (.xlsx)</span>
                 </el-dropdown-item>
               </el-dropdown-menu>
             </template>
           </el-dropdown>
 
+          <!-- 更多操作菜单 -->
           <el-dropdown trigger="click" placement="bottom-end" @command="handleMoreCommand">
             <el-button plain aria-label="更多操作" title="更多操作" class="studio-toolbar-btn px-2.5!">
               <more-vertical :size="16" aria-hidden="true" />
             </el-button>
             <template #dropdown>
               <el-dropdown-menu>
-                <el-dropdown-item disabled>
-                  <span class="text-xs text-slate-500">
-                    当前状态：{{ $formatEnumLabel(ReviewStatus.Map, currentPaper.status || 'DRAFT') }}
-                  </span>
-                </el-dropdown-item>
-                <el-dropdown-item divided command="spec-drawer">
+                <el-dropdown-item command="spec-drawer">
                   <span class="flex items-center gap-2"><activity :size="14" /> 细目表体检</span>
                 </el-dropdown-item>
                 <el-dropdown-item :disabled="!specTable?.rows?.length" command="spec-rows">
                   <span class="flex items-center gap-2"><table-properties :size="14" /> 逐题细目表预览</span>
                 </el-dropdown-item>
-                <el-dropdown-item
-                  v-if="!currentPaper.status || currentPaper.status === 'DRAFT'"
-                  divided
-                  command="status:PENDING_REVIEW"
-                >
-                  <span class="flex items-center gap-2"><send :size="14" /> 提交审核</span>
-                </el-dropdown-item>
-                <el-dropdown-item
-                  v-else-if="currentPaper.status === 'PENDING_REVIEW'"
-                  divided
-                  command="status:APPROVED"
-                >
-                  <span class="flex items-center gap-2"><shield-check :size="14" /> 审核通过</span>
-                </el-dropdown-item>
-                <el-dropdown-item
-                  v-else-if="currentPaper.status === 'APPROVED'"
-                  divided
-                  command="status:PUBLISHED"
-                >
-                  <span class="flex items-center gap-2"><check-circle2 :size="14" /> 发布归档</span>
+                <el-dropdown-item divided command="clone">
+                  <span class="flex items-center gap-2"><copy :size="14" /> 复制副本另存为新组卷</span>
                 </el-dropdown-item>
               </el-dropdown-menu>
             </template>
@@ -1278,91 +2416,739 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <!-- 右栏下部：正在编辑的试卷题目编排区 -->
-      <section class="min-w-0 flex-1">
-        <div v-if="selectedPaperId" v-loading="loadingWorkspace" class="space-y-4">
-          <!-- 大题栏目卡片列表（多于 1 个大题时点击可切换默认入卷目标大题） -->
-          <div
-            v-for="(sec, sIdx) in sections"
-            :key="sec.localKey"
-            class="rounded-2xl border bg-white p-4 shadow-2xs transition-colors"
-            :class="
-              sections.length > 1 && targetSectionKey === sec.localKey
-                ? 'border-brand-300/80'
-                : 'border-slate-200'
-            "
-            @click="targetSectionKey = sec.localKey"
-          >
-            <div class="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-              <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:flex-nowrap">
-                <el-input
-                  v-model="sec.name"
-                  size="small"
-                  placeholder="大题名称（如：一、选择题）"
-                  class="w-48! shrink-0 font-bold sm:w-56!"
-                  @input="dirty = true"
-                />
-                <el-input
-                  v-model="sec.description"
-                  size="small"
-                  placeholder="作答说明（可选）"
-                  class="min-w-[140px] flex-1!"
-                  @input="dirty = true"
-                />
+      <!-- 右栏下部：连续纸质试卷画布（方案 A） -->
+      <section class="flex min-w-0 flex-1 flex-col">
+        <article
+          v-if="selectedPaperId && currentPaper"
+          v-loading="loadingWorkspace"
+          class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs"
+        >
+          <!-- 1. 卷头区（归档横幅 + 主标题 + 副标题/卷头设置 + 可选考生注意） -->
+          <paper-canvas-header
+            v-model:title="draftTitle"
+            v-model:region="draftRegion"
+            v-model:full-score="draftFullScore"
+            v-model:duration="draftDuration"
+            v-model:exam-notice="draftExamNotice"
+            :paper="currentPaper"
+            :readonly="isPaperReadonly"
+            :readonly-reason="readonlyReason"
+            :cloning="cloningPaper"
+            :region-options="regionOptions"
+            @dirty="dirty = true"
+            @clone="handleCloneCurrentPaper"
+          />
+
+          <!-- 2. 大题与题目连续纸面流 -->
+          <div class="divide-y divide-slate-200/80">
+            <div
+              v-for="(sec, sIdx) in sections"
+              :key="sec.localKey"
+              class="group/sec relative px-5 py-6 transition-colors sm:px-8"
+              :class="
+                !isPaperReadonly && sections.length > 1 && targetSectionKey === sec.localKey
+                  ? 'bg-brand-50/15'
+                  : ''
+              "
+              @click="!isPaperReadonly && (targetSectionKey = sec.localKey)"
+            >
+              <!-- 多于 1 个大题时，在当前入卷目标大题左侧显示极细竖条指示 -->
+              <div
+                v-if="!isPaperReadonly && sections.length > 1 && targetSectionKey === sec.localKey"
+                class="bg-brand-500/75 absolute inset-y-4 left-0 w-0.5 rounded-r"
+                aria-hidden="true"
+              ></div>
+
+              <!-- 大题标题行（无双层边框套娃，左侧与下方材料及小题严格齐平） -->
+              <div class="flex flex-wrap items-center justify-between gap-2 pb-3.5">
+                <div class="flex min-w-0 flex-1 items-center gap-2">
+                  <input
+                    v-if="!isPaperReadonly"
+                    v-model="sec.name"
+                    type="text"
+                    aria-label="大题名称"
+                    placeholder="大题名称（如：一、选择题）"
+                    class="-ml-1.5 min-w-[200px] flex-1 rounded-md border border-transparent bg-transparent px-1.5 py-0.5 text-[15px] font-bold text-slate-900 transition-colors hover:border-slate-200 hover:bg-slate-50 focus:border-brand-400 focus:bg-white focus:outline-none sm:max-w-md"
+                    @input="dirty = true"
+                  />
+                  <h2 v-else class="text-[15px] font-bold text-slate-900">
+                    {{ sec.name }}
+                  </h2>
+                </div>
+
+                <!-- 大题右侧：统计 + Hover 浮现的大题操作 -->
+                <div class="flex shrink-0 items-center gap-2 text-xs text-slate-500">
+                  <span
+                    v-if="!isPaperReadonly && sections.length > 1 && targetSectionKey === sec.localKey"
+                    class="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600"
+                  >
+                    当前入卷区
+                  </span>
+                  <span class="font-mono tabular-nums">
+                    共 {{ getSectionQuestionCount(sec) }} 题 · {{ getSectionTotalScore(sec) }} 分
+                  </span>
+
+                  <div
+                    v-if="!isPaperReadonly"
+                    class="flex items-center gap-0.5 opacity-0 transition-opacity group-focus-within/sec:opacity-100 group-hover/sec:opacity-100 [@media(hover:none)]:opacity-100"
+                  >
+                    <el-tooltip
+                      v-if="!isMergedSingleGroupSection(sec)"
+                      :content="sec.description ? '编辑大题背景材料 / 说明' : '添加大题背景材料（支持图片与表格）'"
+                      placement="top"
+                    >
+                      <button
+                        type="button"
+                        aria-label="编辑大题材料"
+                        class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                        @click.stop="openSectionMaterialEditor(sec)"
+                      >
+                        <file-plus2 :size="13" aria-hidden="true" />
+                      </button>
+                    </el-tooltip>
+                    <button
+                      v-if="sections.length > 1"
+                      type="button"
+                      title="大题上移"
+                      aria-label="大题上移"
+                      :disabled="sIdx === 0"
+                      class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 disabled:opacity-30"
+                      @click.stop="moveSection(sIdx, -1)"
+                    >
+                      <arrow-up :size="13" aria-hidden="true" />
+                    </button>
+                    <button
+                      v-if="sections.length > 1"
+                      type="button"
+                      title="大题下移"
+                      aria-label="大题下移"
+                      :disabled="sIdx === sections.length - 1"
+                      class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 disabled:opacity-30"
+                      @click.stop="moveSection(sIdx, 1)"
+                    >
+                      <arrow-down :size="13" aria-hidden="true" />
+                    </button>
+                    <button
+                      v-if="sections.length > 1"
+                      type="button"
+                      title="删除大题"
+                      aria-label="删除大题"
+                      class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-slate-400 transition-colors hover:bg-red-50 hover:text-red-500"
+                      @click.stop="removeSection(sIdx)"
+                    >
+                      <trash2 :size="13" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
               </div>
 
-              <div class="flex shrink-0 items-center gap-2 text-xs text-slate-500 tabular-nums">
-                <span>
-                  {{ sec.items.length }} 题 ·
-                  {{ sec.items.reduce((sum, item) => sum + (Number(item.score) || 0), 0) }} 分
-                </span>
-                <el-button size="small" text type="danger" aria-label="删除大题" @click="removeSection(sIdx)">
-                  <trash2 :size="14" aria-hidden="true" />
+              <!-- 普通大题背景材料（纯白纸面与小题左右齐平，Hover 浮现收起与编辑操作） -->
+              <details
+                v-if="viewMode === 'paper' && !isMergedSingleGroupSection(sec) && sec.description?.trim()"
+                open
+                class="paper-inline-details group/mat relative mb-4"
+              >
+                <summary
+                  class="paper-inline-summary flex cursor-pointer list-none items-center gap-1.5 text-xs text-slate-400 select-none hover:text-slate-700"
+                >
+                  <span class="details-collapsed-label inline-flex items-center gap-1 rounded-lg border border-dashed border-slate-200 px-2.5 py-1 text-slate-500">
+                    <chevron-right :size="12" aria-hidden="true" />
+                    <span>已折叠材料，点击展开</span>
+                  </span>
+                  <span class="details-open-toolbar inline-flex items-center gap-1 rounded-lg border border-slate-200/80 bg-white/95 px-1.5 py-0.5 shadow-2xs backdrop-blur-xs">
+                    <span class="inline-flex items-center gap-0.5 px-1 text-[11px] text-slate-500 hover:text-slate-800">
+                      <chevron-up :size="12" aria-hidden="true" />
+                      <span>收起</span>
+                    </span>
+                    <button
+                      v-if="!isPaperReadonly"
+                      type="button"
+                      class="inline-flex cursor-pointer items-center gap-0.5 rounded border-none bg-transparent px-1 py-0.5 text-[11px] text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                      @click.stop.prevent="openSectionMaterialEditor(sec)"
+                    >
+                      <pencil :size="11" aria-hidden="true" />
+                      <span>编辑</span>
+                    </button>
+                  </span>
+                </summary>
+                <div class="paper-canvas-prose paper-material-prose">
+                  <markdown-render :content="sec.description" />
+                </div>
+              </details>
+
+              <!-- 空大题引导 -->
+              <div
+                v-if="sec.items.length === 0"
+                class="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center text-xs text-slate-500"
+              >
+                <p>
+                  {{
+                    isPaperReadonly
+                      ? '该大题下暂无试题'
+                      : '该大题暂无题目，可从左侧“已选原题”点击加入，或直接手动编写新题'
+                  }}
+                </p>
+                <el-button v-if="!isPaperReadonly" size="small" plain @click.stop="openManualQuestionDialog(sec)">
+                  <span class="flex items-center gap-1"><plus :size="14" aria-hidden="true" /> 手动编写新题</span>
                 </el-button>
               </div>
-            </div>
 
-            <div
-              v-if="sec.items.length === 0"
-              class="flex flex-col items-center justify-center gap-2.5 rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center text-xs text-slate-500"
-            >
-              <p>该大题暂无题目，可从左侧“已选原题”点击加入，或直接手动编写新题</p>
-              <el-button size="small" plain @click="openManualQuestionDialog(sec)">
-                <span class="flex items-center gap-1"><plus :size="14" aria-hidden="true" /> 手动编写新题</span>
-              </el-button>
-            </div>
+              <!-- ==================== 视图一：卷面模式（默认，所见即所得连续阅读） ==================== -->
+              <div v-else-if="viewMode === 'paper'" class="space-y-6">
+                <div
+                  v-for="(item, iIdx) in sec.items"
+                  :key="item.localKey"
+                  class="group/item relative"
+                >
+                  <!-- A. 情境题组渲染 -->
+                  <template v-if="item.itemType === 'GROUP'">
+                    <!-- 非同名合并大题时，渲染极简中性灰题组头；同名唯一题组自动去重 -->
+                    <div
+                      v-if="!isMergedSingleGroupSection(sec)"
+                      class="mb-2.5 flex flex-wrap items-center justify-between gap-2"
+                    >
+                      <div class="flex min-w-0 items-center gap-2">
+                        <span class="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
+                          {{ item.group?.title || item.title }}
+                        </span>
+                        <span class="text-xs text-slate-400 tabular-nums">
+                          共 {{ getVisibleSubQuestions(item).length }} 问 · {{ item.score }} 分
+                        </span>
+                      </div>
 
-            <div v-else class="space-y-2.5">
-              <div
-                v-for="(item, iIdx) in sec.items"
-                :key="item.localKey"
-                class="rounded-xl border border-slate-200 bg-slate-50/50 p-3"
-              >
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <div class="flex min-w-0 flex-1 items-center gap-2">
-                    <el-input
-                      v-model="item.displayNo"
-                      size="small"
-                      class="w-16!"
-                      placeholder="题号"
-                      @input="dirty = true"
-                    />
-                    <el-tag v-if="item.itemType === 'GROUP'" size="small" type="primary" effect="dark">
-                      <span class="flex items-center gap-1"><layers :size="11" /> 情境题组</span>
-                    </el-tag>
-                    <el-tag v-else size="small" effect="plain">
-                      {{ $formatEnumLabel(QuestionType.Map, item.questionType || 'STANDALONE') }}
-                    </el-tag>
+                      <div
+                        v-if="!isPaperReadonly"
+                        class="flex items-center gap-0.5 opacity-0 transition-opacity group-focus-within/item:opacity-100 group-hover/item:opacity-100 [@media(hover:none)]:opacity-100"
+                      >
+                        <el-tooltip
+                          :content="item.group?.sharedMaterial ? '编辑开篇背景材料' : '添加开篇背景材料'"
+                          placement="top"
+                        >
+                          <button
+                            type="button"
+                            aria-label="编辑开篇背景材料"
+                            class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                            @click.stop="openGroupSharedMaterialEditor(item)"
+                          >
+                            <pencil :size="12" aria-hidden="true" />
+                          </button>
+                        </el-tooltip>
+                        <button
+                          type="button"
+                          title="上移题组"
+                          aria-label="上移题组"
+                          :disabled="iIdx === 0"
+                          class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-30"
+                          @click.stop="moveItem(sec, iIdx, -1)"
+                        >
+                          <arrow-up :size="13" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          title="下移题组"
+                          aria-label="下移题组"
+                          :disabled="iIdx === sec.items.length - 1"
+                          class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-30"
+                          @click.stop="moveItem(sec, iIdx, 1)"
+                        >
+                          <arrow-down :size="13" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          title="从试卷移出题组"
+                          aria-label="从试卷移出题组"
+                          class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-slate-400 hover:bg-red-50 hover:text-red-500"
+                          @click.stop="removeItem(sec, iIdx)"
+                        >
+                          <trash2 :size="13" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
 
-                    <span class="truncate text-sm font-medium text-slate-800" :title="item.title">
-                      {{ item.title }}
-                    </span>
-                  </div>
+                    <!-- 共享背景材料：纯白纸面与大题/小题严格左右对齐，保留原生 <details open> 折叠与页内搜索 -->
+                    <details
+                      v-if="item.group?.sharedMaterial"
+                      open
+                      class="paper-inline-details group/mat relative mb-4"
+                    >
+                      <summary
+                        class="paper-inline-summary flex cursor-pointer list-none items-center gap-1.5 text-xs text-slate-400 select-none hover:text-slate-700"
+                      >
+                        <span class="details-collapsed-label inline-flex items-center gap-1 rounded-lg border border-dashed border-slate-200 px-2.5 py-1 text-slate-500">
+                          <chevron-right :size="12" aria-hidden="true" />
+                          <span>已折叠材料，点击展开</span>
+                        </span>
+                        <span class="details-open-toolbar inline-flex items-center gap-1 rounded-lg border border-slate-200/80 bg-white/95 px-1.5 py-0.5 shadow-2xs backdrop-blur-xs">
+                          <span class="inline-flex items-center gap-0.5 px-1 text-[11px] text-slate-500 hover:text-slate-800">
+                            <chevron-up :size="12" aria-hidden="true" />
+                            <span>收起</span>
+                          </span>
+                          <button
+                            type="button"
+                            title="原地编辑开篇背景材料（支持上传/粘贴图片与表格）"
+                            class="inline-flex cursor-pointer items-center gap-0.5 rounded border-none bg-transparent px-1 py-0.5 text-[11px] text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                            @click.stop.prevent="openGroupSharedMaterialEditor(item)"
+                          >
+                            <pencil :size="11" aria-hidden="true" />
+                            <span>编辑</span>
+                          </button>
+                          <button
+                            v-if="isMergedSingleGroupSection(sec) && !isPaperReadonly"
+                            type="button"
+                            title="从本大题移出该情境题组"
+                            class="inline-flex cursor-pointer items-center gap-0.5 rounded border-none bg-transparent px-1 py-0.5 text-[11px] text-slate-400 hover:bg-red-50 hover:text-red-500"
+                            @click.stop.prevent="removeItem(sec, iIdx)"
+                          >
+                            <trash2 :size="11" aria-hidden="true" />
+                            <span>移出</span>
+                          </button>
+                        </span>
+                      </summary>
 
-                  <div class="flex items-center gap-2">
-                    <div class="flex items-center gap-1 text-xs text-slate-600">
-                      <span>分值</span>
+                      <div class="paper-canvas-prose paper-material-prose">
+                        <markdown-render :content="item.group.sharedMaterial" />
+                      </div>
+                    </details>
+
+                    <!-- 情境题组递进子问列表（仅显示本卷可见子问） -->
+                    <div v-if="item.group?.subQuestions?.length" class="space-y-4">
+                      <div
+                        v-for="(sub, subIdx) in getVisibleSubQuestions(item)"
+                        :key="sub.id"
+                        class="group/sub -mx-2.5 cursor-pointer rounded-xl px-2.5 py-2 transition-colors hover:bg-slate-50/90"
+                        @click="handleSubQuestionClick(item, sub, $event)"
+                        @contextmenu.prevent="openSubQuestionDetail(item, sub, 'view')"
+                      >
+                        <!-- 阶段性局部补充材料（纯白纸面无底色标签，Hover 右上角浮现编辑按钮） -->
+                        <div
+                          v-if="sub.localMaterial"
+                          class="group/lmat relative mb-3"
+                          @click.stop
+                        >
+                          <button
+                            type="button"
+                            title="编辑此段材料"
+                            class="absolute top-0 right-0 z-10 inline-flex cursor-pointer items-center gap-0.5 rounded-lg border border-slate-200/80 bg-white/95 px-2 py-0.5 text-[11px] text-slate-500 opacity-0 shadow-2xs backdrop-blur-xs transition-opacity group-hover/lmat:opacity-100 hover:border-slate-300 hover:text-slate-800 [@media(hover:none)]:opacity-100"
+                            @click.stop="openQuestionLocalMaterialEditor(sub, String(getSubPaperNo(item, sub, subIdx)), item)"
+                          >
+                            <pencil :size="11" aria-hidden="true" />
+                            <span>编辑</span>
+                          </button>
+                          <div class="paper-canvas-prose paper-material-prose">
+                            <markdown-render :content="sub.localMaterial" />
+                          </div>
+                        </div>
+
+                        <div class="flex items-start gap-2.5">
+                          <!-- 题号 -->
+                          <span class="mt-0.5 shrink-0 font-mono text-sm font-semibold text-slate-800 tabular-nums">
+                            {{ getSubPaperNo(item, sub, subIdx) }}.
+                          </span>
+
+                          <!-- 题干、选项与可选答案 -->
+                          <div class="min-w-0 flex-1">
+                            <div class="paper-canvas-prose">
+                              <markdown-render :content="sub.stem" />
+                            </div>
+
+                            <!-- 单列选项列表 -->
+                            <div
+                              v-if="parseQuestionOptions(sub.options).length > 0"
+                              class="mt-2 flex flex-col gap-1.5"
+                            >
+                              <div
+                                v-for="(opt, optIdx) in parseQuestionOptions(sub.options)"
+                                :key="optIdx"
+                                class="paper-option-prose pl-[1.35em] -indent-[1.35em]"
+                              >
+                                <markdown-render
+                                  :content="opt.key ? `${opt.key}. ${opt.content}` : opt.content"
+                                  disable-list
+                                />
+                              </div>
+                            </div>
+
+                            <!-- 卷面参考答案与采分点（开启“答案”开关时展示） -->
+                            <div
+                              v-if="showAnswers && (sub.answer || sub.analysis || parseScoringRubric(sub.scoringRubric).length > 0)"
+                              class="mt-3 space-y-1.5 border-l-2 border-slate-300 bg-slate-50/70 py-2 pr-3 pl-3 text-xs text-slate-700"
+                            >
+                              <div v-if="sub.answer" class="flex items-start gap-1.5">
+                                <span class="shrink-0 font-semibold text-slate-600">参考答案：</span>
+                                <div class="paper-answer-prose min-w-0 flex-1">
+                                  <markdown-render :content="sub.answer" />
+                                </div>
+                              </div>
+                              <div v-if="parseScoringRubric(sub.scoringRubric).length > 0" class="space-y-0.5">
+                                <span class="font-semibold text-slate-600">采分点：</span>
+                                <ul class="list-disc space-y-0.5 pl-4 text-slate-600">
+                                  <li v-for="(rp, rpIdx) in parseScoringRubric(sub.scoringRubric)" :key="rpIdx">
+                                    {{ rp.point }}
+                                    <span v-if="rp.score != null" class="font-mono text-slate-500 tabular-nums">（{{ rp.score }} 分）</span>
+                                  </li>
+                                </ul>
+                              </div>
+                              <div v-if="sub.analysis" class="flex items-start gap-1.5">
+                                <span class="shrink-0 font-semibold text-slate-600">解析：</span>
+                                <div class="paper-answer-prose min-w-0 flex-1 text-slate-600">
+                                  <markdown-render :content="sub.analysis" />
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+
+                          <!-- 右侧退居二线的属性与轻操作：题型灰标 + 无框内联分值 + Hover 编辑 -->
+                          <div class="flex shrink-0 items-center gap-1.5 pt-0.5">
+                            <span class="hidden rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-500 sm:inline-block">
+                              {{ $formatEnumLabel(QuestionType.Map, sub.questionType) }}
+                            </span>
+
+                            <!-- 无框内联分值输入（失焦即纯纸面文本，点击直接改分） -->
+                            <label
+                              v-if="!isPaperReadonly"
+                              class="inline-flex items-center gap-0.5 rounded-md border border-transparent px-1 py-0.5 text-xs text-slate-500 transition-colors hover:border-slate-200 hover:bg-white focus-within:border-brand-400 focus-within:bg-white"
+                              title="点击修改该小题分值"
+                              @click.stop
+                            >
+                              <input
+                                :value="getSubScore(item, sub)"
+                                type="number"
+                                min="0"
+                                max="50"
+                                step="1"
+                                :aria-label="`第 ${getSubPaperNo(item, sub, subIdx)} 题分值`"
+                                class="w-8 border-none bg-transparent text-right font-mono text-xs font-medium text-slate-700 tabular-nums focus:outline-none"
+                                @input="handleSubScoreNativeInput(item, getSubSlotKey(sub), $event)"
+                              />
+                              <span class="text-[11px] text-slate-400">分</span>
+                            </label>
+                            <span v-else class="font-mono text-xs text-slate-500 tabular-nums">
+                              {{ getSubScore(item, sub) }} 分
+                            </span>
+
+                            <!-- Hover 浮现的轻量操作：插入前置材料 + 编辑原题 + 本卷隐藏裁剪 -->
+                            <div
+                              class="flex items-center gap-0.5 opacity-0 transition-opacity group-focus-within/sub:opacity-100 group-hover/sub:opacity-100 [@media(hover:none)]:opacity-100"
+                            >
+                              <el-tooltip
+                                :content="sub.localMaterial ? '编辑此题前置阶段性材料' : '在此题前插入阶段性材料 / 图表'"
+                                placement="top"
+                              >
+                                <button
+                                  type="button"
+                                  aria-label="编辑前置材料"
+                                  class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
+                                  @click.stop="openQuestionLocalMaterialEditor(sub, String(getSubPaperNo(item, sub, subIdx)), item)"
+                                >
+                                  <file-plus2 :size="13" aria-hidden="true" />
+                                </button>
+                              </el-tooltip>
+
+                              <el-tooltip content="查看 / 在线编辑此题" placement="top">
+                                <button
+                                  type="button"
+                                  aria-label="编辑原题"
+                                  class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
+                                  @click.stop="openSubQuestionDetail(item, sub, 'edit')"
+                                >
+                                  <square-pen :size="13" aria-hidden="true" />
+                                </button>
+                              </el-tooltip>
+
+                              <el-tooltip
+                                v-if="!isPaperReadonly"
+                                content="移出试卷"
+                                placement="top"
+                              >
+                                <button
+                                  type="button"
+                                  aria-label="移出试卷"
+                                  class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-slate-400 hover:bg-red-50 hover:text-red-500"
+                                  @click.stop="toggleSubHidden(item, sub, true)"
+                                >
+                                  <trash2 :size="13" aria-hidden="true" />
+                                </button>
+                              </el-tooltip>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      <!-- 原大题未入选子问补回条（克制折叠，支持按需补回本卷） -->
+                      <details
+                        v-if="getHiddenSubQuestions(item).length > 0"
+                        class="paper-material-details rounded-xl border border-dashed border-slate-200 bg-slate-50/50 px-3.5 py-2 text-xs text-slate-500"
+                      >
+                        <summary
+                          class="flex cursor-pointer list-none items-center justify-between gap-2 select-none hover:text-slate-700"
+                        >
+                          <span class="inline-flex items-center gap-1.5">
+                            <chevron-right :size="12" class="details-chevron shrink-0 transition-transform" aria-hidden="true" />
+                            <span>原大题还有 {{ getHiddenSubQuestions(item).length }} 问未加入本卷</span>
+                          </span>
+                          <button
+                            v-if="!isPaperReadonly"
+                            type="button"
+                            class="inline-flex cursor-pointer items-center gap-1 rounded border-none bg-transparent px-1.5 py-0.5 text-[11px] font-medium text-brand-600 hover:bg-brand-50"
+                            @click.stop.prevent="restoreAllHiddenSubs(item)"
+                          >
+                            <rotate-ccw :size="11" aria-hidden="true" />
+                            <span>全部加回</span>
+                          </button>
+                        </summary>
+                        <div class="mt-2 space-y-1 border-t border-slate-200/70 pt-2">
+                          <div
+                            v-for="hSub in getHiddenSubQuestions(item)"
+                            :key="hSub.id"
+                            class="flex items-center justify-between gap-2 rounded-lg bg-white px-2.5 py-1.5"
+                          >
+                            <span class="truncate text-slate-500">
+                              （原第 {{ hSub.subOrder ?? '?' }} 问）{{ toPlainSummary(hSub.stem) }}
+                            </span>
+                            <button
+                              v-if="!isPaperReadonly"
+                              type="button"
+                              class="shrink-0 cursor-pointer rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:border-brand-300 hover:text-brand-600"
+                              @click.stop="toggleSubHidden(item, hSub, false)"
+                            >
+                              加回本卷
+                            </button>
+                          </div>
+                        </div>
+                      </details>
+                    </div>
+                  </template>
+
+                  <!-- B. 独立母题渲染 -->
+                  <template v-else>
+                    <div
+                      class="group/q -mx-2.5 cursor-pointer rounded-xl px-2.5 py-2 transition-colors hover:bg-slate-50/90"
+                      @click="handleStandaloneClick(item, $event)"
+                      @contextmenu.prevent="openQuestionDetail(item.question, 'view')"
+                    >
+                      <!-- 独立题前置阶段性补充材料（纯白纸面无底色标签，Hover 右上角浮现编辑按钮） -->
+                      <div
+                        v-if="item.question?.localMaterial"
+                        class="group/lmat relative mb-3"
+                        @click.stop
+                      >
+                        <button
+                          type="button"
+                          title="编辑此段材料"
+                          class="absolute top-0 right-0 z-10 inline-flex cursor-pointer items-center gap-0.5 rounded-lg border border-slate-200/80 bg-white/95 px-2 py-0.5 text-[11px] text-slate-500 opacity-0 shadow-2xs backdrop-blur-xs transition-opacity group-hover/lmat:opacity-100 hover:border-slate-300 hover:text-slate-800 [@media(hover:none)]:opacity-100"
+                          @click.stop="openQuestionLocalMaterialEditor(item.question, String(getStandalonePaperNo(item)))"
+                        >
+                          <pencil :size="11" aria-hidden="true" />
+                          <span>编辑</span>
+                        </button>
+                        <div class="paper-canvas-prose paper-material-prose">
+                          <markdown-render :content="item.question.localMaterial" />
+                        </div>
+                      </div>
+                      <div class="flex items-start gap-2.5">
+                        <span class="mt-0.5 shrink-0 font-mono text-sm font-semibold text-slate-800 tabular-nums">
+                          {{ getStandalonePaperNo(item) }}.
+                        </span>
+
+                        <div class="min-w-0 flex-1">
+                          <div class="paper-canvas-prose">
+                            <markdown-render :content="item.question?.stem || item.title" />
+                          </div>
+
+                          <div
+                            v-if="parseQuestionOptions(item.question?.options).length > 0"
+                            class="mt-2 flex flex-col gap-1.5"
+                          >
+                            <div
+                              v-for="(opt, optIdx) in parseQuestionOptions(item.question?.options)"
+                              :key="optIdx"
+                              class="paper-option-prose pl-[1.35em] -indent-[1.35em]"
+                            >
+                              <markdown-render
+                                :content="opt.key ? `${opt.key}. ${opt.content}` : opt.content"
+                                disable-list
+                              />
+                            </div>
+                          </div>
+
+                          <!-- 卷面参考答案与采分点 -->
+                          <div
+                            v-if="
+                              showAnswers &&
+                                item.question &&
+                                (item.question.answer ||
+                                  item.question.analysis ||
+                                  parseScoringRubric(item.question.scoringRubric).length > 0)
+                            "
+                            class="mt-3 space-y-1.5 border-l-2 border-slate-300 bg-slate-50/70 py-2 pr-3 pl-3 text-xs text-slate-700"
+                          >
+                            <div v-if="item.question.answer" class="flex items-start gap-1.5">
+                              <span class="shrink-0 font-semibold text-slate-600">参考答案：</span>
+                              <div class="paper-answer-prose min-w-0 flex-1">
+                                <markdown-render :content="item.question.answer" />
+                              </div>
+                            </div>
+                            <div
+                              v-if="parseScoringRubric(item.question.scoringRubric).length > 0"
+                              class="space-y-0.5"
+                            >
+                              <span class="font-semibold text-slate-600">采分点：</span>
+                              <ul class="list-disc space-y-0.5 pl-4 text-slate-600">
+                                <li
+                                  v-for="(rp, rpIdx) in parseScoringRubric(item.question.scoringRubric)"
+                                  :key="rpIdx"
+                                >
+                                  {{ rp.point }}
+                                  <span v-if="rp.score != null" class="font-mono text-slate-500 tabular-nums">（{{ rp.score }} 分）</span>
+                                </li>
+                              </ul>
+                            </div>
+                            <div v-if="item.question.analysis" class="flex items-start gap-1.5">
+                              <span class="shrink-0 font-semibold text-slate-600">解析：</span>
+                              <div class="paper-answer-prose min-w-0 flex-1 text-slate-600">
+                                <markdown-render :content="item.question.analysis" />
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+
+                        <!-- 右侧属性、内联分值与 Hover 操作条 -->
+                        <div class="flex shrink-0 items-center gap-1 pt-0.5">
+                          <span class="hidden rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-500 sm:inline-block">
+                            {{ $formatEnumLabel(QuestionType.Map, item.questionType || 'STANDALONE') }}
+                          </span>
+
+                          <label
+                            v-if="!isPaperReadonly"
+                            class="inline-flex items-center gap-0.5 rounded-md border border-transparent px-1 py-0.5 text-xs text-slate-500 transition-colors hover:border-slate-200 hover:bg-white focus-within:border-brand-400 focus-within:bg-white"
+                            title="点击修改分值"
+                            @click.stop
+                          >
+                            <input
+                              :value="item.score"
+                              type="number"
+                              min="0"
+                              max="100"
+                              step="1"
+                              :aria-label="`第 ${getStandalonePaperNo(item)} 题分值`"
+                              class="w-8 border-none bg-transparent text-right font-mono text-xs font-medium text-slate-700 tabular-nums focus:outline-none"
+                              @input="handleStandaloneScoreInput(item, $event)"
+                            />
+                            <span class="text-[11px] text-slate-400">分</span>
+                          </label>
+                          <span v-else class="font-mono text-xs text-slate-500 tabular-nums">
+                            {{ item.score }} 分
+                          </span>
+
+                          <div
+                            class="flex items-center gap-0.5 opacity-0 transition-opacity group-focus-within/q:opacity-100 group-hover/q:opacity-100 [@media(hover:none)]:opacity-100"
+                          >
+                            <el-tooltip
+                              :content="item.question?.localMaterial ? '编辑此题前置材料' : '在此题前插入阶段性材料 / 图表'"
+                              placement="top"
+                            >
+                              <button
+                                type="button"
+                                aria-label="编辑前置材料"
+                                class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
+                                @click.stop="openQuestionLocalMaterialEditor(item.question, String(getStandalonePaperNo(item)))"
+                              >
+                                <file-plus2 :size="13" aria-hidden="true" />
+                              </button>
+                            </el-tooltip>
+
+                            <el-tooltip content="在线编辑原题" placement="top">
+                              <button
+                                type="button"
+                                aria-label="编辑原题"
+                                class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
+                                @click.stop="openQuestionDetail(item.question, 'edit')"
+                              >
+                                <square-pen :size="13" aria-hidden="true" />
+                              </button>
+                            </el-tooltip>
+
+                            <template v-if="!isPaperReadonly">
+                              <button
+                                type="button"
+                                title="上移"
+                                aria-label="上移题目"
+                                :disabled="iIdx === 0"
+                                class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 disabled:opacity-30"
+                                @click.stop="moveItem(sec, iIdx, -1)"
+                              >
+                                <arrow-up :size="13" aria-hidden="true" />
+                              </button>
+                              <button
+                                type="button"
+                                title="下移"
+                                aria-label="下移题目"
+                                :disabled="iIdx === sec.items.length - 1"
+                                class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 disabled:opacity-30"
+                                @click.stop="moveItem(sec, iIdx, 1)"
+                              >
+                                <arrow-down :size="13" aria-hidden="true" />
+                              </button>
+                              <button
+                                type="button"
+                                title="移出试卷"
+                                aria-label="移出试卷"
+                                class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-slate-400 hover:bg-red-50 hover:text-red-500"
+                                @click.stop="removeItem(sec, iIdx)"
+                              >
+                                <trash2 :size="13" aria-hidden="true" />
+                              </button>
+                            </template>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </template>
+                </div>
+              </div>
+
+              <!-- ==================== 视图二：大纲模式（紧凑调序与快速配分） ==================== -->
+              <div v-else class="space-y-2">
+                <div
+                  v-for="(item, iIdx) in sec.items"
+                  :key="item.localKey"
+                  class="rounded-xl border border-slate-200/80 bg-slate-50/40 px-3 py-2"
+                >
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div
+                      class="flex min-w-0 flex-1 cursor-pointer items-center gap-2"
+                      @click="item.itemType === 'STANDALONE' ? openQuestionDetail(item.question, 'view') : (item.outlineExpanded = !item.outlineExpanded)"
+                      @contextmenu.prevent="item.itemType === 'STANDALONE' && openQuestionDetail(item.question, 'view')"
+                    >
+                      <el-input
+                        v-if="!isPaperReadonly"
+                        v-model="item.displayNo"
+                        size="small"
+                        class="w-16! shrink-0"
+                        placeholder="题号"
+                        @click.stop
+                        @input="dirty = true"
+                      />
+                      <span v-else class="w-12 shrink-0 font-mono text-xs font-semibold text-slate-600 tabular-nums">
+                        {{ item.displayNo }}
+                      </span>
+
+                      <span class="shrink-0 rounded bg-slate-200/70 px-1.5 py-0.5 text-[11px] font-medium text-slate-700">
+                        {{
+                          item.itemType === 'GROUP'
+                            ? `题组 · ${getVisibleSubQuestions(item).length}问`
+                            : $formatEnumLabel(QuestionType.Map, item.questionType || 'STANDALONE')
+                        }}
+                      </span>
+
+                      <span class="truncate text-xs font-medium text-slate-700">
+                        {{ toPlainSummary(item.itemType === 'GROUP' ? (item.group?.title || item.title) : (item.question?.stem || item.title)) }}
+                      </span>
+                    </div>
+
+                    <div class="flex shrink-0 items-center gap-1.5">
                       <el-input-number
+                        v-if="!isPaperReadonly"
                         v-model="item.score"
                         size="small"
                         :min="0"
@@ -1372,120 +3158,169 @@ onBeforeUnmount(() => {
                         class="w-20!"
                         @change="dirty = true"
                       />
+                      <span v-else class="font-mono text-xs text-slate-500 tabular-nums">{{ item.score }} 分</span>
+
+                      <button
+                        v-if="item.itemType === 'GROUP' && item.group?.subQuestions?.length"
+                        type="button"
+                        class="inline-flex h-7 cursor-pointer items-center gap-0.5 rounded-md border-none bg-transparent px-1.5 text-xs text-slate-500 hover:bg-slate-200/60 hover:text-slate-800"
+                        @click="item.outlineExpanded = !item.outlineExpanded"
+                      >
+                        <chevron-up v-if="item.outlineExpanded" :size="13" aria-hidden="true" />
+                        <chevron-down v-else :size="13" aria-hidden="true" />
+                      </button>
+                      <button
+                        v-else
+                        type="button"
+                        title="查看 / 编辑原题"
+                        aria-label="查看或编辑原题"
+                        class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-slate-400 hover:bg-slate-200/60 hover:text-slate-700"
+                        @click="openQuestionDetail(item.question, 'edit')"
+                      >
+                        <square-pen :size="13" aria-hidden="true" />
+                      </button>
+
+                      <template v-if="!isPaperReadonly">
+                        <button
+                          type="button"
+                          title="上移"
+                          aria-label="上移"
+                          :disabled="iIdx === 0"
+                          class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-slate-400 hover:bg-slate-200/60 hover:text-slate-700 disabled:opacity-30"
+                          @click="moveItem(sec, iIdx, -1)"
+                        >
+                          <arrow-up :size="13" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          title="下移"
+                          aria-label="下移"
+                          :disabled="iIdx === sec.items.length - 1"
+                          class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-slate-400 hover:bg-slate-200/60 hover:text-slate-700 disabled:opacity-30"
+                          @click="moveItem(sec, iIdx, 1)"
+                        >
+                          <arrow-down :size="13" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          title="移出试卷"
+                          aria-label="移出试卷"
+                          class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-slate-400 hover:bg-red-50 hover:text-red-500"
+                          @click="removeItem(sec, iIdx)"
+                        >
+                          <trash2 :size="13" aria-hidden="true" />
+                        </button>
+                      </template>
                     </div>
-
-                    <el-button
-                      v-if="item.itemType === 'GROUP' && item.group?.subQuestions?.length"
-                      size="small"
-                      text
-                      @click="item.expanded = !item.expanded"
-                    >
-                      <span class="flex items-center gap-0.5 text-xs">
-                        子题({{ item.group.subQuestions.length }})
-                        <chevron-up v-if="item.expanded" :size="13" />
-                        <chevron-down v-else :size="13" />
-                      </span>
-                    </el-button>
-
-                    <el-button size="small" text :disabled="iIdx === 0" @click="moveItem(sec, iIdx, -1)">
-                      <arrow-up :size="14" />
-                    </el-button>
-                    <el-button
-                      size="small"
-                      text
-                      :disabled="iIdx === sec.items.length - 1"
-                      @click="moveItem(sec, iIdx, 1)"
-                    >
-                      <arrow-down :size="14" />
-                    </el-button>
-                    <el-button size="small" text type="danger" @click="removeItem(sec, iIdx)">
-                      <trash2 :size="14" />
-                    </el-button>
                   </div>
-                </div>
 
-                <div class="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
-                  <span
-                    v-if="item.difficultyLevel"
-                    class="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-slate-600"
-                  >
-                    {{ $formatEnumLabel(DifficultyLevel.Map, item.difficultyLevel) }}
-                  </span>
-                  <span
-                    v-if="item.cognitiveLevel"
-                    class="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-slate-600"
-                  >
-                    {{ formatCognitiveLabel(item.cognitiveLevel) }}
-                  </span>
-                  <el-tag v-for="comp in item.coreCompetencies" :key="comp" size="small" type="success" effect="plain">
-                    {{ comp }}
-                  </el-tag>
-                  <el-tag v-for="kp in item.knowledgePointNames" :key="kp" size="small" type="info" effect="plain">
-                    {{ kp }}
-                  </el-tag>
-                </div>
-
-                <!-- 情境题组子题分值微调区 -->
-                <div
-                  v-if="item.itemType === 'GROUP' && item.expanded && item.group?.subQuestions?.length"
-                  class="mt-3 space-y-1.5 border-t border-slate-200 pt-2.5 pl-4"
-                >
+                  <!-- 大纲模式下的子问紧凑分值列表 -->
                   <div
-                    v-for="(sub, subIdx) in item.group.subQuestions"
-                    :key="sub.id"
-                    class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white px-3 py-1.5 text-xs"
+                    v-if="item.itemType === 'GROUP' && item.outlineExpanded && item.group?.subQuestions?.length"
+                    class="mt-2 space-y-1 border-t border-slate-200/70 pt-2 pl-4"
                   >
-                    <div class="flex min-w-0 flex-1 items-center gap-2">
-                      <span class="font-mono font-bold text-brand-600 tabular-nums">（{{ sub.subOrder ?? subIdx + 1 }}）</span>
-                      <el-tag size="small">{{ $formatEnumLabel(QuestionType.Map, sub.questionType) }}</el-tag>
-                      <span class="truncate text-slate-700">{{ sub.stem }}</span>
+                    <div
+                      v-for="(sub, subIdx) in getVisibleSubQuestions(item)"
+                      :key="sub.id"
+                      class="flex items-center justify-between gap-2 rounded-lg bg-white px-2.5 py-1.5 text-xs transition-colors hover:bg-slate-50"
+                      @click="openSubQuestionDetail(item, sub, 'view')"
+                      @contextmenu.prevent="openSubQuestionDetail(item, sub, 'view')"
+                    >
+                      <div class="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+                        <span class="shrink-0 font-mono font-semibold text-slate-600 tabular-nums">
+                          {{ getSubPaperNo(item, sub, subIdx) }}.
+                        </span>
+                        <span class="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600">
+                          {{ $formatEnumLabel(QuestionType.Map, sub.questionType) }}
+                        </span>
+                        <span class="truncate text-slate-700">{{ toPlainSummary(sub.stem) }}</span>
+                      </div>
+
+                      <div class="flex shrink-0 items-center gap-1.5" @click.stop>
+                        <el-input-number
+                          v-if="!isPaperReadonly"
+                          :model-value="getSubScore(item, sub)"
+                          size="small"
+                          :min="0"
+                          :max="50"
+                          controls-position="right"
+                          class="w-20!"
+                          @update:model-value="(val: number | undefined) => handleSubScoreChange(item, getSubSlotKey(sub), val)"
+                        />
+                        <span v-else class="font-mono text-slate-500 tabular-nums">{{ getSubScore(item, sub) }} 分</span>
+                        <button
+                          type="button"
+                          title="编辑此题"
+                          aria-label="编辑此题"
+                          class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                          @click="openSubQuestionDetail(item, sub, 'edit')"
+                        >
+                          <square-pen :size="12" aria-hidden="true" />
+                        </button>
+                        <button
+                          v-if="!isPaperReadonly"
+                          type="button"
+                          title="移出试卷"
+                          aria-label="移出试卷"
+                          class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-slate-400 hover:bg-red-50 hover:text-red-500"
+                          @click="toggleSubHidden(item, sub, true)"
+                        >
+                          <trash2 :size="12" aria-hidden="true" />
+                        </button>
+                      </div>
                     </div>
-                    <div class="flex items-center gap-1.5">
-                      <span class="text-slate-500">子问分值:</span>
-                      <el-input-number
-                        :model-value="item.subItemOverrides[sub.id] ?? sub.recommendedScore ?? 2"
-                        size="small"
-                        :min="0"
-                        :max="50"
-                        controls-position="right"
-                        class="w-20!"
-                        @update:model-value="(val: number | undefined) => handleSubScoreChange(item, sub.id, val)"
-                      />
+
+                    <div
+                      v-if="getHiddenSubQuestions(item).length > 0"
+                      class="flex items-center justify-between rounded-lg border border-dashed border-slate-200 px-2.5 py-1 text-[11px] text-slate-400"
+                    >
+                      <span>原大题还有 {{ getHiddenSubQuestions(item).length }} 问未加入本卷</span>
+                      <button
+                        v-if="!isPaperReadonly"
+                        type="button"
+                        class="cursor-pointer border-none bg-transparent text-[11px] font-medium text-brand-600 hover:underline"
+                        @click="restoreAllHiddenSubs(item)"
+                      >
+                        全部加回
+                      </button>
                     </div>
                   </div>
                 </div>
               </div>
-              <!-- 大题内手动编写新题入口 -->
-              <div class="pt-1">
+
+              <!-- 大题内手动编写新题入口（仅可编辑态） -->
+              <div v-if="!isPaperReadonly && sec.items.length > 0" class="mt-4 pt-1">
                 <button
                   type="button"
-                  class="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-200 bg-transparent py-2 text-xs font-medium text-slate-500 transition-colors hover:border-brand-300 hover:bg-brand-50/40 hover:text-brand-600 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none"
-                  @click="openManualQuestionDialog(sec)"
+                  class="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-200 bg-transparent py-2 text-xs font-medium text-slate-400 transition-colors hover:border-brand-300 hover:bg-brand-50/30 hover:text-brand-600"
+                  @click.stop="openManualQuestionDialog(sec)"
                 >
-                  <plus :size="14" aria-hidden="true" />
+                  <plus :size="13" aria-hidden="true" />
                   <span>在本大题中手动编写新题</span>
                 </button>
               </div>
             </div>
           </div>
 
-          <!-- 试卷底部添加大题按钮 -->
-          <button
-            type="button"
-            class="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-2xl border border-dashed border-slate-300 bg-white/70 py-3 text-sm font-medium text-slate-600 transition-colors hover:border-brand-400 hover:bg-brand-50/40 hover:text-brand-600 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none"
-            @click="addSection"
-          >
-            <plus :size="16" aria-hidden="true" />
-            <span>添加大题</span>
-          </button>
-        </div>
+          <!-- 试卷底部添加大题按钮（仅可编辑态） -->
+          <div v-if="!isPaperReadonly" class="border-t border-slate-200/80 bg-slate-50/40 px-5 py-3.5 sm:px-8">
+            <button
+              type="button"
+              class="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-300 bg-white py-2.5 text-xs font-medium text-slate-600 transition-colors hover:border-brand-400 hover:bg-brand-50/30 hover:text-brand-600"
+              @click="addSection"
+            >
+              <plus :size="15" aria-hidden="true" />
+              <span>添加大题</span>
+            </button>
+          </div>
+        </article>
 
         <!-- 未选中试卷引导空状态 -->
         <page-empty-state
           v-else
-          :icon="Download"
-          title="请选择已有试卷，或新建一份试卷开始编排"
-          description="可从左侧已选原题直接组建新卷，或在新建空白试卷后手动编写题目"
+          :icon="FileText"
+          title="请选择我的组卷，或新建一份试卷开始编排"
+          description="历史上传原卷已归档保护，可前往试卷管理页查看并一键另存为新组卷；也可直接从左侧已选原题创建新卷"
         >
           <template #actions>
             <el-button
@@ -1530,7 +3365,6 @@ onBeforeUnmount(() => {
           </el-button>
         </div>
 
-        <!-- 核心统计指标卡片 -->
         <div class="grid grid-cols-3 gap-2">
           <div class="rounded-xl border border-slate-100 bg-slate-50 p-3 text-center">
             <div class="text-[11px] text-slate-500">总分闭环</div>
@@ -1573,7 +3407,6 @@ onBeforeUnmount(() => {
           </span>
         </div>
 
-        <!-- 合规告警列表 -->
         <div v-if="specTable?.alerts && specTable.alerts.length > 0" class="space-y-2">
           <div class="text-xs font-bold text-slate-600">蓝图合规告警</div>
           <div
@@ -1594,7 +3427,6 @@ onBeforeUnmount(() => {
           <span>各项多维细目表指标符合蓝图目标</span>
         </div>
 
-        <!-- 难度梯度分布 -->
         <div v-if="normalizedDifficultyStats.length > 0" class="space-y-2">
           <div class="text-xs font-bold text-slate-600">难度梯度比例</div>
           <div v-for="stat in normalizedDifficultyStats" :key="stat.code || stat.label" class="space-y-1 text-xs">
@@ -1613,7 +3445,6 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <!-- 认知水平分布 -->
         <div v-if="normalizedCognitiveStats.length > 0" class="space-y-2">
           <div class="text-xs font-bold text-slate-600">认知水平分布 (A/B/C/D)</div>
           <div class="grid grid-cols-2 gap-2">
@@ -1628,7 +3459,6 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <!-- 核心素养覆盖 -->
         <div v-if="normalizedCompetencyCoverage.length > 0" class="space-y-2">
           <div class="text-xs font-bold text-slate-600">核心素养覆盖统计</div>
           <div class="flex flex-wrap gap-1.5">
@@ -1636,7 +3466,7 @@ onBeforeUnmount(() => {
               v-for="item in normalizedCompetencyCoverage"
               :key="item.name"
               size="small"
-              type="success"
+              type="info"
               effect="plain"
               class="tabular-nums"
             >
@@ -1647,51 +3477,15 @@ onBeforeUnmount(() => {
       </div>
     </el-drawer>
 
-    <!-- 新建组卷弹窗 -->
-    <el-dialog v-model="createDialogVisible" title="新建组卷" width="520px" align-center append-to-body>
-      <el-form ref="createFormRef" :model="createForm" :rules="createFormRules" label-position="top">
-        <el-form-item prop="title" label="试卷标题">
-          <el-input v-model="createForm.title" placeholder="请输入试卷标题" />
-        </el-form-item>
-        <div class="grid grid-cols-2 gap-3">
-          <el-form-item prop="subject" label="学科">
-            <el-select v-model="createForm.subject" class="w-full">
-              <el-option v-for="item in Subject.Options" :key="item.uid" :label="item.label" :value="item.value" />
-            </el-select>
-          </el-form-item>
-          <el-form-item prop="grade" label="年级">
-            <el-select v-model="createForm.grade" class="w-full">
-              <el-option v-for="item in Grade.Options" :key="item.uid" :label="item.label" :value="item.value" />
-            </el-select>
-          </el-form-item>
-          <el-form-item prop="paperType" label="试卷类型">
-            <el-select v-model="createForm.paperType" class="w-full" clearable>
-              <el-option v-for="item in PaperType.Options" :key="item.uid" :label="item.label" :value="item.value" />
-            </el-select>
-          </el-form-item>
-          <el-form-item prop="fullScore" label="满分">
-            <el-input-number v-model="createForm.fullScore" :min="10" :max="300" class="w-full!" />
-          </el-form-item>
-          <el-form-item prop="duration" label="考试时长 (分钟)">
-            <el-input-number v-model="createForm.duration" :min="15" :max="240" class="w-full!" />
-          </el-form-item>
-          <el-form-item prop="region" label="适用地区">
-            <el-input v-model="createForm.region" placeholder="如：上海市" />
-          </el-form-item>
-        </div>
-        <div v-if="paperStore.count > 0" class="mt-1">
-          <el-checkbox v-model="includeBasketInNewPaper">
-            同时导入左侧已选的 {{ paperStore.count }} 项原题到新试卷
-          </el-checkbox>
-        </div>
-      </el-form>
-      <template #footer>
-        <el-button @click="createDialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="creatingPaper" @click="handleCreatePaperSubmit">
-          创建并编排{{ includeBasketInNewPaper && paperStore.count > 0 ? ` (${paperStore.count} 项入卷)` : '' }}
-        </el-button>
-      </template>
-    </el-dialog>
+    <!-- 新建组卷弹窗（含上海行政区级联选择） -->
+    <create-paper-dialog
+      v-model="createDialogVisible"
+      :loading="creatingPaper"
+      :basket-count="paperStore.count"
+      :default-include-basket="includeBasketInNewPaper"
+      :region-options="regionOptions"
+      @submit="handleCreatePaperSubmit"
+    />
 
     <!-- 逐题细目表预览弹窗 -->
     <el-dialog
@@ -1717,38 +3511,45 @@ onBeforeUnmount(() => {
       </template>
 
       <el-table :data="specTable?.rows || []" border stripe max-height="65vh" size="small">
-        <el-table-column prop="displayNo" label="题号" width="80" align="center" />
-        <el-table-column prop="sectionName" label="大题栏目" min-width="120" show-overflow-tooltip />
-        <el-table-column prop="questionType" label="题型" width="100">
+        <el-table-column prop="displayNo" label="题号" width="56" align="center" />
+        <el-table-column prop="sectionName" label="大题栏目" min-width="150" show-overflow-tooltip />
+        <el-table-column prop="questionType" label="题型" width="76">
           <template #default="{ row }">
             {{ $formatEnumLabel(QuestionType.Map, row.questionType) }}
           </template>
         </el-table-column>
-        <el-table-column prop="score" label="分值" width="70" align="center" />
-        <el-table-column prop="difficultyValue" label="P值" width="70" align="center" />
-        <el-table-column prop="difficultyLevel" label="难度" width="85">
+        <el-table-column prop="score" label="分值" width="56" align="center" />
+        <el-table-column prop="difficultyValue" label="P值" width="58" align="center" />
+        <el-table-column prop="difficultyLevel" label="难度" width="66">
           <template #default="{ row }">
             {{ $formatEnumLabel(DifficultyLevel.Map, row.difficultyLevel) }}
           </template>
         </el-table-column>
-        <el-table-column prop="cognitiveLevel" label="认知水平" width="130">
+        <el-table-column prop="cognitiveLevel" label="认知水平" width="126">
           <template #default="{ row }">
             {{ formatCognitiveLabel(row.cognitiveLevel) }}
           </template>
         </el-table-column>
-        <el-table-column label="核心素养" min-width="150">
+        <el-table-column label="核心素养" min-width="145">
           <template #default="{ row }">
             <div class="flex flex-wrap gap-1">
-              <el-tag v-for="c in row.coreCompetencies || []" :key="c" size="small" type="success" effect="plain">
+              <el-tag v-for="c in row.coreCompetencies || []" :key="c" size="small" type="info" effect="plain">
                 {{ c }}
               </el-tag>
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="知识点" min-width="160">
+        <el-table-column label="知识点" min-width="230">
           <template #default="{ row }">
             <div class="flex flex-wrap gap-1">
-              <el-tag v-for="k in row.knowledgePoints || []" :key="k" size="small" type="info" effect="plain">
+              <el-tag
+                v-for="k in row.knowledgePoints || []"
+                :key="k"
+                size="small"
+                type="info"
+                effect="plain"
+                class="h-auto! max-w-full whitespace-normal! py-0.5 leading-snug"
+              >
                 {{ k }}
               </el-tag>
             </div>
@@ -1757,14 +3558,43 @@ onBeforeUnmount(() => {
       </el-table>
     </el-dialog>
 
-    <!-- 手动编写新题弹窗 -->
+    <!-- 手动编写新题弹窗（与在线编辑统一为双栏命题工作台） -->
     <manual-question-dialog
       v-model="manualDialogVisible"
       :default-subject="currentPaper?.subject"
       :default-grade="currentPaper?.grade"
+      :default-region="draftRegion || currentPaper?.region"
+      :default-year="currentPaper?.year"
+      :default-paper-type="currentPaper?.paperType"
       :section-name="manualTargetSection?.name"
       @created="handleManualQuestionCreated"
     />
+
+    <!-- 试题详情 / 在线编辑弹窗（支持点击或右键单题原地查看与修改，组卷页隐藏入篮按钮） -->
+    <question-detail-dialog
+      v-model="detailDialogVisible"
+      :question="detailQuestion"
+      :group="detailGroup"
+      :initial-mode="detailInitialMode"
+      :compose-paper-id="isPaperReadonly ? '' : selectedPaperId"
+      :show-basket-actions="false"
+      @updated="handleQuestionEdited"
+    />
+
+    <!-- 画布原地材料编排弹窗（开篇背景材料 / 任意题前置阶段性材料 / 自建大题材料） -->
+    <material-edit-dialog
+      v-model="materialDialogVisible"
+      :title="materialDialogTitle"
+      :subtitle="materialDialogSubtitle"
+      :initial-content="materialDialogContent"
+      :allow-clear="materialDialogAllowClear"
+      :saving="materialDialogSaving"
+      :usage="materialDialogUsage"
+      :share-scope="materialEditTarget?.mode === 'group-shared' ? 'group-material' : 'question'"
+      @save="handleMaterialDialogSave"
+    />
+    <!-- 最终成卷 A4 效果预览弹窗 -->
+    <paper-detail v-model="previewDialogVisible" :paper="currentPaper" />
   </div>
 </template>
 
@@ -1780,6 +3610,29 @@ onBeforeUnmount(() => {
   scrollbar-gutter: stable;
 }
 
+/* 原生 <details> 折叠指示箭头旋转 */
+.paper-material-details {
+  & > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  &[open] > summary .details-chevron {
+    transform: rotate(90deg);
+  }
+}
+
+/* 隐藏内联数字输入框默认的浏览器上下微调箭头，保持纸面克制 */
+input[type='number']::-webkit-outer-spin-button,
+input[type='number']::-webkit-inner-spin-button {
+  margin: 0;
+  appearance: none;
+}
+
+input[type='number'] {
+  appearance: textfield;
+}
+
+/* 左侧已选原题卡片紧凑排版 */
 .basket-card-prose {
   overflow-x: auto;
 
@@ -1832,6 +3685,141 @@ onBeforeUnmount(() => {
     font-size: 11px;
     line-height: 1.5;
     color: var(--color-slate-600);
+  }
+}
+
+/* 右侧连续纸质画布排版（对齐真实试卷阅读体验） */
+.paper-canvas-prose {
+  overflow-x: auto;
+
+  :deep(.prose) {
+    max-width: none;
+    font-size: 0.875rem;
+    line-height: 1.75;
+    color: var(--color-slate-800);
+
+    p {
+      margin-top: 0;
+      margin-bottom: 0.5rem;
+
+      &:last-child {
+        margin-bottom: 0;
+      }
+    }
+
+    table {
+      display: table;
+      width: auto;
+      min-width: 60%;
+      max-width: 100%;
+      margin: 0.65rem 0;
+      font-size: 0.8125rem;
+      line-height: 1.5;
+      border-collapse: collapse;
+      border: 1px solid var(--color-slate-200);
+    }
+
+    th,
+    td {
+      padding: 0.35rem 0.65rem;
+      border: 1px solid var(--color-slate-200);
+    }
+
+    th {
+      background-color: var(--color-slate-50);
+      font-weight: 600;
+      color: var(--color-slate-700);
+    }
+
+    img {
+      max-width: min(100%, 520px);
+      max-height: 360px;
+      margin: 0.6rem auto;
+      border-radius: 0.375rem;
+    }
+  }
+}
+
+/* 纯白纸面可折叠材料：展开态零占位（Hover 浮现右上角操作条），折叠态显示极简展开提示 */
+.paper-inline-details {
+  & > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  &:not([open]) {
+    .details-open-toolbar {
+      display: none;
+    }
+  }
+
+  &[open] {
+    .details-collapsed-label {
+      display: none;
+    }
+
+    & > .paper-inline-summary {
+      position: absolute;
+      top: 0;
+      right: 0;
+      z-index: 10;
+      opacity: 0;
+      transition: opacity 0.15s ease;
+    }
+
+    &:hover > .paper-inline-summary,
+    &:focus-within > .paper-inline-summary {
+      opacity: 1;
+    }
+
+    @media (hover: none) {
+      & > .paper-inline-summary {
+        opacity: 1;
+      }
+    }
+  }
+}
+
+.paper-material-prose {
+  :deep(.prose) {
+    p:not(:has(img)) {
+      text-indent: 2em;
+    }
+  }
+}
+
+.paper-option-prose {
+  :deep(.prose) {
+    max-width: none;
+    font-size: 0.875rem;
+    line-height: 1.65;
+    color: var(--color-slate-700);
+
+    p {
+      margin: 0;
+    }
+
+    img {
+      max-height: 180px;
+      margin: 0.25rem 0;
+    }
+  }
+}
+
+.paper-answer-prose {
+  :deep(.prose) {
+    max-width: none;
+    font-size: 0.75rem;
+    line-height: 1.65;
+    color: var(--color-slate-700);
+
+    p {
+      margin-top: 0;
+      margin-bottom: 0.25rem;
+
+      &:last-child {
+        margin-bottom: 0;
+      }
+    }
   }
 }
 </style>

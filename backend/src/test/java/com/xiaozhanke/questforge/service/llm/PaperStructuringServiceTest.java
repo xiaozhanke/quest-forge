@@ -60,6 +60,9 @@ class PaperStructuringServiceTest {
         String paperMarkdown = """
                 # 2025年上海市普通高中学业水平等级性考试生物学模拟卷
                 浦东新区 2025 学年高三第一学期，满分 100 分，时长 60 分钟。
+                考生注意：
+                1. 本考试分设试卷和答题纸。
+                2. “单选”指每题只有一个选项为正确答案。
 
                 一、综合题（共 20 分）
                 高寒草甸生态调控研究：科研人员测定了高原鼠兔密度对高寒草甸群落的影响。
@@ -85,7 +88,8 @@ class PaperStructuringServiceTest {
                   "semester": "FIRST",
                   "fullScore": 100,
                   "duration": 60,
-                  "paperType": "GRADING_EXAM"
+                  "paperType": "GRADING_EXAM",
+                  "examNotice": "考生注意：\\n1. 本考试分设试卷和答题纸。\\n2. “单选”指每题只有一个选项为正确答案。"
                 }
                 """;
 
@@ -229,6 +233,8 @@ class PaperStructuringServiceTest {
         assertThat(result.getMetadata().getPaperType()).isEqualTo(PaperType.GRADING_EXAM);
         assertThat(result.getMetadata().getFullScore()).isEqualByComparingTo("100");
         assertThat(result.getMetadata().getDuration()).isEqualTo(60);
+        assertThat(result.getMetadata().getExamNotice())
+                .isEqualTo("1. 本考试分设试卷和答题纸。\n2. “单选”指每题只有一个选项为正确答案。");
 
         // 2. 验证有序内容流（SECTION -> QUESTION_GROUP -> SECTION -> STANDALONE_QUESTION）
         assertThat(result.getItems()).hasSize(4);

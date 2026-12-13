@@ -1,18 +1,26 @@
 <script setup lang="ts">
-import { Plus, Trash2, X } from 'lucide-vue-next'
-import { createQuestionV2 } from '@/api/question-bank'
-import { DifficultyLevel, QuestionType } from '@/enums/modules/question'
-import type { QuestionBankItem, QuestionOption, QuestionSavePayload } from '@/types/question'
-import type { FormInstance, FormRules } from 'element-plus'
+import { Eye, PencilLine, SquarePen, X } from 'lucide-vue-next'
+import QuestionEditForm from '@/views/bank/QuestionEditForm.vue'
+import type { QuestionBankItem, QuestionEditSaveResult } from '@/types/question'
 
 defineOptions({
   name: 'ManualQuestionDialog',
 })
 
+interface QuestionEditFormInstance {
+  isDirty: boolean
+  uploadingField: string | null
+  submit: () => Promise<QuestionEditSaveResult | null>
+  resetCreateForm: () => void
+}
+
 const props = defineProps<{
   modelValue: boolean
   defaultSubject?: string
   defaultGrade?: string
+  defaultRegion?: string
+  defaultYear?: string
+  defaultPaperType?: string
   sectionName?: string
 }>()
 
@@ -21,158 +29,74 @@ const emit = defineEmits<{
   (e: 'created', payload: { question: QuestionBankItem; score: number }): void
 }>()
 
-const formRef = ref<FormInstance>()
+const previewMode = ref(false)
 const submitting = ref(false)
-
-interface EditableOption {
-  uid: number
-  key: string
-  content: string
-}
-
-let optCounter = 1
-
-const buildDefaultOptions = (): EditableOption[] => [
-  { uid: optCounter++, key: 'A', content: '' },
-  { uid: optCounter++, key: 'B', content: '' },
-  { uid: optCounter++, key: 'C', content: '' },
-  { uid: optCounter++, key: 'D', content: '' },
-]
-
-/**
- * 按大题名称推断默认题型与默认分值
- */
-const inferInitialDefaults = (sectionName?: string) => {
-  const name = (sectionName || '').trim()
-  if (name.includes('多选')) {
-    return { questionType: 'MULTIPLE_CHOICE', score: 3 }
-  }
-  if (name.includes('单选') || name.includes('选择')) {
-    return { questionType: 'SINGLE_CHOICE', score: 2 }
-  }
-  if (name.includes('判断')) {
-    return { questionType: 'TRUE_FALSE', score: 2 }
-  }
-  if (name.includes('填空')) {
-    return { questionType: 'FILL_IN_THE_BLANK', score: 2 }
-  }
-  return { questionType: 'ESSAY', score: 6 }
-}
-
-const form = reactive({
-  questionType: 'ESSAY',
-  score: 6,
-  difficultyLevel: 'MEDIUM',
-  stem: '',
-  answer: '',
-  analysis: '',
-})
-
-const options = ref<EditableOption[]>(buildDefaultOptions())
-
-const rules = reactive<FormRules<typeof form>>({
-  questionType: [{ required: true, message: '请选择题型', trigger: 'change' }],
-  stem: [{ required: true, message: '请输入题干内容', trigger: 'blur' }],
-})
-
-// 仅在需要列举选项的选择题型下显示选项编辑器
-const showOptionsEditor = computed(
-  () => form.questionType === 'SINGLE_CHOICE' || form.questionType === 'MULTIPLE_CHOICE',
-)
-
-// 排除复合题枚举，独立手写题聚焦单题录入
-const manualTypeOptions = computed(() => QuestionType.Options.filter((item) => item.value !== 'COMPOSITE'))
-
-const resetForm = () => {
-  const defaults = inferInitialDefaults(props.sectionName)
-  form.questionType = defaults.questionType
-  form.score = defaults.score
-  form.difficultyLevel = 'MEDIUM'
-  form.stem = ''
-  form.answer = ''
-  form.analysis = ''
-  options.value = buildDefaultOptions()
-  formRef.value?.clearValidate()
-}
+const editFormRef = ref<QuestionEditFormInstance | null>(null)
 
 watch(
   () => props.modelValue,
   (visible) => {
     if (visible) {
-      resetForm()
+      previewMode.value = false
+      void nextTick(() => {
+        editFormRef.value?.resetCreateForm()
+      })
     }
   },
 )
 
-const addOption = () => {
-  const nextChar = String.fromCharCode(65 + options.value.length)
-  options.value.push({ uid: optCounter++, key: nextChar, content: '' })
-}
-
-const removeOption = (index: number) => {
-  if (options.value.length <= 2) return
-  options.value.splice(index, 1)
-  // 删除后重排 A/B/C/D 选项编号
-  options.value.forEach((opt, idx) => {
-    opt.key = String.fromCharCode(65 + idx)
-  })
-}
-
-const handleTypeChange = (type: string) => {
-  if (type === 'SINGLE_CHOICE' || type === 'TRUE_FALSE' || type === 'FILL_IN_THE_BLANK') {
-    form.score = 2
-  } else if (type === 'MULTIPLE_CHOICE') {
-    form.score = 3
-  } else {
-    form.score = 6
+const confirmDiscardIfDirty = async (): Promise<boolean> => {
+  if (!editFormRef.value?.isDirty) return true
+  try {
+    await ElMessageBox.confirm('当前新编试题尚未保存，确定放弃编写吗？', '放弃未保存的内容', {
+      type: 'warning',
+      confirmButtonText: '放弃编写',
+      cancelButtonText: '继续编写',
+      confirmButtonClass: 'el-button--danger',
+    })
+    return true
+  } catch {
+    return false
   }
 }
 
-const handleClose = () => {
+const requestClose = async () => {
+  if (submitting.value) return
+  const ok = await confirmDiscardIfDirty()
+  if (!ok) return
   emit('update:modelValue', false)
 }
 
-const handleSubmit = async () => {
-  if (!formRef.value) return
-  const valid = await formRef.value.validate().catch(() => false)
-  if (!valid) return
-
-  let serializedOptions: string | undefined
-  if (showOptionsEditor.value) {
-    const validOpts: QuestionOption[] = options.value
-      .map((opt) => ({ key: opt.key.trim(), content: opt.content.trim() }))
-      .filter((opt) => opt.content.length > 0)
-    if (validOpts.length < 2) {
-      ElMessage.warning('选择题请至少填写 2 个有效选项')
-      return
+const handleBeforeClose = (done: () => void) => {
+  if (submitting.value) return
+  void confirmDiscardIfDirty().then((ok) => {
+    if (ok) {
+      done()
     }
-    serializedOptions = JSON.stringify(validOpts)
-  }
+  })
+}
 
-  const payload: QuestionSavePayload = {
-    questionType: form.questionType,
-    stem: form.stem.trim(),
-    subject: props.defaultSubject || undefined,
-    grade: props.defaultGrade || undefined,
-    options: serializedOptions,
-    answer: form.answer.trim() || undefined,
-    analysis: form.analysis.trim() || undefined,
-    difficultyLevel: form.difficultyLevel || undefined,
-    recommendedScore: Number(form.score) > 0 ? Number(form.score) : undefined,
-    status: 'APPROVED',
+const handleSubmit = async () => {
+  if (!editFormRef.value || submitting.value) return
+  if (editFormRef.value.uploadingField) {
+    ElMessage.warning('图片正在上传中，请稍候再保存')
+    return
   }
-
   submitting.value = true
   try {
-    const created = await createQuestionV2(payload)
+    const result = await editFormRef.value.submit()
+    if (!result) return
+    const created = result.question
+    const score =
+      created.recommendedScore != null && Number(created.recommendedScore) > 0
+        ? Number(created.recommendedScore)
+        : 2
     ElMessage.success('已创建新题并加入当前大题')
-    emit('created', {
-      question: created,
-      score: Number(form.score) > 0 ? Number(form.score) : 2,
-    })
+    emit('created', { question: created, score })
     emit('update:modelValue', false)
   } catch (error) {
     console.error('创建新题失败:', error)
+    ElMessage.error('保存新题失败，请稍后重试')
   } finally {
     submitting.value = false
   }
@@ -182,115 +106,120 @@ const handleSubmit = async () => {
 <template>
   <el-dialog
     :model-value="modelValue"
-    class="max-h-[90vh]! w-[calc(100%-2rem)]! max-w-2xl!"
+    class="manual-question-dialog w-[calc(100%-2rem)]! max-w-5xl!"
     header-class="p-0!"
+    body-class="p-0! overflow-hidden!"
+    footer-class="p-0!"
     align-center
     append-to-body
     :show-close="false"
-    @close="handleClose"
+    :close-on-click-modal="false"
+    :before-close="handleBeforeClose"
   >
     <template #header>
-      <div class="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-6 py-4">
-        <div>
-          <h3 class="text-base font-bold text-slate-800">手动编写新题</h3>
-          <p v-if="sectionName" class="mt-0.5 text-xs text-slate-500">保存后将同步入库并加入「{{ sectionName }}」</p>
+      <div class="flex items-center justify-between gap-4 border-b border-slate-100 bg-white px-6 py-4">
+        <div class="flex min-w-0 items-center gap-2.5">
+          <square-pen :size="18" class="shrink-0 text-slate-600" aria-hidden="true" />
+          <div class="min-w-0">
+            <h3 class="truncate text-base font-semibold text-slate-900">手动编写新题</h3>
+            <p v-if="sectionName" class="mt-0.5 truncate text-xs text-slate-500">
+              保存后同步入库并加入「{{ sectionName }}」
+            </p>
+          </div>
         </div>
-        <button
-          type="button"
-          aria-label="关闭弹窗"
-          class="cursor-pointer rounded-md border-none bg-transparent p-1 text-slate-500 transition-colors hover:text-slate-700 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:outline-none"
-          @click="handleClose"
-        >
-          <x :size="20" aria-hidden="true" />
-        </button>
+
+        <div class="flex shrink-0 items-center gap-2">
+          <!-- 编辑 / 实时预览切换 -->
+          <div
+            role="group"
+            aria-label="编辑与预览切换"
+            class="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs"
+          >
+            <button
+              type="button"
+              :aria-pressed="!previewMode"
+              class="inline-flex cursor-pointer items-center gap-1 rounded-md border-none px-2.5 py-1 font-medium transition-colors"
+              :class="!previewMode ? 'bg-white text-slate-900 shadow-2xs' : 'bg-transparent text-slate-500 hover:text-slate-700'"
+              @click="previewMode = false"
+            >
+              <pencil-line :size="13" aria-hidden="true" />
+              <span>编辑</span>
+            </button>
+            <button
+              type="button"
+              :aria-pressed="previewMode"
+              class="inline-flex cursor-pointer items-center gap-1 rounded-md border-none px-2.5 py-1 font-medium transition-colors"
+              :class="previewMode ? 'bg-white text-slate-900 shadow-2xs' : 'bg-transparent text-slate-500 hover:text-slate-700'"
+              @click="previewMode = true"
+            >
+              <eye :size="13" aria-hidden="true" />
+              <span>预览</span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            aria-label="关闭弹窗"
+            class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border-none bg-transparent text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
+            @click="requestClose"
+          >
+            <x :size="18" aria-hidden="true" />
+          </button>
+        </div>
       </div>
     </template>
 
-    <el-form ref="formRef" :model="form" :rules="rules" label-position="top" class="space-y-1">
-      <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <el-form-item prop="questionType" label="题型">
-          <el-select v-model="form.questionType" class="w-full" @change="handleTypeChange">
-            <el-option v-for="item in manualTypeOptions" :key="item.uid" :label="item.label" :value="item.value" />
-          </el-select>
-        </el-form-item>
-
-        <el-form-item prop="score" label="本题分值">
-          <el-input-number v-model="form.score" :min="0" :max="100" :step="1" controls-position="right" class="w-full!" />
-        </el-form-item>
-
-        <el-form-item prop="difficultyLevel" label="难度等级">
-          <el-select v-model="form.difficultyLevel" class="w-full">
-            <el-option v-for="item in DifficultyLevel.Options" :key="item.uid" :label="item.label" :value="item.value" />
-          </el-select>
-        </el-form-item>
-      </div>
-
-      <el-form-item prop="stem" label="题干内容（支持 Markdown 与 $LaTeX$ 公式）">
-        <el-input
-          v-model="form.stem"
-          type="textarea"
-          :rows="4"
-          placeholder="请输入题目正文..."
-          resize="vertical"
-        />
-      </el-form-item>
-
-      <!-- 选择题选项区 -->
-      <div v-if="showOptionsEditor" class="mb-4 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-        <div class="mb-2 flex items-center justify-between">
-          <span class="text-xs font-semibold text-slate-700">选项设置</span>
-          <el-button size="small" plain @click="addOption">
-            <span class="flex items-center gap-1"><plus :size="13" aria-hidden="true" /> 添加选项</span>
-          </el-button>
-        </div>
-        <div class="space-y-2">
-          <div v-for="(opt, idx) in options" :key="opt.uid" class="flex items-center gap-2">
-            <span class="w-6 shrink-0 text-center font-mono text-xs font-bold text-slate-600">{{ opt.key }}.</span>
-            <el-input v-model="opt.content" size="small" :placeholder="`输入选项 ${opt.key} 内容`" class="flex-1" />
-            <el-button
-              size="small"
-              text
-              type="danger"
-              :disabled="options.length <= 2"
-              aria-label="删除选项"
-              @click="removeOption(idx)"
-            >
-              <trash2 :size="14" aria-hidden="true" />
-            </el-button>
-          </div>
-        </div>
-      </div>
-
-      <el-form-item prop="answer" label="参考答案（可选）">
-        <el-input
-          v-model="form.answer"
-          type="textarea"
-          :rows="2"
-          placeholder="例如：A 或简要答案要点"
-          resize="vertical"
-        />
-      </el-form-item>
-
-      <!-- 次要字段折叠收纳，减少初始视觉负担 -->
-      <details class="rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-sm">
-        <summary class="cursor-pointer font-medium text-slate-700 select-none">填写解析与评分说明（可选）</summary>
-        <div class="pt-3">
-          <el-input
-            v-model="form.analysis"
-            type="textarea"
-            :rows="3"
-            placeholder="请输入试题解析或得分要点..."
-            resize="vertical"
-          />
-        </div>
-      </details>
-    </el-form>
+    <!-- 双栏命题编辑主体（完全复用 QuestionEditForm，无多余外框，支持图文表格与多维细目表属性） -->
+    <div class="h-[min(76dvh,720px)] overflow-hidden bg-white">
+      <question-edit-form
+        ref="editFormRef"
+        mode="create"
+        :preview-mode="previewMode"
+        :default-subject="defaultSubject"
+        :default-grade="defaultGrade"
+        :default-region="defaultRegion"
+        :default-year="defaultYear"
+        :default-paper-type="defaultPaperType"
+      />
+    </div>
 
     <template #footer>
-      <div class="flex justify-end gap-2">
-        <el-button @click="handleClose">取消</el-button>
-        <el-button type="primary" :loading="submitting" @click="handleSubmit">保存并加入大题</el-button>
+      <div class="flex items-center justify-between gap-4 border-t border-slate-100 bg-white px-6 py-3.5">
+        <span class="truncate text-xs text-slate-400">
+          除题型与题干外其余命题属性均可选；支持粘贴截图与一键插入表格
+        </span>
+        <div class="flex shrink-0 items-center gap-2.5">
+          <el-button class="manual-footer-btn" :disabled="submitting" @click="requestClose">取消</el-button>
+          <el-button
+            class="manual-footer-btn"
+            type="primary"
+            :loading="submitting"
+            :disabled="Boolean(editFormRef?.uploadingField)"
+            @click="handleSubmit"
+          >
+            保存并加入大题
+          </el-button>
+        </div>
       </div>
     </template>
   </el-dialog>
 </template>
+
+<style lang="scss">
+.manual-question-dialog {
+  display: flex !important;
+  flex-direction: column;
+  max-height: min(88dvh, 860px);
+
+  .el-dialog__body {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .manual-footer-btn {
+    height: 36px !important;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+  }
+}
+</style>

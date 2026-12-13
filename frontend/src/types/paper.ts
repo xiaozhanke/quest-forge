@@ -18,6 +18,7 @@ export interface Paper {
   duration?: number
   paperType?: PaperTypeValue
   blueprintConfig?: string
+  examNotice?: string
   status?: ReviewStatusValue
   fileId?: string
   sourceType: PaperSourceTypeValue
@@ -46,8 +47,10 @@ export interface PaperForm {
   duration?: number
   paperType?: string
   blueprintConfig?: string
+  examNotice?: string
   status?: string
   sourceType?: string
+  excludeSourceType?: string
   questionCount?: number
 }
 
@@ -70,6 +73,8 @@ export interface PaperSection {
 export interface SubItemOverride {
   score?: number
   hidden?: boolean
+  /** 本卷写时复制替换后的新子题 ID（仅替换该槽位，不复制未修改的其他子问） */
+  replacementQuestionId?: string
 }
 
 /**
@@ -87,6 +92,8 @@ export interface PaperItemView {
   score?: number | null
   sortOrder?: number | null
   subItemOverrides?: Record<string, SubItemOverride | number> | string | null
+  overrideTitle?: string | null
+  overrideSharedMaterial?: string | null
   question?: QuestionBankItem | null
   group?: QuestionGroup | null
 }
@@ -100,7 +107,10 @@ export interface PaperComposition {
   subject?: SubjectValue
   grade?: GradeValue
   paperType?: PaperTypeValue
+  sourceType?: PaperSourceTypeValue
   status?: ReviewStatusValue
+  region?: string
+  examNotice?: string
   fullScore?: number
   duration?: number
   sections: PaperSection[]
@@ -127,9 +137,14 @@ export interface PaperItemEntryPayload {
   score?: number
   sortOrder: number
   subItemOverrides?: Record<string, SubItemOverride>
+  overrideTitle?: string
+  overrideSharedMaterial?: string
 }
 
 export interface PaperItemPayload {
+  title?: string
+  region?: string
+  examNotice?: string
   fullScore?: number
   duration?: number
   sections?: PaperSectionSaveEntry[]
@@ -249,9 +264,9 @@ export interface SpecificationTable {
 }
 
 /**
- * 试卷三件套导出类型
+ * 试卷交付文档导出类型（PDF 为主，兼容 Word 与细目表 Excel）
  */
-export type PaperExportType = 'paper' | 'answer' | 'spec-table'
+export type PaperExportType = 'paper-pdf' | 'answer-pdf' | 'paper' | 'answer' | 'spec-table'
 
 /**
  * 试卷删除结果统计（对应 PaperDeleteResultVO）

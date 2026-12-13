@@ -141,4 +141,11 @@ public class Paper extends BaseEntity {
     @Enumerated(EnumType.STRING)
     private ReviewStatus status = ReviewStatus.DRAFT;
 
+    /**
+     * 考生注意 / 考试说明（可选，多行文本；为空时不展示也不导出）
+     */
+    @Comment("考生注意 / 考试说明（可选，多行文本）")
+    @Column(name = "exam_notice", columnDefinition = "TEXT")
+    private String examNotice;
+
 }

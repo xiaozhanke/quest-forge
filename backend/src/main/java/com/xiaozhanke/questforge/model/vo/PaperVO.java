@@ -138,4 +138,10 @@ public class PaperVO extends BaseVO {
     @Schema(description = "审核状态")
     private ReviewStatus status;
 
+    /**
+     * 考生注意 / 考试说明（可选，多行文本）
+     */
+    @Schema(description = "考生注意 / 考试说明")
+    private String examNotice;
+
 }

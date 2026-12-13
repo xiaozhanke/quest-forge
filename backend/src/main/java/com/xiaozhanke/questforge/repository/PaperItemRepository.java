@@ -1,6 +1,8 @@
 package com.xiaozhanke.questforge.repository;
 
 import com.xiaozhanke.questforge.model.entity.PaperItem;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.Collection;
 import java.util.List;
@@ -45,6 +47,53 @@ public interface PaperItemRepository extends BaseRepository<PaperItem, Long> {
      * @return 其他试卷中的引用记录
      */
     List<PaperItem> findByGroupIdInAndPaperIdNotIn(Collection<Long> groupIds, Collection<Long> excludedPaperIds);
+
+    /**
+     * 查询引用指定母题或所属情境题组的其他试卷 ID 列表（去重）
+     *
+     * @param questionId     母题 ID
+     * @param groupId        所属情境题组 ID（独立题时可为 null）
+     * @param excludePaperId 需排除的当前试卷 ID（可为 null）
+     * @return 关联试卷 ID 列表
+     */
+    @Query("SELECT DISTINCT pi.paperId FROM PaperItem pi "
+            + "WHERE (pi.questionId = :questionId OR (:groupId IS NOT NULL AND pi.groupId = :groupId)) "
+            + "AND (:excludePaperId IS NULL OR pi.paperId <> :excludePaperId)")
+    List<Long> findDistinctPaperIdsByQuestionOrGroup(
+            @Param("questionId") Long questionId,
+            @Param("groupId") Long groupId,
+            @Param("excludePaperId") Long excludePaperId);
+
+    /**
+     * 查询引用指定情境题组的其他试卷 ID 列表（去重）
+     *
+     * @param groupId        情境题组 ID
+     * @param excludePaperId 需排除的当前试卷 ID（可为 null）
+     * @return 关联试卷 ID 列表
+     */
+    @Query("SELECT DISTINCT pi.paperId FROM PaperItem pi "
+            + "WHERE pi.groupId = :groupId "
+            + "AND (:excludePaperId IS NULL OR pi.paperId <> :excludePaperId)")
+    List<Long> findDistinctPaperIdsByGroup(
+            @Param("groupId") Long groupId,
+            @Param("excludePaperId") Long excludePaperId);
+
+    /**
+     * 查询通过题组子问按卷替换（replacementQuestionId）引用了指定母题的其他试卷 ID 列表
+     *
+     * @param questionIdStr  母题 ID 字符串
+     * @param excludePaperId 需排除的当前试卷 ID（可为 null）
+     * @return 关联试卷 ID 列表
+     */
+    @Query("SELECT DISTINCT pi.paperId FROM PaperItem pi "
+            + "WHERE pi.subItemOverrides IS NOT NULL "
+            + "AND (pi.subItemOverrides LIKE CONCAT('%\"replacementQuestionId\":\"', :questionIdStr, '\"%') "
+            + "OR pi.subItemOverrides LIKE CONCAT('%\"replacementQuestionId\":', :questionIdStr, ',%') "
+            + "OR pi.subItemOverrides LIKE CONCAT('%\"replacementQuestionId\":', :questionIdStr, '}%')) "
+            + "AND (:excludePaperId IS NULL OR pi.paperId <> :excludePaperId)")
+    List<Long> findDistinctPaperIdsByReplacementQuestion(
+            @Param("questionIdStr") String questionIdStr,
+            @Param("excludePaperId") Long excludePaperId);
 
     /**
      * 删除指定试卷下的所有编排项

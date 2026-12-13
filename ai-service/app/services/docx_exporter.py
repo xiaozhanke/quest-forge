@@ -37,7 +37,7 @@ from app.schemas.export import (
 # 版心可用最大宽度（21.0cm - 2.0cm * 2 = 17.0cm，图片最大限宽 14.5cm 留有余量）
 _MAX_IMAGE_WIDTH_CM = 14.5
 _DEFAULT_LINE_SPACING_PT = 20.0
-_STUDENT_INFO_BAR = "学校______ 班级______ 姓名______ 学号______"
+_SECTION_ORDINAL_PREFIX = re.compile(r"^(?:[一二三四五六七八九十百]+[、.．\s]+|第\s*\d+\s*大题[:：、.\s]*)")
 
 # 匹配 Markdown 图片 ![alt](url) 或 HTML <img src="url" ...>
 _IMAGE_TOKEN_PATTERN = re.compile(
@@ -368,31 +368,7 @@ def _setup_a4_page_and_styles(doc: Document, request: PaperExportRequest) -> Non
     section.header_distance = Cm(1.2)
     section.footer_distance = Cm(1.2)
 
-    # 页眉：试卷名称（含 examInfo）+ 学生信息栏
-    header = section.header
-    header_title_p = header.paragraphs[0]
-    _configure_paragraph_spacing(
-        header_title_p,
-        align=WD_ALIGN_PARAGRAPH.CENTER,
-        space_after_pt=1.0,
-        line_spacing_pt=None,
-    )
-    header_label = request.title
-    if request.examInfo and request.examInfo.strip() and request.examInfo.strip() not in request.title:
-        header_label = f"{request.title}  {request.examInfo.strip()}"
-    _add_styled_run(header_title_p, header_label, east_asia="SimSun", size_pt=9.5)
-
-    header_info_p = header.add_paragraph()
-    _configure_paragraph_spacing(
-        header_info_p,
-        align=WD_ALIGN_PARAGRAPH.CENTER,
-        space_after_pt=2.0,
-        line_spacing_pt=None,
-    )
-    _add_styled_run(header_info_p, _STUDENT_INFO_BAR, east_asia="SimSun", size_pt=9.5)
-    _add_bottom_border(header_info_p)
-
-    # 页脚：居中页码“第 X 页 共 Y 页”
+    # 仅保留居中页码页脚，不添加顶部学科/学校/班级/姓名/学号等冗余页眉（直接从主标题开始）
     footer = section.footer
     footer_p = footer.paragraphs[0]
     _configure_paragraph_spacing(
@@ -409,25 +385,25 @@ def _setup_a4_page_and_styles(doc: Document, request: PaperExportRequest) -> Non
 
 
 def _render_document_header(doc: Document, request: PaperExportRequest) -> None:
-    """渲染试卷主标题与副标题。"""
+    """渲染试卷主标题、副标题及可选的卷首“考生注意”（参考答案模式标题后直接加“参考答案”，不显示副标题）。"""
     title_p = doc.add_paragraph()
     _configure_paragraph_spacing(
         title_p,
         align=WD_ALIGN_PARAGRAPH.CENTER,
         space_before_pt=2.0,
-        space_after_pt=4.0,
+        space_after_pt=8.0 if request.mode == "answer" else 4.0,
         line_spacing_pt=None,
     )
+    base_title = (request.title or "未命名试卷").strip()
+    display_title = (
+        base_title
+        if (request.mode != "answer" or base_title.endswith("参考答案"))
+        else f"{base_title}参考答案"
+    )
     # 主标题：黑体小二（18pt）加粗居中
-    _add_styled_run(title_p, request.title, east_asia="SimHei", size_pt=18.0, bold=True)
+    _add_styled_run(title_p, display_title, east_asia="SimHei", size_pt=18.0, bold=True)
 
-    subtitle_parts: list[str] = []
-    if request.mode == "answer":
-        subtitle_parts.append("参考答案与采分点评分标准")
-    if request.subtitle and request.subtitle.strip():
-        subtitle_parts.append(request.subtitle.strip())
-
-    if subtitle_parts:
+    if request.mode == "paper" and request.subtitle and request.subtitle.strip():
         sub_p = doc.add_paragraph()
         _configure_paragraph_spacing(
             sub_p,
@@ -438,11 +414,45 @@ def _render_document_header(doc: Document, request: PaperExportRequest) -> None:
         )
         _add_styled_run(
             sub_p,
-            "    ".join(subtitle_parts),
+            request.subtitle.strip(),
             east_asia="SimSun",
             size_pt=12.0,
-            bold=(request.mode == "answer"),
+            bold=False,
         )
+
+    # 试卷模式下若存在“考生注意”，按上海标准排版在副标题下方渲染
+    if request.mode == "paper" and request.examNotice and request.examNotice.strip():
+        lines = [line.strip() for line in request.examNotice.strip().splitlines() if line.strip()]
+        if lines:
+            has_heading = lines[0].startswith(("考生注意", "注意事项"))
+            if not has_heading:
+                notice_head_p = doc.add_paragraph()
+                _configure_paragraph_spacing(
+                    notice_head_p,
+                    space_before_pt=2.0,
+                    space_after_pt=2.0,
+                    keep_with_next=True,
+                )
+                _add_styled_run(notice_head_p, "考生注意：", east_asia="SimSun", size_pt=11.0, bold=True)
+
+            for idx, line in enumerate(lines):
+                is_first_heading = idx == 0 and has_heading
+                notice_p = doc.add_paragraph()
+                _configure_paragraph_spacing(
+                    notice_p,
+                    space_before_pt=2.0 if is_first_heading else 0.0,
+                    space_after_pt=6.0 if idx == len(lines) - 1 else 2.0,
+                    keep_with_next=is_first_heading,
+                )
+                if not is_first_heading:
+                    notice_p.paragraph_format.left_indent = Cm(0.74)
+                _add_styled_run(
+                    notice_p,
+                    line,
+                    east_asia="SimSun",
+                    size_pt=11.0,
+                    bold=is_first_heading,
+                )
 
 
 def _format_question_prefix(
@@ -551,7 +561,7 @@ def _render_question_for_paper(
     images: dict[str, str],
 ) -> None:
     """在 paper 模式下渲染单道独立题或情境题组子题。"""
-    if is_sub and question.localMaterial and question.localMaterial.strip():
+    if question.localMaterial and question.localMaterial.strip():
         _render_rich_text(
             doc,
             question.localMaterial,
@@ -594,6 +604,20 @@ def _render_question_for_paper(
                 _add_styled_run(blank_p, "答：", east_asia="SimSun", size_pt=12.0)
 
 
+def _is_merged_single_group_section(section: ExportSection) -> bool:
+    """判断大题栏目是否仅包含 1 个同名情境题组，若是则跳过题组重复标题行。"""
+    if len(section.items) != 1:
+        return False
+    only = section.items[0]
+    if only.itemType != "GROUP":
+        return False
+    sec_title = _SECTION_ORDINAL_PREFIX.sub("", (section.name or "").strip()).strip()
+    group_title = (only.title or "").strip()
+    if not sec_title or not group_title:
+        return False
+    return sec_title == group_title or sec_title in group_title or group_title in sec_title
+
+
 def _render_paper_section(
     doc: Document,
     section: ExportSection,
@@ -601,6 +625,7 @@ def _render_paper_section(
     running_no: int,
 ) -> int:
     """在 paper 模式下渲染一个大题栏目及其全部题目。"""
+    merged_single = _is_merged_single_group_section(section)
     sec_p = doc.add_paragraph()
     _configure_paragraph_spacing(
         sec_p,
@@ -630,7 +655,7 @@ def _render_paper_section(
             )
             running_no += 1
         else:
-            _render_group_for_paper(doc, item, images, running_no)
+            _render_group_for_paper(doc, item, images, running_no, skip_group_title=merged_single)
             running_no += 1
 
     return running_no
@@ -641,27 +666,29 @@ def _render_group_for_paper(
     item: ExportItem,
     images: dict[str, str],
     fallback_index: int,
+    skip_group_title: bool = False,
 ) -> None:
     """在 paper 模式下渲染情境题组（主题、共享材料与递进子题）。"""
-    no_prefix = _format_question_prefix(item.displayNo, fallback_index, is_sub=False)
-    score_str = _format_score(item.score)
-    score_suffix = f"（共 {score_str} 分）" if score_str else ""
-    group_title = (item.title or "综合情境题").strip()
+    if not skip_group_title:
+        no_prefix = _format_question_prefix(item.displayNo, fallback_index, is_sub=False)
+        score_str = _format_score(item.score)
+        score_suffix = f"（共 {score_str} 分）" if score_str else ""
+        group_title = (item.title or "综合情境题").strip()
 
-    header_p = doc.add_paragraph()
-    _configure_paragraph_spacing(
-        header_p,
-        space_before_pt=6.0,
-        space_after_pt=3.0,
-        keep_with_next=True,
-    )
-    _add_styled_run(
-        header_p,
-        f"{no_prefix}{group_title}{score_suffix}",
-        east_asia="SimSun",
-        size_pt=12.0,
-        bold=True,
-    )
+        header_p = doc.add_paragraph()
+        _configure_paragraph_spacing(
+            header_p,
+            space_before_pt=6.0,
+            space_after_pt=3.0,
+            keep_with_next=True,
+        )
+        _add_styled_run(
+            header_p,
+            f"{no_prefix}{group_title}{score_suffix}",
+            east_asia="SimSun",
+            size_pt=12.0,
+            bold=True,
+        )
 
     if item.sharedMaterial and item.sharedMaterial.strip():
         _render_rich_text(
@@ -765,8 +792,8 @@ def _render_question_for_answer(
         doc,
         answer_text,
         images=images,
-        prefix_text=f"{no_prefix}{score_prefix}【参考答案】",
-        prefix_bold=True,
+        prefix_text=f"{no_prefix}{score_prefix}",
+        prefix_bold=False,
         size_pt=12.0,
         space_after_pt=3.0,
     )
@@ -774,19 +801,8 @@ def _render_question_for_answer(
     if question.scoringRubric:
         rubric_title_p = doc.add_paragraph()
         _configure_paragraph_spacing(rubric_title_p, space_after_pt=2.0, keep_with_next=True)
-        _add_styled_run(rubric_title_p, "【评分标准与采分点】", east_asia="SimSun", size_pt=12.0, bold=True)
+        _add_styled_run(rubric_title_p, "评分标准", east_asia="SimSun", size_pt=12.0, bold=True)
         _render_scoring_rubric_table(doc, question.scoringRubric)
-
-    if question.analysis and question.analysis.strip():
-        _render_rich_text(
-            doc,
-            question.analysis.strip(),
-            images=images,
-            prefix_text="【解析】",
-            prefix_bold=True,
-            size_pt=12.0,
-            space_after_pt=4.0,
-        )
 
 
 def _render_answer_section(
@@ -796,6 +812,7 @@ def _render_answer_section(
     running_no: int,
 ) -> int:
     """在 answer 模式下渲染一个大题栏目及其参考答案与评分标准。"""
+    merged_single = _is_merged_single_group_section(section)
     sec_p = doc.add_paragraph()
     _configure_paragraph_spacing(
         sec_p,
@@ -821,20 +838,21 @@ def _render_answer_section(
             )
             running_no += 1
         else:
-            no_prefix = _format_question_prefix(item.displayNo, running_no, is_sub=False)
-            score_str = _format_score(item.score)
-            score_suffix = f"（共 {score_str} 分）" if score_str else ""
-            group_title = (item.title or "综合情境题").strip()
+            if not merged_single:
+                no_prefix = _format_question_prefix(item.displayNo, running_no, is_sub=False)
+                score_str = _format_score(item.score)
+                score_suffix = f"（共 {score_str} 分）" if score_str else ""
+                group_title = (item.title or "综合情境题").strip()
 
-            gp = doc.add_paragraph()
-            _configure_paragraph_spacing(gp, space_before_pt=6.0, space_after_pt=3.0, keep_with_next=True)
-            _add_styled_run(
-                gp,
-                f"{no_prefix}{group_title}{score_suffix}",
-                east_asia="SimSun",
-                size_pt=12.0,
-                bold=True,
-            )
+                gp = doc.add_paragraph()
+                _configure_paragraph_spacing(gp, space_before_pt=6.0, space_after_pt=3.0, keep_with_next=True)
+                _add_styled_run(
+                    gp,
+                    f"{no_prefix}{group_title}{score_suffix}",
+                    east_asia="SimSun",
+                    size_pt=12.0,
+                    bold=True,
+                )
 
             for sub_idx, sub in enumerate(item.subQuestions, start=1):
                 _render_question_for_answer(

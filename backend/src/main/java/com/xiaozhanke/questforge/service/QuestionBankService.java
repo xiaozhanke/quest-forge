@@ -1,20 +1,27 @@
 package com.xiaozhanke.questforge.service;
 
+import com.xiaozhanke.questforge.enums.PaperSourceType;
 import com.xiaozhanke.questforge.enums.ReviewStatus;
 import com.xiaozhanke.questforge.exception.InvalidOperationException;
 import com.xiaozhanke.questforge.exception.ResourceNotFoundException;
+import com.xiaozhanke.questforge.model.dto.QuestionGroupCloneDTO;
 import com.xiaozhanke.questforge.model.dto.QuestionGroupSaveDTO;
 import com.xiaozhanke.questforge.model.dto.QuestionQueryDTO;
 import com.xiaozhanke.questforge.model.dto.QuestionSaveDTO;
 import com.xiaozhanke.questforge.model.entity.KnowledgePoint;
+import com.xiaozhanke.questforge.model.entity.Paper;
 import com.xiaozhanke.questforge.model.entity.Question;
 import com.xiaozhanke.questforge.model.entity.QuestionGroup;
 import com.xiaozhanke.questforge.model.entity.QuestionKnowledgePoint;
 import com.xiaozhanke.questforge.model.entity.QuestionKnowledgePointId;
 import com.xiaozhanke.questforge.model.response.PageResult;
 import com.xiaozhanke.questforge.model.vo.QuestionBankItemVO;
+import com.xiaozhanke.questforge.model.vo.QuestionGroupCloneVO;
 import com.xiaozhanke.questforge.model.vo.QuestionGroupVO;
+import com.xiaozhanke.questforge.model.vo.QuestionUsageVO;
 import com.xiaozhanke.questforge.repository.KnowledgePointRepository;
+import com.xiaozhanke.questforge.repository.PaperItemRepository;
+import com.xiaozhanke.questforge.repository.PaperRepository;
 import com.xiaozhanke.questforge.repository.QuestionGroupRepository;
 import com.xiaozhanke.questforge.repository.QuestionKnowledgePointRepository;
 import com.xiaozhanke.questforge.repository.QuestionRepository;
@@ -40,6 +47,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -65,6 +73,9 @@ public class QuestionBankService {
     private final QuestionGroupRepository questionGroupRepository;
     private final QuestionKnowledgePointRepository questionKnowledgePointRepository;
     private final KnowledgePointRepository knowledgePointRepository;
+    private final PaperItemRepository paperItemRepository;
+    private final PaperRepository paperRepository;
+    private final RegionService regionService;
     private final AuthenticationHelper authenticationHelper;
 
     private static Map<ReviewStatus, Set<ReviewStatus>> buildTransitionMap() {
@@ -290,6 +301,152 @@ public class QuestionBankService {
         }
         log.info("更新情境题组成功: [groupId={}]", groupId);
         return getGroup(groupId);
+    }
+
+    /**
+     * 查询单道母题（及其所属大题）被其他活跃试卷引用的情况
+     *
+     * @param questionId     母题 ID
+     * @param excludePaperId 排除的当前试卷 ID（可为 null）
+     * @return 引用统计结果
+     */
+    @Transactional(readOnly = true)
+    public QuestionUsageVO getQuestionUsage(Long questionId, Long excludePaperId) {
+        Question question = findQuestionOrThrow(questionId);
+        Set<Long> mergedPaperIds = new LinkedHashSet<>(
+                paperItemRepository.findDistinctPaperIdsByQuestionOrGroup(
+                        question.getId(), question.getGroupId(), excludePaperId));
+        mergedPaperIds.addAll(
+                paperItemRepository.findDistinctPaperIdsByReplacementQuestion(
+                        String.valueOf(question.getId()), excludePaperId));
+        return buildUsageVo(new ArrayList<>(mergedPaperIds));
+    }
+
+    /**
+     * 查询情境题组被其他活跃试卷引用的情况
+     *
+     * @param groupId        情境题组 ID
+     * @param excludePaperId 排除的当前试卷 ID（可为 null）
+     * @return 引用统计结果
+     */
+    @Transactional(readOnly = true)
+    public QuestionUsageVO getGroupUsage(Long groupId, Long excludePaperId) {
+        findGroupOrThrow(groupId);
+        List<Long> refPaperIds = paperItemRepository.findDistinctPaperIdsByGroup(groupId, excludePaperId);
+        return buildUsageVo(refPaperIds);
+    }
+
+    /**
+     * 写时复制克隆情境题组及其全部递进子问（可选同步应用新标题、新开篇材料或某道子问的修改）
+     *
+     * @param sourceGroupId 原情境题组 ID
+     * @param dto           克隆覆盖参数（可为 null）
+     * @return 克隆生成的新题组详情及旧子问 ID 到新子问 ID 的映射表
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public QuestionGroupCloneVO cloneGroup(Long sourceGroupId, QuestionGroupCloneDTO dto) {
+        QuestionGroup source = findGroupOrThrow(sourceGroupId);
+        List<Question> sourceSubs = questionRepository.findByGroupIdOrderBySubOrderAsc(sourceGroupId);
+        Map<Long, List<Long>> kpIdsMap = loadKnowledgePointIdsMap(sourceSubs);
+
+        QuestionGroup cloneGroup = new QuestionGroup();
+        cloneGroup.setSubject(source.getSubject());
+        cloneGroup.setGrade(source.getGrade());
+        cloneGroup.setTitle(dto != null && StringUtils.hasText(dto.getTitle())
+                ? dto.getTitle().trim()
+                : source.getTitle());
+        cloneGroup.setSharedMaterial(dto != null && StringUtils.hasText(dto.getSharedMaterial())
+                ? dto.getSharedMaterial().trim()
+                : source.getSharedMaterial());
+        cloneGroup.setContextType(source.getContextType());
+        cloneGroup.setSourceYear(source.getSourceYear());
+        cloneGroup.setSourceRegion(source.getSourceRegion());
+        cloneGroup.setSourcePaperType(source.getSourcePaperType());
+        cloneGroup.setStatus(ReviewStatus.APPROVED);
+
+        QuestionGroup savedGroup = questionGroupRepository.save(cloneGroup);
+        Map<String, String> subIdMap = new LinkedHashMap<>();
+
+        for (Question oldSub : sourceSubs) {
+            Question newSub = copySubQuestionEntity(oldSub, savedGroup);
+            List<Long> targetKpIds = kpIdsMap.getOrDefault(oldSub.getId(), Collections.emptyList());
+
+            boolean isEditedTarget = dto != null
+                    && dto.getEditedQuestionId() != null
+                    && dto.getEditedQuestionId().equals(oldSub.getId())
+                    && dto.getEditedQuestion() != null;
+            if (isEditedTarget) {
+                applyQuestionFields(newSub, dto.getEditedQuestion());
+                newSub.setQuestionGroup(savedGroup);
+                if (dto.getEditedQuestion().getSubOrder() == null) {
+                    newSub.setSubOrder(oldSub.getSubOrder());
+                }
+                if (newSub.getStatus() == null) {
+                    newSub.setStatus(ReviewStatus.APPROVED);
+                }
+                if (dto.getEditedQuestion().getKnowledgePointIds() != null) {
+                    targetKpIds = dto.getEditedQuestion().getKnowledgePointIds();
+                }
+            }
+
+            Question savedSub = questionRepository.save(newSub);
+            if (!CollectionUtils.isEmpty(targetKpIds)) {
+                syncKnowledgePoints(savedSub.getId(), targetKpIds);
+            }
+            subIdMap.put(String.valueOf(oldSub.getId()), String.valueOf(savedSub.getId()));
+        }
+
+        log.info("写时复制克隆情境题组成功: [sourceGroupId={}, newGroupId={}, subCount={}]",
+                sourceGroupId, savedGroup.getId(), subIdMap.size());
+        return QuestionGroupCloneVO.builder()
+                .group(getGroup(savedGroup.getId()))
+                .subQuestionIdMap(subIdMap)
+                .build();
+    }
+
+    private QuestionUsageVO buildUsageVo(List<Long> refPaperIds) {
+        if (CollectionUtils.isEmpty(refPaperIds)) {
+            return QuestionUsageVO.builder()
+                    .otherPaperCount(0)
+                    .referencedByUploadPaper(false)
+                    .build();
+        }
+        // Paper 实体带 @SQLRestriction("deleted = 0")，findAllById 自动过滤已软删试卷
+        List<Paper> activePapers = paperRepository.findAllById(refPaperIds);
+        boolean hasUpload = activePapers.stream()
+                .anyMatch(p -> p.getSourceType() == PaperSourceType.UPLOAD);
+        return QuestionUsageVO.builder()
+                .otherPaperCount(activePapers.size())
+                .referencedByUploadPaper(hasUpload)
+                .build();
+    }
+
+    private Question copySubQuestionEntity(Question source, QuestionGroup targetGroup) {
+        Question copy = new Question();
+        copy.setQuestionGroup(targetGroup);
+        copy.setSubOrder(source.getSubOrder());
+        copy.setLocalMaterial(source.getLocalMaterial());
+        copy.setSubject(source.getSubject());
+        copy.setGrade(source.getGrade());
+        copy.setQuestionType(source.getQuestionType());
+        copy.setStem(source.getStem());
+        copy.setOptions(source.getOptions());
+        copy.setAnswer(source.getAnswer());
+        copy.setScoringRubric(source.getScoringRubric());
+        copy.setAnalysis(source.getAnalysis());
+        copy.setDifficultyValue(source.getDifficultyValue());
+        copy.setDifficultyLevel(source.getDifficultyLevel());
+        copy.setCognitiveLevel(source.getCognitiveLevel());
+        copy.setThinkingLevel(source.getThinkingLevel());
+        copy.setContextType(source.getContextType());
+        copy.setCoreCompetencies(source.getCoreCompetencies());
+        copy.setRecommendedScore(source.getRecommendedScore());
+        copy.setSourceYear(source.getSourceYear());
+        copy.setSourceRegion(source.getSourceRegion());
+        copy.setSourcePaperType(source.getSourcePaperType());
+        copy.setStatus(ReviewStatus.APPROVED);
+        copy.setAiAnnotated(source.getAiAnnotated());
+        return copy;
     }
 
     /**
@@ -780,7 +937,12 @@ public class QuestionBankService {
             predicates.add(cb.equal(root.get("sourceYear"), params.getSourceYear()));
         }
         if (StringUtils.hasText(params.getSourceRegion())) {
-            predicates.add(cb.equal(root.get("sourceRegion"), params.getSourceRegion()));
+            Set<String> matchedRegions = regionService.resolveMatchingRegionValues(params.getSourceRegion());
+            if (matchedRegions.size() == 1) {
+                predicates.add(cb.equal(root.get("sourceRegion"), matchedRegions.iterator().next()));
+            } else if (!matchedRegions.isEmpty()) {
+                predicates.add(root.get("sourceRegion").in(matchedRegions));
+            }
         }
     }
 

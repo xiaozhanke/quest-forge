@@ -3,14 +3,21 @@ import { createEnum } from '@/enums'
 export { ReviewStatus, type ReviewStatusValue } from './common'
 
 /**
- * 试卷来源类型
+ * 试卷来源类型（保留 GENERATED 枚举映射以兼容历史数据展示）
  */
 export const PaperSourceType = createEnum([
   { key: 'UPLOAD', value: 'UPLOAD', label: '上传原卷' },
-  { key: 'GENERATED', value: 'GENERATED', label: '智能组卷' },
-  { key: 'COMPOSED', value: 'COMPOSED', label: '细目表组卷' },
+  { key: 'COMPOSED', value: 'COMPOSED', label: '自组试卷' },
+  { key: 'GENERATED', value: 'GENERATED', label: '自组试卷' },
 ] as const)
 export type PaperSourceTypeValue = (typeof PaperSourceType.Enum)[keyof typeof PaperSourceType.Enum]
+
+/**
+ * 前端筛选下拉展示的试卷来源选项（精简为“上传原卷 / 自组试卷”两项）
+ */
+export const PaperSourceFilterOptions = PaperSourceType.Options.filter(
+  (item) => item.value === 'UPLOAD' || item.value === 'COMPOSED',
+)
 
 /**
  * 试卷类型

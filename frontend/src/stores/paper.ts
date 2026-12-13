@@ -126,6 +126,50 @@ export const usePaperStore = defineStore('paper', {
     },
 
     /**
+     * 批量加入多道独立母题（自动跳过单题已在篮中或所属整组已在篮中的题目，避免重复弹提示）
+     */
+    addQuestionsBatch(questions: Array<Question | QuestionBankItem>): { added: number; skipped: number } {
+      let added = 0
+      let skipped = 0
+      for (const question of questions) {
+        const uid = buildStandaloneUid(question.id)
+        const groupId = 'groupId' in question ? question.groupId : null
+        const alreadyInGroup = Boolean(groupId && this.hasGroup(String(groupId)))
+        if (alreadyInGroup || this.items.some((item) => item.uid === uid)) {
+          skipped++
+          continue
+        }
+        const kpNames =
+          'knowledgePointNames' in question && Array.isArray(question.knowledgePointNames)
+            ? question.knowledgePointNames
+            : []
+        const competencies =
+          'coreCompetencies' in question ? parseCoreCompetencies(question.coreCompetencies) : []
+
+        this.items.push({
+          uid,
+          itemType: 'STANDALONE',
+          id: question.id,
+          title: question.stem,
+          subject: question.subject,
+          grade: question.grade,
+          questionType: question.questionType,
+          difficultyLevel: question.difficultyLevel ?? undefined,
+          difficultyValue: question.difficultyValue,
+          cognitiveLevel: question.cognitiveLevel ?? undefined,
+          contextType: 'contextType' in question ? (question.contextType ?? undefined) : undefined,
+          coreCompetencies: competencies,
+          knowledgePointNames: kpNames,
+          score: inferQuestionScore(question),
+          subQuestionCount: 1,
+          question,
+        })
+        added++
+      }
+      return { added, skipped }
+    },
+
+    /**
      * 移除独立母题
      */
     removeQuestion(questionId: string) {
@@ -153,7 +197,7 @@ export const usePaperStore = defineStore('paper', {
     },
 
     /**
-     * 加入整个情境题组
+     * 加入整个情境题组（若篮中已存在该题组下的零散单题，自动合并去重）
      */
     addGroup(group: QuestionGroup) {
       const uid = buildGroupUid(group.id)
@@ -161,6 +205,18 @@ export const usePaperStore = defineStore('paper', {
         ElMessage.warning('该情境题组已在篮中')
         return
       }
+      const subIdSet = new Set((group.subQuestions ?? []).map((sub) => String(sub.id)))
+      const groupIdStr = String(group.id)
+      const beforeLen = this.items.length
+      this.items = this.items.filter((item) => {
+        if (item.itemType !== 'STANDALONE') return true
+        const q = item.question
+        const sameGroup =
+          q && 'groupId' in q && q.groupId != null && String(q.groupId) === groupIdStr
+        return !sameGroup && !subIdSet.has(String(item.id))
+      })
+      const mergedCount = beforeLen - this.items.length
+
       const subQuestions = group.subQuestions ?? []
       const competencies = Array.from(
         new Set(subQuestions.flatMap((sub) => parseCoreCompetencies(sub.coreCompetencies))),
@@ -182,7 +238,61 @@ export const usePaperStore = defineStore('paper', {
         subQuestionCount: subQuestions.length || 1,
         group,
       })
-      ElMessage.success('情境题组已加入试题篮')
+      ElMessage.success(
+        mergedCount > 0
+          ? `已整组加入试题篮（自动合并了 ${mergedCount} 道同大题散题）`
+          : '整道情境大题已加入试题篮',
+      )
+    },
+
+    /**
+     * 将试题篮中的某道大题子问原地升级替换为完整情境题组
+     */
+    upgradeQuestionToGroup(questionId: string, group: QuestionGroup) {
+      const targetUid = buildStandaloneUid(questionId)
+      const insertIdx = this.items.findIndex((item) => item.uid === targetUid)
+      const groupUid = buildGroupUid(group.id)
+      const subIdSet = new Set((group.subQuestions ?? []).map((sub) => String(sub.id)))
+      const groupIdStr = String(group.id)
+
+      // 过滤掉旧的同大题散题与可能已存在的同题组
+      const filtered = this.items.filter((item) => {
+        if (item.uid === groupUid) return false
+        if (item.itemType !== 'STANDALONE') return true
+        const q = item.question
+        const sameGroup =
+          q && 'groupId' in q && q.groupId != null && String(q.groupId) === groupIdStr
+        return !sameGroup && !subIdSet.has(String(item.id))
+      })
+
+      const subQuestions = group.subQuestions ?? []
+      const competencies = Array.from(
+        new Set(subQuestions.flatMap((sub) => parseCoreCompetencies(sub.coreCompetencies))),
+      )
+      const kpNames = Array.from(new Set(subQuestions.flatMap((sub) => sub.knowledgePointNames ?? [])))
+      const nextEntry: PaperBasketItem = {
+        uid: groupUid,
+        itemType: 'GROUP',
+        id: group.id,
+        title: group.title || '未命名情境题组',
+        subject: group.subject,
+        grade: group.grade ?? undefined,
+        questionType: 'COMPOSITE',
+        contextType: group.contextType ?? undefined,
+        coreCompetencies: competencies,
+        knowledgePointNames: kpNames,
+        score: inferGroupScore(group),
+        subQuestionCount: subQuestions.length || 1,
+        group,
+      }
+
+      if (insertIdx >= 0 && insertIdx <= filtered.length) {
+        filtered.splice(insertIdx, 0, nextEntry)
+      } else {
+        filtered.unshift(nextEntry)
+      }
+      this.items = filtered
+      ElMessage.success(`已升级为完整情境大题「${nextEntry.title}」`)
     },
 
     /**
@@ -247,6 +357,19 @@ export const usePaperStore = defineStore('paper', {
           knowledgePointNames: updated.knowledgePointNames ?? [],
           score: inferQuestionScore(updated),
           question: updated,
+        }
+      }
+
+      // 若该母题属于篮中某个情境题组的子题，无论是否修改大题材料都同步更新对应子题
+      for (let i = 0; i < this.items.length; i++) {
+        const item = this.items[i]!
+        if (item.itemType === 'GROUP' && item.group?.subQuestions?.some((sub) => sub.id === updated.id)) {
+          const nextSubs = item.group.subQuestions.map((sub) => (sub.id === updated.id ? updated : sub))
+          item.group = {
+            ...item.group,
+            subQuestions: nextSubs,
+          }
+          item.score = inferGroupScore(item.group)
         }
       }
 

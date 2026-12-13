@@ -110,7 +110,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="animate-slide-up mx-auto flex w-full flex-1 flex-col pt-6 pb-4">
+  <div class="animate-slide-up mx-auto flex w-full flex-1 flex-col py-4">
     <!-- 快捷操作网格 -->
     <div class="mb-6 grid grid-cols-1 gap-6 md:grid-cols-3">
       <!-- 操作卡片 1: 上传 -->

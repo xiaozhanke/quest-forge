@@ -32,6 +32,10 @@ import java.util.List;
 @Schema(description = "题库母题视图")
 public class QuestionBankItemVO extends BaseVO {
 
+    @Schema(description = "在当前试卷题组中替换的原槽位子题 ID（仅按卷单题替换时返回）")
+    @JsonSerialize(using = ToStringSerializer.class)
+    private Long originalSubQuestionId;
+
     @Schema(description = "所属情境题组 ID")
     @JsonSerialize(using = ToStringSerializer.class)
     private Long groupId;

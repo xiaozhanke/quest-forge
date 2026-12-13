@@ -168,7 +168,7 @@ class SpecificationTableServiceTest {
         assertThat(result.getEstimatedDifficultyP()).isEqualByComparingTo("0.73");
         assertThat(result.getAlerts()).isEmpty();
         assertThat(result.getRows()).extracting(SpecificationRowVO::getDisplayNo)
-                .containsExactly("1", "2(1)", "2(2)");
+                .containsExactly("1", "2", "3");
 
         DimensionStatVO easyStat = result.getDifficultyStats().stream()
                 .filter(s -> "EASY".equals(s.getCode())).findFirst().orElseThrow();

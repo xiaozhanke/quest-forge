@@ -11,6 +11,7 @@ import com.xiaozhanke.questforge.enums.Subject;
 import com.xiaozhanke.questforge.exception.BusinessException;
 import com.xiaozhanke.questforge.service.FileStorageService;
 import com.xiaozhanke.questforge.service.ImportJobService;
+import com.xiaozhanke.questforge.service.RegionService;
 import com.xiaozhanke.questforge.service.UserAiCredentialService;
 import com.xiaozhanke.questforge.util.EnumNormalizer;
 import com.xiaozhanke.questforge.service.llm.StructuredPaperResult.ItemType;
@@ -80,6 +81,7 @@ public class PaperImportStructuringHandler implements StructuringHandler {
     private final PaperStructuringService paperStructuringService;
     private final UserAiCredentialService userAiCredentialService;
     private final FileStorageService fileStorageService;
+    private final RegionService regionService;
     private final DeepSeekProperties deepSeekProperties;
     private final KnowledgePointRepository knowledgePointRepository;
     private final CoreCompetencyDictRepository coreCompetencyDictRepository;
@@ -294,10 +296,11 @@ public class PaperImportStructuringHandler implements StructuringHandler {
         paper.setGrade(metadata.getGrade());
         paper.setYear(metadata.getYear());
         paper.setSemester(metadata.getSemester());
-        paper.setRegion(metadata.getRegion());
+        paper.setRegion(regionService.normalizeRegion(metadata.getRegion()));
         paper.setFullScore(metadata.getFullScore());
         paper.setDuration(metadata.getDuration());
         paper.setPaperType(metadata.getPaperType());
+        paper.setExamNotice(metadata.getExamNotice());
         paper.setSourceType(PaperSourceType.UPLOAD);
         paper.setFileId(job.getSourceFileId());
         paper.setStatus(ReviewStatus.PUBLISHED);

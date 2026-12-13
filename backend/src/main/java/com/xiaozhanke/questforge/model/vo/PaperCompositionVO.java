@@ -3,6 +3,7 @@ package com.xiaozhanke.questforge.model.vo;
 import tools.jackson.databind.annotation.JsonSerialize;
 import tools.jackson.databind.ser.std.ToStringSerializer;
 import com.xiaozhanke.questforge.enums.Grade;
+import com.xiaozhanke.questforge.enums.PaperSourceType;
 import com.xiaozhanke.questforge.enums.PaperType;
 import com.xiaozhanke.questforge.enums.ReviewStatus;
 import com.xiaozhanke.questforge.enums.Subject;
@@ -37,8 +38,17 @@ public class PaperCompositionVO {
     @Schema(description = "试卷类型")
     private PaperType paperType;
 
+    @Schema(description = "来源类型")
+    private PaperSourceType sourceType;
+
     @Schema(description = "审核发布状态")
     private ReviewStatus status;
+
+    @Schema(description = "适用地区")
+    private String region;
+
+    @Schema(description = "考生注意 / 考试说明")
+    private String examNotice;
 
     @Schema(description = "试卷满分")
     private BigDecimal fullScore;

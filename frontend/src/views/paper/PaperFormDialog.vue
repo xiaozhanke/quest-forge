@@ -3,6 +3,7 @@ import { Edit3, X } from 'lucide-vue-next'
 import { updatePaper } from '@/api/paper'
 import type { Paper, PaperForm } from '@/types/paper'
 import type { RegionOption } from '@/types/region'
+import { resolveRegionPath } from '@/utils/region'
 import type { FormInstance, FormRules, CascaderInstance } from 'element-plus'
 import { Grade, Subject, Semester } from '@/enums/modules/common'
 import { PaperType } from '@/enums/modules/paper'
@@ -35,10 +36,9 @@ watch(
   () => props.modelValue,
   (val) => {
     if (val && props.paper) {
-      // 直接复制属性，避免逐个字段赋值
+      // 直接复制属性，避免逐个字段赋值（原有 examNotice 等卷面字段自动保留）
       form.value = { ...props.paper }
-      // 清空地区选中状态，等待用户操作
-      selectedRegion.value = []
+      selectedRegion.value = resolveRegionPath(props.regionOptions, props.paper.region)
       // 这里的 nextTick 是为了确保表单数据更新后再清除校验
       void nextTick(() => {
         formRef.value?.clearValidate()
@@ -110,13 +110,13 @@ const handleRegionChange = () => {
       </div>
     </template>
 
-    <el-form ref="formRef" :model="form" :rules="formRules" label-position="top" class="flex flex-col gap-4 p-6">
+    <el-form ref="formRef" :model="form" :rules="formRules" label-position="top" class="flex flex-col gap-5 p-6">
       <!-- 标题 -->
       <el-form-item prop="title" label="试卷标题">
         <el-input v-model="form.title" placeholder="试卷标题" />
       </el-form-item>
 
-      <div class="grid grid-cols-2 gap-4">
+      <div class="grid grid-cols-2 gap-x-4 gap-y-5">
         <!-- 学科 -->
         <el-form-item prop="subject" label="学科">
           <el-select v-model="form.subject" placeholder="学科" clearable>
@@ -180,7 +180,7 @@ const handleRegionChange = () => {
             class="w-full"
             :options="regionOptions"
             :placeholder="form.region || '地区'"
-            :props="{ expandTrigger: 'hover' }"
+            :props="{ expandTrigger: 'hover', checkStrictly: true }"
             @change="handleRegionChange"
           />
         </el-form-item>
@@ -216,18 +216,6 @@ const handleRegionChange = () => {
           </el-input-number>
         </el-form-item>
       </div>
-
-      <!-- 试卷描述 -->
-      <el-form-item prop="description" label="试卷描述">
-        <el-input
-          v-model="form.description"
-          type="textarea"
-          placeholder="试卷描述"
-          :autosize="{ minRows: 2 }"
-          resize="none"
-          clearable
-        />
-      </el-form-item>
     </el-form>
 
     <template #footer>

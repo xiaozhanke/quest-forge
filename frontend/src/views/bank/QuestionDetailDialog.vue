@@ -7,21 +7,23 @@ import {
   ShoppingBag,
   SquarePen,
   Eye,
+  Info,
   PencilLine,
 } from 'lucide-vue-next'
 import MarkdownRender from '@/components/markdown/MarkdownRender.vue'
 import QuestionEditForm from './QuestionEditForm.vue'
-import type { QuestionBankItem, QuestionEditSaveResult, QuestionGroup } from '@/types/question'
+import type { QuestionBankItem, QuestionEditSaveResult, QuestionGroup, QuestionUsage } from '@/types/question'
 
 interface QuestionEditFormInstance {
   isDirty: boolean
   uploadingField: string | null
-  submit: () => Promise<QuestionEditSaveResult | null>
+  submit: (strategy?: 'in-place' | 'clone') => Promise<QuestionEditSaveResult | null>
 }
 import { Grade, Subject } from '@/enums/modules/common'
 import { ContextType, DifficultyLevel, QuestionType, ThinkingLevel } from '@/enums/modules/question'
 import { PaperType } from '@/enums/modules/paper'
 import { usePaperStore } from '@/stores/paper'
+import { getQuestionGroup, getQuestionUsage } from '@/api/question-bank'
 import {
   formatCognitiveLabel,
   parseCoreCompetencies,
@@ -39,11 +41,17 @@ const props = withDefaults(
     question?: QuestionBankItem | null
     group?: QuestionGroup | null
     initialMode?: 'view' | 'edit'
+    /** 组卷页传入当前可编辑试卷 ID，用于检测此题是否还被其他试卷共享引用 */
+    composePaperId?: string
+    /** 是否展示底部入篮按钮（题库页展示，组卷页隐藏） */
+    showBasketActions?: boolean
   }>(),
   {
     question: null,
     group: null,
     initialMode: 'view',
+    composePaperId: '',
+    showBasketActions: true,
   },
 )
 
@@ -56,8 +64,46 @@ const paperStore = usePaperStore()
 
 const isEditing = ref(false)
 const previewMode = ref(false)
-const saving = ref(false)
+const savingStrategy = ref<'in-place' | 'clone' | null>(null)
+const saving = computed(() => savingStrategy.value !== null)
+const togglingGroupBasket = ref(false)
+const questionUsage = ref<QuestionUsage | null>(null)
 const editFormRef = ref<QuestionEditFormInstance | null>(null)
+
+const isSharedWithOtherPapers = computed(
+  () => Boolean(props.composePaperId && questionUsage.value && questionUsage.value.otherPaperCount > 0),
+)
+
+const loadQuestionUsage = async () => {
+  if (!props.composePaperId || !props.question?.id || props.group) {
+    questionUsage.value = null
+    return
+  }
+  try {
+    questionUsage.value = await getQuestionUsage(props.question.id, props.composePaperId)
+  } catch {
+    questionUsage.value = null
+  }
+}
+
+const handleToggleGroupBasket = async () => {
+  const groupId = props.question?.groupId
+  if (!groupId || togglingGroupBasket.value) return
+  if (paperStore.hasGroup(groupId)) {
+    paperStore.removeGroup(groupId)
+    ElMessage.info('已将整道情境大题移出试题篮')
+    return
+  }
+  togglingGroupBasket.value = true
+  try {
+    const groupData = await getQuestionGroup(groupId)
+    paperStore.addGroup(groupData)
+  } catch {
+    ElMessage.error('加载完整大题信息失败')
+  } finally {
+    togglingGroupBasket.value = false
+  }
+}
 
 const canEditQuestion = computed(() => Boolean(props.question && !props.group))
 const isFormDirty = computed(() => Boolean(isEditing.value && editFormRef.value?.isDirty))
@@ -68,12 +114,24 @@ watch(
     if (visible) {
       isEditing.value = Boolean(props.question && !props.group && props.initialMode === 'edit')
       previewMode.value = false
+      if (isEditing.value) {
+        void loadQuestionUsage()
+      } else {
+        questionUsage.value = null
+      }
     } else {
       isEditing.value = false
       previewMode.value = false
+      questionUsage.value = null
     }
   },
 )
+
+watch(isEditing, (editing) => {
+  if (editing && props.modelValue) {
+    void loadQuestionUsage()
+  }
+})
 
 const confirmDiscardIfDirty = async (): Promise<boolean> => {
   if (!isFormDirty.value) return true
@@ -120,20 +178,24 @@ const handleCancelEdit = async () => {
   previewMode.value = false
 }
 
-const handleSaveEdit = async () => {
+const handleSaveEdit = async (strategy: 'in-place' | 'clone' = 'in-place') => {
   if (!editFormRef.value || saving.value) return
-  saving.value = true
+  savingStrategy.value = strategy
   try {
-    const result = await editFormRef.value.submit()
+    const result = await editFormRef.value.submit(strategy)
     if (!result) return
-    ElMessage.success(result.groupPatch ? '已保存试题及所属大题修改' : '试题修改已保存')
+    if (result.strategy === 'clone') {
+      ElMessage.success('已仅将本题另存为新题并替换本卷，原卷与其他小题不受影响')
+    } else {
+      ElMessage.success(result.groupPatch ? '已同步勘误试题及所属大题' : '试题修改已保存')
+    }
     emit('updated', result)
     isEditing.value = false
     previewMode.value = false
   } catch {
     // 统一请求拦截器已给出错误提示
   } finally {
-    saving.value = false
+    savingStrategy.value = null
   }
 }
 
@@ -504,19 +566,50 @@ const groupMetaRows = computed(() => {
     </div>
 
     <template #footer>
-      <div class="flex w-full items-center justify-between gap-3 border-t border-slate-100 bg-white px-6 py-3.5">
-        <div class="text-xs text-slate-400">
-          <span v-if="isEditing && isFormDirty">有尚未保存的修改</span>
+      <div class="flex w-full flex-wrap items-center justify-between gap-3 border-t border-slate-100 bg-white px-6 py-3.5">
+        <div class="min-w-0 flex-1 text-xs text-slate-500">
+          <span v-if="isEditing && isSharedWithOtherPapers" class="inline-flex items-center gap-1.5 text-slate-600">
+            <info :size="14" class="shrink-0 text-slate-400" aria-hidden="true" />
+            <span class="truncate">
+              {{
+                questionUsage?.referencedByUploadPaper
+                  ? `关联历史上传原卷（另被 ${questionUsage.otherPaperCount} 份试卷引用），默认另存为新题以保护原卷`
+                  : `另被 ${questionUsage?.otherPaperCount} 份试卷引用，可另存为新题替换本卷，或同步勘误原题`
+              }}
+            </span>
+          </span>
+          <span v-else-if="isEditing && isFormDirty" class="text-slate-400">有尚未保存的修改</span>
         </div>
 
-        <div v-if="isEditing" class="flex items-center gap-2.5">
-          <el-button class="detail-footer-btn" :disabled="saving" @click="handleCancelEdit">取消编辑</el-button>
+        <div v-if="isEditing" class="flex shrink-0 items-center gap-2.5">
+          <el-button class="detail-footer-btn" :disabled="saving" @click="handleCancelEdit">取消</el-button>
+          <template v-if="isSharedWithOtherPapers">
+            <el-button
+              class="detail-footer-btn"
+              plain
+              :loading="savingStrategy === 'in-place'"
+              :disabled="saving || Boolean(editFormRef?.uploadingField)"
+              @click="handleSaveEdit('in-place')"
+            >
+              同步勘误原题
+            </el-button>
+            <el-button
+              class="detail-footer-btn"
+              type="primary"
+              :loading="savingStrategy === 'clone'"
+              :disabled="saving || Boolean(editFormRef?.uploadingField)"
+              @click="handleSaveEdit('clone')"
+            >
+              另存为新题并替换本卷
+            </el-button>
+          </template>
           <el-button
+            v-else
             class="detail-footer-btn"
             type="primary"
             :loading="saving"
             :disabled="Boolean(editFormRef?.uploadingField)"
-            @click="handleSaveEdit"
+            @click="handleSaveEdit('in-place')"
           >
             保存修改
           </el-button>
@@ -530,17 +623,32 @@ const groupMetaRows = computed(() => {
             </span>
           </el-button>
           <el-button
-            v-if="question && !group"
+            v-if="showBasketActions && question && !group && question.groupId"
             class="detail-footer-btn"
-            :type="paperStore.hasQuestion(question.id) ? 'success' : 'primary'"
+            :type="paperStore.hasGroup(question.groupId) ? 'success' : 'primary'"
+            :plain="!paperStore.hasGroup(question.groupId)"
+            :loading="togglingGroupBasket"
+            @click="handleToggleGroupBasket"
+          >
+            <span v-if="paperStore.hasGroup(question.groupId)" class="flex items-center gap-1">
+              <check-circle2 :size="15" aria-hidden="true" /> 整组已入篮
+            </span>
+            <span v-else class="flex items-center gap-1">
+              <layers :size="15" aria-hidden="true" /> 整组入篮
+            </span>
+          </el-button>
+          <el-button
+            v-if="showBasketActions && question && !group"
+            class="detail-footer-btn"
+            :type="paperStore.hasQuestion(question.id) ? 'success' : question.groupId ? 'default' : 'primary'"
             :plain="!paperStore.hasQuestion(question.id)"
             @click="paperStore.toggleQuestion(question)"
           >
             <span v-if="paperStore.hasQuestion(question.id)" class="flex items-center gap-1">
-              <check-circle2 :size="15" aria-hidden="true" /> 已入篮
+              <check-circle2 :size="15" aria-hidden="true" /> {{ question.groupId ? '单题已入篮' : '已入篮' }}
             </span>
             <span v-else class="flex items-center gap-1">
-              <shopping-bag :size="15" aria-hidden="true" /> 加入试题篮
+              <shopping-bag :size="15" aria-hidden="true" /> {{ question.groupId ? '仅加此题' : '加入试题篮' }}
             </span>
           </el-button>
         </div>

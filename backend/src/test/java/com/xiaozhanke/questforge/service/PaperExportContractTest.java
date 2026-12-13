@@ -174,6 +174,8 @@ class PaperExportContractTest {
 
         String itemsPayload = """
                 {
+                  "region": "上海市·静安区",
+                  "examNotice": "1. 本考试分设试卷和答题纸。\\n2. “单选”指每题只有一个选项为正确答案。",
                   "sections": [
                     {"name": "一、选择题", "material": "每题选出唯一正确答案", "sortOrder": 1},
                     {"name": "二、综合探究题", "material": "阅读真实情境材料作答", "sortOrder": 2}
@@ -248,9 +250,29 @@ class PaperExportContractTest {
                 .andExpect(jsonPath("$.totalQuestionCount").value(3))
                 .andExpect(jsonPath("$.rows.length()").value(3));
 
-        // 7. 导出三件套：paper(.docx) / answer(.docx) / spec-table(.xlsx)
+        // 7. 导出三件套：paper-pdf / answer-pdf / paper(.docx) / answer(.docx) / spec-table(.xlsx)
         byte[] fakeDocx = "PK-MOCK-DOCX".getBytes(StandardCharsets.UTF_8);
-        when(documentExporter.exportPaper(any(PaperExportPayload.class))).thenReturn(fakeDocx);
+        byte[] fakePdf = "%PDF-1.4-MOCK".getBytes(StandardCharsets.UTF_8);
+        when(documentExporter.exportPaper(any(PaperExportPayload.class))).thenAnswer(inv -> {
+            PaperExportPayload req = inv.getArgument(0);
+            return "pdf".equals(req.getOutputFormat()) ? fakePdf : fakeDocx;
+        });
+
+        MvcResult paperPdfRes = mockMvc.perform(get("/api/papers/" + paperId + "/export")
+                        .param("type", "paper-pdf"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_PDF_VALUE))
+                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION,
+                        org.hamcrest.Matchers.containsString(".pdf")))
+                .andReturn();
+        assertThat(paperPdfRes.getResponse().getContentAsByteArray()).isEqualTo(fakePdf);
+
+        MvcResult answerPdfRes = mockMvc.perform(get("/api/papers/" + paperId + "/export")
+                        .param("type", "answer-pdf"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_PDF_VALUE))
+                .andReturn();
+        assertThat(answerPdfRes.getResponse().getContentAsByteArray()).isEqualTo(fakePdf);
 
         MvcResult paperExportRes = mockMvc.perform(get("/api/papers/" + paperId + "/export")
                         .param("type", "paper"))
@@ -269,10 +291,17 @@ class PaperExportContractTest {
         assertThat(answerExportRes.getResponse().getContentAsByteArray()).isEqualTo(fakeDocx);
 
         ArgumentCaptor<PaperExportPayload> payloadCaptor = ArgumentCaptor.forClass(PaperExportPayload.class);
-        verify(documentExporter, times(2)).exportPaper(payloadCaptor.capture());
+        verify(documentExporter, times(4)).exportPaper(payloadCaptor.capture());
         List<PaperExportPayload> capturedPayloads = payloadCaptor.getAllValues();
         assertThat(capturedPayloads.get(0).getMode()).isEqualTo("paper");
+        assertThat(capturedPayloads.get(0).getOutputFormat()).isEqualTo("pdf");
         assertThat(capturedPayloads.get(1).getMode()).isEqualTo("answer");
+        assertThat(capturedPayloads.get(1).getOutputFormat()).isEqualTo("pdf");
+        assertThat(capturedPayloads.get(2).getMode()).isEqualTo("paper");
+        assertThat(capturedPayloads.get(2).getOutputFormat()).isEqualTo("docx");
+        assertThat(capturedPayloads.get(3).getMode()).isEqualTo("answer");
+        assertThat(capturedPayloads.get(3).getOutputFormat()).isEqualTo("docx");
+        assertThat(capturedPayloads.get(0).getExamNotice()).contains("本考试分设试卷和答题纸");
         assertThat(capturedPayloads.get(0).getSections()).hasSize(2);
         assertThat(capturedPayloads.get(0).getImages())
                 .containsKey("/api/files/" + imageFileId);
@@ -324,6 +353,179 @@ class PaperExportContractTest {
                 .andReturn();
         JsonNode publishedJson = objectMapper.readTree(publishedRes.getResponse().getContentAsString());
         assertThat(publishedJson.get("status").asString()).isEqualTo("PUBLISHED");
+
+        // 9. 已归档发布试卷禁止直接修改编排，但允许一键深拷贝另存为可编辑草稿卷
+        mockMvc.perform(put("/api/papers/" + paperId + "/items")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(itemsPayload))
+                .andExpect(status().isBadRequest());
+
+        MvcResult cloneRes = mockMvc.perform(post("/api/papers/" + paperId + "/clone")
+                        .with(csrf()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.sourceType").value("COMPOSED"))
+                .andExpect(jsonPath("$.status").value("DRAFT"))
+                .andExpect(jsonPath("$.region").value("上海市·静安区"))
+                .andExpect(jsonPath("$.examNotice").value("1. 本考试分设试卷和答题纸。\n2. “单选”指每题只有一个选项为正确答案。"))
+                .andExpect(jsonPath("$.sections.length()").value(2))
+                .andExpect(jsonPath("$.items.length()").value(2))
+                .andReturn();
+        Long clonedPaperId = objectMapper.readTree(cloneRes.getResponse().getContentAsString()).get("id").asLong();
+        assertThat(clonedPaperId).isNotEqualTo(paperId);
+
+        // 10. 上传原卷（UPLOAD）同样禁止编排修改，且分页支持 excludeSourceType=UPLOAD 过滤
+        String uploadPaperPayload = """
+                {
+                  "title": "宝山区2024学年历史上传真题",
+                  "subject": "BIOLOGY",
+                  "sourceType": "UPLOAD"
+                }
+                """;
+        MvcResult uploadPaperRes = mockMvc.perform(post("/api/papers")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(uploadPaperPayload))
+                .andExpect(status().isCreated())
+                .andReturn();
+        Long uploadPaperId = objectMapper.readTree(uploadPaperRes.getResponse().getContentAsString()).get("id").asLong();
+
+        mockMvc.perform(put("/api/papers/" + uploadPaperId + "/items")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(itemsPayload))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(get("/api/papers/page")
+                        .param("excludeSourceType", "UPLOAD")
+                        .param("size", "50"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[?(@.id == '" + uploadPaperId + "')]").isEmpty())
+                .andExpect(jsonPath("$.content[?(@.id == '" + clonedPaperId + "')]").isNotEmpty());
+
+        // 11. 跨试卷引用统计与情境大题写时克隆（保护原题不被改编覆盖）
+        mockMvc.perform(get("/api/v2/questions/" + standaloneId + "/usage")
+                        .param("excludePaperId", String.valueOf(clonedPaperId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.otherPaperCount").value(1));
+
+        mockMvc.perform(get("/api/v2/questions/groups/" + groupId + "/usage")
+                        .param("excludePaperId", String.valueOf(clonedPaperId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.otherPaperCount").value(1));
+
+        JsonNode origGroupJson = objectMapper.readTree(
+                mockMvc.perform(get("/api/v2/questions/groups/" + groupId))
+                        .andExpect(status().isOk())
+                        .andReturn().getResponse().getContentAsString());
+        Long firstSubId = origGroupJson.get("subQuestions").get(0).get("id").asLong();
+        Long secondSubId = origGroupJson.get("subQuestions").get(1).get("id").asLong();
+        String origFirstSubStem = origGroupJson.get("subQuestions").get(0).get("stem").asString();
+
+        String cloneGroupPayload = """
+                {
+                  "sharedMaterial": "改编后的高寒草甸开篇材料（仅用于2026周测新卷）",
+                  "editedQuestionId": %d,
+                  "editedQuestion": {
+                    "questionType": "NUMBER_SELECTION",
+                    "stem": "改编后的第(1)问题干内容",
+                    "answer": "①"
+                  }
+                }
+                """.formatted(firstSubId);
+
+        MvcResult clonedGroupRes = mockMvc.perform(post("/api/v2/questions/groups/" + groupId + "/clone")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(cloneGroupPayload))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.group.sharedMaterial").value("改编后的高寒草甸开篇材料（仅用于2026周测新卷）"))
+                .andExpect(jsonPath("$.group.subQuestions.length()").value(2))
+                .andExpect(jsonPath("$.group.subQuestions[0].stem").value("改编后的第(1)问题干内容"))
+                .andExpect(jsonPath("$.subQuestionIdMap['" + firstSubId + "']").isNotEmpty())
+                .andReturn();
+        Long newGroupId = objectMapper.readTree(clonedGroupRes.getResponse().getContentAsString())
+                .get("group").get("id").asLong();
+        assertThat(newGroupId).isNotEqualTo(groupId);
+
+        // 原题组与原子问必须毫发无损
+        mockMvc.perform(get("/api/v2/questions/groups/" + groupId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.subQuestions[0].stem").value(origFirstSubStem));
+
+        // 12. 单小题按卷写时替换与大题材料按卷覆写（仅新建被改的那 1 道小题，不复制其余未改子问）
+        String singleReplacementPayload = """
+                {
+                  "subject": "BIOLOGY",
+                  "grade": "GRADE_12",
+                  "questionType": "FILL_IN_THE_BLANK",
+                  "stem": "仅单题改编后的第 1 小问",
+                  "answer": "改编新答案",
+                  "difficultyValue": 0.65,
+                  "difficultyLevel": "MEDIUM",
+                  "cognitiveLevel": "UNDERSTAND",
+                  "recommendedScore": 3,
+                  "status": "APPROVED"
+                }
+                """;
+        MvcResult replacementRes = mockMvc.perform(post("/api/v2/questions")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(singleReplacementPayload))
+                .andExpect(status().isCreated())
+                .andReturn();
+        Long replacementQuestionId = objectMapper.readTree(replacementRes.getResponse().getContentAsString())
+                .get("id").asLong();
+
+        String overrideSavePayload = String.format("""
+                {
+                  "sections": [
+                    { "name": "一、单题按卷写时替换测试", "sortOrder": 1 }
+                  ],
+                  "items": [
+                    {
+                      "sectionIndex": 0,
+                      "itemType": "GROUP",
+                      "groupId": %d,
+                      "displayNo": "一",
+                      "score": 8,
+                      "sortOrder": 1,
+                      "overrideTitle": "本卷专用覆盖大题标题",
+                      "overrideSharedMaterial": "本卷专用覆盖开篇背景材料",
+                      "subItemOverrides": {
+                        "%d": { "score": 3, "hidden": false, "replacementQuestionId": %d },
+                        "%d": { "score": 5, "hidden": false }
+                      }
+                    }
+                  ]
+                }
+                """, groupId, firstSubId, replacementQuestionId, secondSubId);
+
+        mockMvc.perform(put("/api/papers/" + clonedPaperId + "/items")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(overrideSavePayload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].group.title").value("本卷专用覆盖大题标题"))
+                .andExpect(jsonPath("$.items[0].group.sharedMaterial").value("本卷专用覆盖开篇背景材料"))
+                .andExpect(jsonPath("$.items[0].group.subQuestions[0].id").value(String.valueOf(replacementQuestionId)))
+                .andExpect(jsonPath("$.items[0].group.subQuestions[0].originalSubQuestionId").value(String.valueOf(firstSubId)))
+                .andExpect(jsonPath("$.items[0].group.subQuestions[0].stem").value("仅单题改编后的第 1 小问"))
+                .andExpect(jsonPath("$.items[0].group.subQuestions[1].id").value(String.valueOf(secondSubId)));
+
+        // 被替换的新题仅当前卷独占（排除当前卷后 otherPaperCount == 0），而原大题与原卷毫发无损
+        mockMvc.perform(get("/api/v2/questions/" + replacementQuestionId + "/usage")
+                        .param("excludePaperId", String.valueOf(clonedPaperId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.otherPaperCount").value(0));
+
+        mockMvc.perform(get("/api/v2/questions/" + replacementQuestionId + "/usage"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.otherPaperCount").value(1));
+
+        mockMvc.perform(get("/api/v2/questions/groups/" + groupId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.subQuestions[0].stem").value(origFirstSubStem));
     }
 
     @Test

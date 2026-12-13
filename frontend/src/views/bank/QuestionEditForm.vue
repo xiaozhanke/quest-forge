@@ -14,12 +14,17 @@ import {
 import MarkdownRender from '@/components/markdown/MarkdownRender.vue'
 import { fileUpload } from '@/api/file'
 import {
+  createQuestionV2,
   getCoreCompetencies,
   getKnowledgePointTree,
   getQuestionGroup,
   updateQuestionGroup,
   updateQuestionV2,
 } from '@/api/question-bank'
+import { getRegionTree } from '@/api/system'
+import type { CascaderInstance } from 'element-plus'
+import type { RegionOption } from '@/types/region'
+import { resolveRegionPath } from '@/utils/region'
 import { Grade, Subject } from '@/enums/modules/common'
 import {
   CognitiveLevel,
@@ -61,10 +66,34 @@ interface EditableRubricRow {
   score: number
 }
 
-const props = defineProps<{
-  question: QuestionBankItem
-  previewMode: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    mode?: 'edit' | 'create'
+    question?: QuestionBankItem | null
+    previewMode: boolean
+    defaultSubject?: string
+    defaultGrade?: string
+    defaultRegion?: string
+    defaultYear?: string
+    defaultPaperType?: string
+  }>(),
+  {
+    mode: 'edit',
+    question: null,
+    defaultSubject: '',
+    defaultGrade: '',
+    defaultRegion: '',
+    defaultYear: '',
+    defaultPaperType: '',
+  },
+)
+
+const isCreateMode = computed(() => props.mode === 'create')
+const editableQuestionTypes = computed(() =>
+  isCreateMode.value
+    ? QuestionType.Options.filter((item) => item.value !== 'COMPOSITE')
+    : QuestionType.Options,
+)
 
 const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024
 const OPTION_TYPE_SET = new Set(['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'TRUE_FALSE', 'NUMBER_SELECTION'])
@@ -108,7 +137,29 @@ const forceShowOptions = ref(false)
 const competencyOptions = ref<CoreCompetency[]>([])
 /** 学科知识点树 */
 const knowledgeTree = ref<KnowledgePointNode[]>([])
+/** 行政区划地区树 */
+const regionOptions = ref<RegionOption[]>([])
+const selectedRegionPath = ref<number[]>([])
+const regionCascaderRef = ref<CascaderInstance>()
 const loadingDict = ref(false)
+
+const handleRegionChange = () => {
+  const [firstNode] = regionCascaderRef.value?.getCheckedNodes(false) ?? []
+  form.sourceRegion = firstNode ? firstNode.pathLabels.join('·') : ''
+}
+
+const syncSelectedRegionPath = () => {
+  selectedRegionPath.value = resolveRegionPath(regionOptions.value, form.sourceRegion)
+}
+
+onMounted(async () => {
+  try {
+    regionOptions.value = await getRegionTree()
+    syncSelectedRegionPath()
+  } catch {
+    regionOptions.value = []
+  }
+})
 /** 图片上传状态 */
 const uploadingField = ref<MarkdownFieldKey | null>(null)
 const pendingUploadField = ref<MarkdownFieldKey>('stem')
@@ -159,7 +210,7 @@ const buildSnapshot = () =>
 
 const isDirty = computed(() => initialSnapshot.value !== '' && buildSnapshot() !== initialSnapshot.value)
 
-const hasGroup = computed(() => Boolean(props.question.groupId))
+const hasGroup = computed(() => !isCreateMode.value && Boolean(props.question?.groupId))
 
 const shouldShowOptionsEditor = computed(
   () => OPTION_TYPE_SET.has(form.questionType) || form.options.length > 0 || forceShowOptions.value,
@@ -218,11 +269,75 @@ const initFormFromQuestion = (q: QuestionBankItem) => {
     q.recommendedScore != null && Number.isFinite(Number(q.recommendedScore)) ? Number(q.recommendedScore) : null
   form.sourceYear = q.sourceYear ?? ''
   form.sourceRegion = q.sourceRegion ?? ''
+  syncSelectedRegionPath()
   form.sourcePaperType = q.sourcePaperType || ''
   form.coreCompetencies = parseCoreCompetencies(q.coreCompetencies)
   form.knowledgePointIds = (q.knowledgePointIds ?? []).map((id) => String(id))
 
   initialSnapshot.value = buildSnapshot()
+}
+
+/** 按题型推断默认分值（新建模式使用） */
+const inferDefaultScoreByType = (type: string): number => {
+  if (type === 'SINGLE_CHOICE' || type === 'TRUE_FALSE' || type === 'FILL_IN_THE_BLANK') return 2
+  if (type === 'MULTIPLE_CHOICE' || type === 'NUMBER_SELECTION') return 3
+  return 6
+}
+
+/** 初始化新建试题空白表单（自动带入当前试卷的学科、年级与来源） */
+const initEmptyForm = () => {
+  groupUnlocked.value = false
+  form.groupTitle = ''
+  form.sharedMaterial = ''
+  form.localMaterial = ''
+  showLocalMaterial.value = false
+  form.stem = ''
+  form.answer = ''
+  form.analysis = ''
+  form.questionType = 'SINGLE_CHOICE'
+  form.options = [
+    { key: 'A', content: '' },
+    { key: 'B', content: '' },
+    { key: 'C', content: '' },
+    { key: 'D', content: '' },
+  ]
+  forceShowOptions.value = false
+  form.rubric = []
+  form.subject = props.defaultSubject || ''
+  form.grade = props.defaultGrade || ''
+  form.difficultyLevel = 'MEDIUM'
+  form.difficultyValue = null
+  form.cognitiveLevel = ''
+  form.thinkingLevel = ''
+  form.contextType = ''
+  form.recommendedScore = inferDefaultScoreByType(form.questionType)
+  form.sourceYear = props.defaultYear || String(new Date().getFullYear())
+  form.sourceRegion = props.defaultRegion || ''
+  syncSelectedRegionPath()
+  form.sourcePaperType = props.defaultPaperType || ''
+  form.coreCompetencies = []
+  form.knowledgePointIds = []
+  initialSnapshot.value = buildSnapshot()
+}
+
+/** 新建模式下切换题型时联动默认分值与默认选项 */
+const handleQuestionTypeChange = (nextType: string) => {
+  if (!isCreateMode.value) return
+  form.recommendedScore = inferDefaultScoreByType(nextType)
+  if ((nextType === 'SINGLE_CHOICE' || nextType === 'MULTIPLE_CHOICE') && form.options.length === 0) {
+    form.options = [
+      { key: 'A', content: '' },
+      { key: 'B', content: '' },
+      { key: 'C', content: '' },
+      { key: 'D', content: '' },
+    ]
+  }
+}
+
+/** 对外暴露：重置为新建空白态并加载默认学科字典 */
+const resetCreateForm = () => {
+  initEmptyForm()
+  void loadSubjectDictionaries(form.subject)
 }
 
 /** 按学科加载核心素养与知识点树 */
@@ -246,8 +361,13 @@ const loadSubjectDictionaries = async (subject: string) => {
 }
 
 watch(
-  () => props.question,
-  (q) => {
+  () => [props.mode, props.question] as const,
+  ([mode, q]) => {
+    if (mode === 'create') {
+      initEmptyForm()
+      void loadSubjectDictionaries(form.subject)
+      return
+    }
     if (!q) return
     initFormFromQuestion(q)
     void loadSubjectDictionaries(q.subject || '')
@@ -257,7 +377,8 @@ watch(
 
 /** 切换学科时刷新字典并清理跨学科残留关联 */
 const handleSubjectChange = (newSubject: string) => {
-  if (newSubject !== props.question.subject) {
+  const prevSubject = isCreateMode.value ? '' : (props.question?.subject ?? '')
+  if (newSubject !== prevSubject) {
     if (form.knowledgePointIds.length > 0 || form.coreCompetencies.length > 0) {
       form.knowledgePointIds = []
       form.coreCompetencies = []
@@ -282,8 +403,8 @@ const handleDifficultyValueChange = (val: number | undefined) => {
 const handleToggleGroupLock = () => {
   if (groupUnlocked.value) {
     // 恢复锁定时还原所属大题原值，避免无意提交脏数据
-    form.groupTitle = props.question.groupTitle ?? ''
-    form.sharedMaterial = props.question.sharedMaterial ?? ''
+    form.groupTitle = props.question?.groupTitle ?? ''
+    form.sharedMaterial = props.question?.sharedMaterial ?? ''
     groupUnlocked.value = false
   } else {
     groupUnlocked.value = true
@@ -459,7 +580,7 @@ const previewRubric = computed(() =>
 
 // ================= 校验与提交保存 =================
 
-const submit = async (): Promise<QuestionEditSaveResult | null> => {
+const submit = async (strategy: 'in-place' | 'clone' = 'in-place'): Promise<QuestionEditSaveResult | null> => {
   if (!form.questionType) {
     ElMessage.warning('请选择题型')
     return null
@@ -471,10 +592,12 @@ const submit = async (): Promise<QuestionEditSaveResult | null> => {
 
   let groupPatch: QuestionEditSaveResult['groupPatch'] = null
   const groupChanged =
+    !isCreateMode.value &&
     hasGroup.value &&
     groupUnlocked.value &&
-    (form.groupTitle.trim() !== (props.question.groupTitle ?? '').trim() ||
-      form.sharedMaterial.trim() !== (props.question.sharedMaterial ?? '').trim())
+    Boolean(props.question) &&
+    (form.groupTitle.trim() !== (props.question?.groupTitle ?? '').trim() ||
+      form.sharedMaterial.trim() !== (props.question?.sharedMaterial ?? '').trim())
 
   if (groupChanged) {
     if (!form.groupTitle.trim()) {
@@ -487,7 +610,105 @@ const submit = async (): Promise<QuestionEditSaveResult | null> => {
     }
   }
 
-  // 1. 如解锁并修改了所属大题，先拉取完整大题信息并仅更新标题与共享材料（不传 subQuestions）
+  // 1. 序列化选项、评分标准与核心素养
+  const validOptions = form.options
+    .map((opt, idx) => ({
+      key: opt.key.trim() || indexToOptionKey(idx),
+      content: opt.content.trim(),
+    }))
+    .filter((opt) => opt.content.length > 0)
+
+  if (
+    isCreateMode.value &&
+    (form.questionType === 'SINGLE_CHOICE' || form.questionType === 'MULTIPLE_CHOICE') &&
+    validOptions.length < 2
+  ) {
+    ElMessage.warning('选择题请至少填写 2 个有效选项')
+    return null
+  }
+
+  const validRubric = form.rubric
+    .map((row) => ({
+      point: row.point.trim(),
+      score: Number(row.score) || 0,
+    }))
+    .filter((row) => row.point.length > 0)
+
+  const questionPayload: QuestionSavePayload = {
+    groupId: isCreateMode.value ? null : (props.question?.groupId ?? null),
+    subOrder: isCreateMode.value ? 0 : (props.question?.subOrder ?? 0),
+    localMaterial: form.localMaterial.trim() || null,
+    subject: form.subject || null,
+    grade: form.grade || null,
+    questionType: form.questionType,
+    stem: form.stem.trim(),
+    options: validOptions.length > 0 ? JSON.stringify(validOptions) : null,
+    answer: form.answer.trim() || null,
+    scoringRubric: validRubric.length > 0 ? JSON.stringify(validRubric) : null,
+    analysis: form.analysis.trim() || null,
+    difficultyValue: form.difficultyValue,
+    difficultyLevel: form.difficultyLevel || null,
+    cognitiveLevel: form.cognitiveLevel || null,
+    thinkingLevel: form.thinkingLevel || null,
+    contextType: form.contextType || null,
+    coreCompetencies: form.coreCompetencies.length > 0 ? JSON.stringify(form.coreCompetencies) : null,
+    recommendedScore: form.recommendedScore,
+    sourceYear: form.sourceYear.trim() || null,
+    sourceRegion: form.sourceRegion.trim() || null,
+    sourcePaperType: form.sourcePaperType || null,
+    status: isCreateMode.value ? 'APPROVED' : props.question?.status,
+    knowledgePointIds: form.knowledgePointIds,
+  }
+
+  if (isCreateMode.value) {
+    const createdQuestion = await createQuestionV2(questionPayload)
+    initialSnapshot.value = buildSnapshot()
+    return {
+      question: createdQuestion,
+      strategy: 'in-place',
+      groupPatch: null,
+    }
+  }
+
+  if (!props.question) {
+    return null
+  }
+
+  // 2. 写时复制：仅把被修改的这一道题另存为新题（不复制所属大题的其他未修改小题）
+  if (strategy === 'clone') {
+    const createdCopy = await createQuestionV2({
+      ...questionPayload,
+      groupId: null,
+      subOrder: 0,
+      status: 'APPROVED',
+    })
+    const localGroupPatch =
+      groupChanged && props.question.groupId
+        ? {
+            groupId: props.question.groupId,
+            groupTitle: form.groupTitle.trim(),
+            sharedMaterial: form.sharedMaterial.trim(),
+          }
+        : null
+    const enrichedCopy: QuestionBankItem = {
+      ...createdCopy,
+      originalSubQuestionId: props.question.originalSubQuestionId ?? (props.question.groupId ? props.question.id : null),
+      subOrder: props.question.subOrder ?? createdCopy.subOrder,
+      groupTitle: localGroupPatch?.groupTitle ?? props.question.groupTitle ?? null,
+      sharedMaterial: localGroupPatch?.sharedMaterial ?? props.question.sharedMaterial ?? null,
+    }
+    initFormFromQuestion(enrichedCopy)
+    return {
+      question: enrichedCopy,
+      strategy: 'clone',
+      replacedQuestionId: props.question.id,
+      clonedGroup: null,
+      localGroupPatch,
+      groupPatch: null,
+    }
+  }
+
+  // 3. 原地勘误：如解锁并修改了所属大题，先拉取完整大题信息并仅更新标题与共享材料（不传 subQuestions）
   if (groupChanged && props.question.groupId) {
     const existingGroup = await getQuestionGroup(props.question.groupId)
     const groupPayload: QuestionGroupSavePayload = {
@@ -509,52 +730,12 @@ const submit = async (): Promise<QuestionEditSaveResult | null> => {
     }
   }
 
-  // 2. 序列化选项、评分标准与核心素养，并严格回传原 groupId/subOrder/status 避免脱离所属大题
-  const validOptions = form.options
-    .map((opt, idx) => ({
-      key: opt.key.trim() || indexToOptionKey(idx),
-      content: opt.content.trim(),
-    }))
-    .filter((opt) => opt.content.length > 0)
-
-  const validRubric = form.rubric
-    .map((row) => ({
-      point: row.point.trim(),
-      score: Number(row.score) || 0,
-    }))
-    .filter((row) => row.point.length > 0)
-
-  const questionPayload: QuestionSavePayload = {
-    groupId: props.question.groupId ?? null,
-    subOrder: props.question.subOrder ?? 0,
-    localMaterial: form.localMaterial.trim() || null,
-    subject: form.subject || null,
-    grade: form.grade || null,
-    questionType: form.questionType,
-    stem: form.stem.trim(),
-    options: validOptions.length > 0 ? JSON.stringify(validOptions) : null,
-    answer: form.answer.trim() || null,
-    scoringRubric: validRubric.length > 0 ? JSON.stringify(validRubric) : null,
-    analysis: form.analysis.trim() || null,
-    difficultyValue: form.difficultyValue,
-    difficultyLevel: form.difficultyLevel || null,
-    cognitiveLevel: form.cognitiveLevel || null,
-    thinkingLevel: form.thinkingLevel || null,
-    contextType: form.contextType || null,
-    coreCompetencies: form.coreCompetencies.length > 0 ? JSON.stringify(form.coreCompetencies) : null,
-    recommendedScore: form.recommendedScore,
-    sourceYear: form.sourceYear.trim() || null,
-    sourceRegion: form.sourceRegion.trim() || null,
-    sourcePaperType: form.sourcePaperType || null,
-    status: props.question.status,
-    knowledgePointIds: form.knowledgePointIds,
-  }
-
   const updatedQuestion = await updateQuestionV2(props.question.id, questionPayload)
   // 刷新初始快照，清除脏状态
   initFormFromQuestion(updatedQuestion)
   return {
     question: updatedQuestion,
+    strategy: 'in-place',
     groupPatch,
   }
 }
@@ -563,6 +744,7 @@ defineExpose({
   isDirty,
   uploadingField,
   submit,
+  resetCreateForm,
 })
 </script>
 
@@ -584,8 +766,8 @@ defineExpose({
         <section v-if="form.sharedMaterial.trim()" class="mb-6">
           <div class="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-slate-800">
             <span>所属大题：{{ form.groupTitle || '综合大题' }}</span>
-            <span v-if="question.subOrder" class="font-mono text-xs font-medium text-slate-600 tabular-nums">
-              第({{ question.subOrder }})问
+            <span v-if="question?.subOrder" class="font-mono text-xs font-medium text-slate-600 tabular-nums">
+              第({{ question?.subOrder }})问
             </span>
           </div>
           <div class="shared-material-prose mt-2.5 text-[15px] leading-relaxed text-slate-800">
@@ -656,8 +838,8 @@ defineExpose({
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-slate-800">
               <span>所属大题：{{ form.groupTitle || '综合大题' }}</span>
-              <span v-if="question.subOrder" class="font-mono text-xs font-medium text-slate-500 tabular-nums">
-                第({{ question.subOrder }})问
+              <span v-if="question?.subOrder" class="font-mono text-xs font-medium text-slate-500 tabular-nums">
+                第({{ question?.subOrder }})问
               </span>
             </div>
             <button
@@ -979,8 +1161,13 @@ defineExpose({
       <div class="mt-4 space-y-3.5 text-xs">
         <div>
           <label class="edit-attr-label">题型 <span class="text-rose-500">*</span></label>
-          <el-select v-model="form.questionType" class="w-full" placeholder="请选择题型">
-            <el-option v-for="item in QuestionType.Options" :key="item.uid" :label="item.label" :value="item.value" />
+          <el-select
+            v-model="form.questionType"
+            class="w-full"
+            placeholder="请选择题型"
+            @change="handleQuestionTypeChange"
+          >
+            <el-option v-for="item in editableQuestionTypes" :key="item.uid" :label="item.label" :value="item.value" />
           </el-select>
         </div>
 
@@ -1065,7 +1252,7 @@ defineExpose({
         </div>
 
         <div>
-          <label class="edit-attr-label">建议分值</label>
+          <label class="edit-attr-label">{{ isCreateMode ? '本题分值' : '建议分值' }}</label>
           <el-input-number
             v-model="form.recommendedScore"
             :min="0"
@@ -1073,7 +1260,7 @@ defineExpose({
             :step="0.5"
             :precision="1"
             controls-position="right"
-            placeholder="建议分值"
+            :placeholder="isCreateMode ? '本题分值' : '建议分值'"
             class="w-full!"
           />
         </div>
@@ -1088,7 +1275,17 @@ defineExpose({
             </div>
             <div>
               <label class="edit-attr-label">地区</label>
-              <el-input v-model="form.sourceRegion" placeholder="如 宝山区" clearable />
+              <el-cascader
+                ref="regionCascaderRef"
+                v-model="selectedRegionPath"
+                :options="regionOptions"
+                :props="{ expandTrigger: 'hover', checkStrictly: true }"
+                separator="·"
+                placeholder="选择地区"
+                clearable
+                class="w-full!"
+                @change="handleRegionChange"
+              />
             </div>
           </div>
           <div class="mt-2.5">

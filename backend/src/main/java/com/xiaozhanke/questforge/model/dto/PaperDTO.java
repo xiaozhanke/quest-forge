@@ -108,6 +108,18 @@ public class PaperDTO extends BaseDTO {
     private PaperSourceType sourceType;
 
     /**
+     * 排除的来源类型（仅用于分页查询过滤，如组卷工坊排除历史上传原卷 UPLOAD）
+     */
+    @Schema(description = "排除的来源类型（仅用于查询过滤）")
+    private PaperSourceType excludeSourceType;
+
+    /**
+     * 考生注意 / 考试说明（可选，多行文本）
+     */
+    @Schema(description = "考生注意 / 考试说明")
+    private String examNotice;
+
+    /**
      * 关联文件 ID
      */
     @Schema(description = "关联文件 ID")

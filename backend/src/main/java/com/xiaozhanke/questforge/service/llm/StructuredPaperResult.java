@@ -81,6 +81,11 @@ public class StructuredPaperResult {
          * 试卷类型（含真题、模拟考、一模/二模/三模、合格性考试、等级性考试等）
          */
         private PaperType paperType;
+
+        /**
+         * 卷首“考生注意 / 注意事项”等考试说明（可选，按行分隔）
+         */
+        private String examNotice;
     }
 
     /**

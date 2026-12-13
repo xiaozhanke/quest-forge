@@ -24,7 +24,7 @@ const handleSelectPaper = async (id: string) => {
 </script>
 
 <template>
-  <div class="animate-slide-up mx-auto flex w-full flex-1 flex-col pt-6 pb-6">
+  <div class="animate-slide-up mx-auto flex w-full flex-1 flex-col py-4">
     <spec-compose-pane :paper-id="paperId" @select-paper="handleSelectPaper" />
   </div>
 </template>

@@ -29,6 +29,11 @@ public class PaperExportPayload {
     private String mode;
 
     /**
+     * 输出文档格式："pdf"（默认推荐）或 "docx"
+     */
+    private String outputFormat;
+
+    /**
      * 试卷主标题
      */
     private String title;
@@ -42,6 +47,11 @@ public class PaperExportPayload {
      * 页眉补充考试信息
      */
     private String examInfo;
+
+    /**
+     * 卷首考生注意 / 考试说明（可选，多行文本）
+     */
+    private String examNotice;
 
     /**
      * 有序大题栏目列表

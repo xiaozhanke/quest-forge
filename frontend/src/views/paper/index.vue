@@ -31,7 +31,7 @@ import PaperDetail from './PaperDetail.vue'
 import { downloadFile } from '@/utils/file'
 import PaperUpload from './PaperUpload.vue'
 import ImportJobDrawer from './ImportJobDrawer.vue'
-import { PaperSourceType, PaperType, ReviewStatus } from '@/enums/modules/paper'
+import { PaperSourceFilterOptions, PaperSourceType, PaperType } from '@/enums/modules/paper'
 import { Grade, Subject } from '@/enums/modules/common'
 import type { FormInstance, CascaderInstance } from 'element-plus'
 
@@ -405,7 +405,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="animate-slide-up mx-auto flex w-full flex-1 flex-col gap-3 pt-6 pb-4">
+  <div class="animate-slide-up mx-auto flex w-full flex-1 flex-col gap-3 py-4">
     <!-- 筛选栏 -->
     <search aria-label="试卷筛选">
       <el-form
@@ -446,7 +446,7 @@ onMounted(async () => {
             >
               <el-option label="所有来源" value="" />
               <el-option
-                v-for="item in PaperSourceType.Options"
+                v-for="item in PaperSourceFilterOptions"
                 :key="item.uid"
                 :label="item.label"
                 :value="item.value"
@@ -538,7 +538,7 @@ onMounted(async () => {
               clearable
               class="w-full"
               :options="regionOptions"
-              :props="{ expandTrigger: 'hover' }"
+              :props="{ expandTrigger: 'hover', checkStrictly: true }"
               @change="handleRegionChange"
             />
           </el-form-item>
@@ -810,12 +810,6 @@ onMounted(async () => {
                 class="rounded-md border border-slate-100 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-600"
               >
                 {{ $formatEnumLabel(PaperType.Map, paper.paperType) }}
-              </span>
-              <span
-                v-if="paper.status"
-                class="rounded-md border border-slate-100 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-600"
-              >
-                {{ $formatEnumLabel(ReviewStatus.Map, paper.status) }}
               </span>
             </div>
 

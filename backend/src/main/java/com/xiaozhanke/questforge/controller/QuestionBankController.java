@@ -1,13 +1,16 @@
 package com.xiaozhanke.questforge.controller;
 
 import com.xiaozhanke.questforge.constant.PermissionCode;
+import com.xiaozhanke.questforge.model.dto.QuestionGroupCloneDTO;
 import com.xiaozhanke.questforge.model.dto.QuestionGroupSaveDTO;
 import com.xiaozhanke.questforge.model.dto.QuestionQueryDTO;
 import com.xiaozhanke.questforge.model.dto.QuestionSaveDTO;
 import com.xiaozhanke.questforge.model.dto.ReviewStatusUpdateDTO;
 import com.xiaozhanke.questforge.model.response.PageResult;
 import com.xiaozhanke.questforge.model.vo.QuestionBankItemVO;
+import com.xiaozhanke.questforge.model.vo.QuestionGroupCloneVO;
 import com.xiaozhanke.questforge.model.vo.QuestionGroupVO;
+import com.xiaozhanke.questforge.model.vo.QuestionUsageVO;
 import com.xiaozhanke.questforge.service.QuestionBankService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -27,6 +30,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
@@ -72,6 +76,21 @@ public class QuestionBankController {
     @GetMapping("/{id}")
     public QuestionBankItemVO getQuestion(@PathVariable Long id) {
         return questionBankService.getQuestion(id);
+    }
+
+    /**
+     * 查询母题（及其所属大题）被其他活跃试卷引用的情况
+     */
+    @Operation(summary = "查询母题跨试卷引用情况")
+    @PreAuthorize("hasAnyAuthority('"
+            + PermissionCode.BANK_PUBLIC_ACCESS + "', '"
+            + PermissionCode.BANK_PERSONAL_MANAGE + "', '"
+            + PermissionCode.PAPER_GENERATE + "')")
+    @GetMapping("/{id}/usage")
+    public QuestionUsageVO getQuestionUsage(
+            @PathVariable Long id,
+            @RequestParam(required = false) Long excludePaperId) {
+        return questionBankService.getQuestionUsage(id, excludePaperId);
     }
 
     /**
@@ -174,6 +193,40 @@ public class QuestionBankController {
     public QuestionGroupVO updateGroup(@PathVariable Long groupId,
                                        @Valid @RequestBody QuestionGroupSaveDTO dto) {
         return questionBankService.updateGroup(groupId, dto);
+    }
+
+    /**
+     * 查询情境题组被其他活跃试卷引用的情况
+     */
+    @Operation(summary = "查询情境题组跨试卷引用情况")
+    @PreAuthorize("hasAnyAuthority('"
+            + PermissionCode.BANK_PUBLIC_ACCESS + "', '"
+            + PermissionCode.BANK_PERSONAL_MANAGE + "', '"
+            + PermissionCode.PAPER_GENERATE + "')")
+    @GetMapping("/groups/{groupId}/usage")
+    public QuestionUsageVO getGroupUsage(
+            @PathVariable Long groupId,
+            @RequestParam(required = false) Long excludePaperId) {
+        return questionBankService.getGroupUsage(groupId, excludePaperId);
+    }
+
+    /**
+     * 写时复制克隆情境题组（支持同时应用新标题、新开篇材料或某道子问的修改内容）
+     */
+    @Operation(summary = "克隆情境题组另存为新大题")
+    @PreAuthorize("hasAnyAuthority('"
+            + PermissionCode.BANK_PERSONAL_MANAGE + "', '"
+            + PermissionCode.PAPER_GENERATE + "')")
+    @PostMapping("/groups/{groupId}/clone")
+    public ResponseEntity<QuestionGroupCloneVO> cloneGroup(
+            @PathVariable Long groupId,
+            @Valid @RequestBody(required = false) QuestionGroupCloneDTO dto) {
+        QuestionGroupCloneVO cloned = questionBankService.cloneGroup(groupId, dto);
+        URI location = ServletUriComponentsBuilder.fromCurrentContextPath()
+                .path("/api/v2/questions/groups/{groupId}")
+                .buildAndExpand(cloned.getGroup().getId())
+                .toUri();
+        return ResponseEntity.created(location).body(cloned);
     }
 
     /**

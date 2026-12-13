@@ -51,6 +51,8 @@ export interface Question {
  */
 export interface QuestionBankItem {
   id: string
+  /** 在当前试卷题组中替换的原槽位子题 ID（仅按卷单题替换时存在） */
+  originalSubQuestionId?: string | null
   /** 所属情境题组 ID */
   groupId?: string | null
   /** 所属情境题组标题 */
@@ -246,10 +248,52 @@ export interface QuestionGroupSavePayload {
 }
 
 /**
- * 试题在线编辑保存成功后回传的更新载荷（含可选所属大题同步补丁）
+ * 试题或大题跨试卷引用统计（对应后端 QuestionUsageVO）
+ */
+export interface QuestionUsage {
+  otherPaperCount: number
+  referencedByUploadPaper: boolean
+}
+
+/**
+ * 情境大题写时复制克隆保存请求（对应后端 QuestionGroupCloneDTO）
+ */
+export interface QuestionGroupClonePayload {
+  title?: string
+  sharedMaterial?: string
+  editedQuestionId?: string
+  editedQuestion?: QuestionSavePayload
+}
+
+/**
+ * 情境大题克隆结果（对应后端 QuestionGroupCloneVO）
+ */
+export interface QuestionGroupCloneResult {
+  group: QuestionGroup
+  subQuestionIdMap: Record<string, string>
+}
+
+/**
+ * 试题在线编辑保存成功后回传的更新载荷（支持原地更新与另存为新题/新大题替换）
  */
 export interface QuestionEditSaveResult {
   question: QuestionBankItem
+  /** 保存策略：in-place（原地勘误） | clone（另存为新题/新大题并替换本卷） */
+  strategy?: 'in-place' | 'clone'
+  /** 若策略为 clone，记录被替换的原单题 ID */
+  replacedQuestionId?: string
+  /** 若策略为 clone 且涉及情境大题，返回原大题 ID 与克隆结果（含子问 ID 映射） */
+  clonedGroup?: {
+    sourceGroupId: string
+    group: QuestionGroup
+    subQuestionIdMap: Record<string, string>
+  } | null
+  /** 若策略为 clone 且用户同时解锁修改了大题标题/开篇材料，仅在本卷覆写，不复制整组其余小题 */
+  localGroupPatch?: {
+    groupId: string
+    groupTitle?: string
+    sharedMaterial?: string
+  } | null
   groupPatch?: {
     groupId: string
     groupTitle: string

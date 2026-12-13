@@ -275,7 +275,24 @@ public class PaperStructuringService {
                 .fullScore(decimalOrNull(root.get("fullScore")))
                 .duration(integerOrNull(root.get("duration")))
                 .paperType(EnumNormalizer.parsePaperType(textOrNull(root, "paperType")))
+                .examNotice(normalizeExamNotice(textOrNull(root, "examNotice")))
                 .build();
+    }
+
+    /**
+     * 规范化卷首“考生注意”文本：统一换行符、去除多余空白行，并剥离重复的“考生注意：/注意事项：”标题前缀
+     */
+    private String normalizeExamNotice(String raw) {
+        if (!StringUtils.hasText(raw)) {
+            return null;
+        }
+        String unified = raw.replace("\r\n", "\n").replace('\r', '\n').trim();
+        unified = unified.replaceFirst("^(?:\\*{1,2}|#{1,6}\\s*)?(?:考生注意|注意事项|考试说明)[:：]?\\s*(?:\\*{1,2})?\\n?", "");
+        List<String> lines = unified.lines()
+                .map(String::trim)
+                .filter(StringUtils::hasText)
+                .toList();
+        return lines.isEmpty() ? null : String.join("\n", lines);
     }
 
     /**

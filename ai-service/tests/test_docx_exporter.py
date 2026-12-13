@@ -167,10 +167,10 @@ class TestDocxExporter(unittest.TestCase):
         self.assertAlmostEqual(section.left_margin.cm, 2.0, delta=0.05)
         self.assertAlmostEqual(section.right_margin.cm, 2.0, delta=0.05)
 
-        # 校验页眉与页脚
-        header_text = "\n".join(p.text for p in section.header.paragraphs)
-        self.assertIn(payload["title"], header_text)
-        self.assertIn("学校______ 班级______ 姓名______ 学号______", header_text)
+        # 校验无多余顶部页眉（不含学校/班级/姓名/学号），保留居中页码页脚
+        header_text = "\n".join(p.text for p in section.header.paragraphs).strip()
+        self.assertEqual(header_text, "")
+        self.assertNotIn("学校", header_text)
 
         footer_p = section.footer.paragraphs[0]
         self.assertEqual(footer_p.alignment, WD_ALIGN_PARAGRAPH.CENTER)
@@ -214,7 +214,7 @@ class TestDocxExporter(unittest.TestCase):
         self.assertGreaterEqual(len(doc.inline_shapes), 2)
 
     def test_export_answer_mode_includes_answers_and_scoring_rubric(self) -> None:
-        """answer 模式应逐题输出参考答案、分步采分点明细表及解析。"""
+        """answer 模式标题后直接拼接“参考答案”、不显示考试时间/满分与解析，仅输出简洁答案及评分标准。"""
         payload = _build_sample_payload(mode="answer")
         resp = self.client.post("/api/v1/export/paper", json=payload, headers=self.headers)
         self.assertEqual(resp.status_code, 200)
@@ -223,17 +223,18 @@ class TestDocxExporter(unittest.TestCase):
         doc = Document(io.BytesIO(resp.content))
         full_text = _collect_all_document_text(doc)
 
-        self.assertIn(payload["title"], full_text)
-        self.assertIn("参考答案与采分点评分标准", full_text)
+        self.assertIn(f"{payload['title']}参考答案", full_text)
+        self.assertNotIn("考试时间：", full_text)
+        self.assertNotIn("【参考答案】", full_text)
+        self.assertNotIn("【解析】", full_text)
         self.assertIn("一、选择题", full_text)
         self.assertIn("二、综合题", full_text)
-        self.assertIn("【参考答案】B", full_text)
-        self.assertIn("【参考答案】①；③", full_text)
+        self.assertIn("1. （2分）B", full_text)
+        self.assertIn("①；③", full_text)
         self.assertIn("适度放牧可抑制优势种过度竞争", full_text)
         self.assertIn("指出适度放牧降低优势种竞争排斥", full_text)
         self.assertIn("3 分", full_text)
         self.assertIn("2 分", full_text)
-        self.assertIn("【解析】", full_text)
         self.assertGreaterEqual(len(doc.tables), 1)
 
     def test_export_stateless_concurrent_requests_do_not_bleed(self) -> None:
@@ -260,6 +261,105 @@ class TestDocxExporter(unittest.TestCase):
         self.assertNotIn("并发导出测试卷B", text_a)
         self.assertIn("并发导出测试卷B", text_b)
         self.assertNotIn("并发导出测试卷A", text_b)
+
+    def test_export_paper_exam_notice_optional(self) -> None:
+        """paper 模式下传入 examNotice 应按上海规范渲染“考生注意”，未传时不渲染该标题。"""
+        payload_without_notice = _build_sample_payload(mode="paper")
+        resp_empty = self.client.post("/api/v1/export/paper", json=payload_without_notice, headers=self.headers)
+        self.assertEqual(resp_empty.status_code, 200)
+        text_empty = _collect_all_document_text(Document(io.BytesIO(resp_empty.content)))
+        self.assertNotIn("考生注意：", text_empty)
+
+        payload_with_notice = _build_sample_payload(mode="paper")
+        payload_with_notice["examNotice"] = (
+            "1. 本考试分设试卷和答题纸。作答必须涂或写在答题纸上。\n"
+            "2. “单选”指每题只有一个选项为正确答案。"
+        )
+        resp_notice = self.client.post("/api/v1/export/paper", json=payload_with_notice, headers=self.headers)
+        self.assertEqual(resp_notice.status_code, 200)
+        text_notice = _collect_all_document_text(Document(io.BytesIO(resp_notice.content)))
+        self.assertIn("考生注意：", text_notice)
+        self.assertIn("本考试分设试卷和答题纸", text_notice)
+        self.assertIn("“单选”指每题只有一个选项为正确答案", text_notice)
+
+    def test_export_paper_pdf_mode_renders_html_via_chromium_without_libreoffice(self) -> None:
+        """outputFormat=pdf 应通过无头 Chromium 渲染印刷级 HTML（不含顶部冗余页眉、合并同名大题、保护公式）。"""
+        from app.services.pdf_exporter import ChromiumPdfService
+
+        captured: dict[str, str] = {}
+
+        async def _fake_renderer(html_content: str) -> bytes:
+            captured["html"] = html_content
+            return b"%PDF-1.4\n%quest-forge-chromium-test\n%%EOF"
+
+        prev_service = getattr(app.state, "chromium_pdf_service", None)
+        app.state.chromium_pdf_service = ChromiumPdfService(renderer=_fake_renderer)
+        try:
+            payload = _build_sample_payload(mode="paper")
+            payload["outputFormat"] = "pdf"
+            payload["sections"][1]["name"] = "二、高寒草甸生态调控与光反应机制"
+            payload["sections"][0]["items"][0]["question"]["stem"] = "下列细胞器中，能合成 $\\text{CO}_2$ 与 ATP 的是（  ）"
+            response = self.client.post("/api/v1/export/paper", json=payload, headers=self.headers)
+        finally:
+            if prev_service is None:
+                if hasattr(app.state, "chromium_pdf_service"):
+                    delattr(app.state, "chromium_pdf_service")
+            else:
+                app.state.chromium_pdf_service = prev_service
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers.get("content-type"), "application/pdf")
+        self.assertIn("paper.pdf", response.headers.get("content-disposition", ""))
+        self.assertTrue(response.content.startswith(b"%PDF-1.4"))
+
+        rendered_html = captured.get("html", "")
+        self.assertIn(payload["title"], rendered_html)
+        self.assertNotIn("学校______", rendered_html)
+        self.assertNotIn("学科：生物学", rendered_html)
+        # 同名大题“二、高寒草甸生态调控与光反应机制”下不再重复输出 group-title
+        self.assertNotIn('<h3 class="group-title">', rendered_html)
+        # 内嵌图片与 LaTeX 公式均完整保留
+        self.assertIn("data:image/png;base64,", rendered_html)
+        self.assertIn("$\\text{CO}_2$", rendered_html)
+        self.assertIn("Songti SC", rendered_html)
+        self.assertIn("Times New Roman", rendered_html)
+
+    def test_pdf_html_renders_ocr_html_table_center_and_strips_unsafe_tags(self) -> None:
+        """PDF HTML 渲染器应正确保留 OCR 输出的 HTML 表格、<br/> 与 <center> 图注，并剔除脚本注入。"""
+        from app.schemas.export import PaperExportRequest
+        from app.services.pdf_exporter import render_paper_html
+
+        payload = _build_sample_payload(mode="paper")
+        payload["sections"][1]["items"][0]["sharedMaterial"] = (
+            "<center>图5</center>\n\n"
+            "<table><tr><td rowspan=\"2\">实验目的</td><td>实验操作</td></tr>"
+            "<tr><td>(1) 对照组<br/>(2) 实验组</td></tr></table>"
+            "<script>alert(1)</script>"
+        )
+        rendered_html = render_paper_html(PaperExportRequest.model_validate(payload))
+
+        self.assertIn("<center>图5</center>", rendered_html)
+        self.assertIn('<td rowspan="2">实验目的</td>', rendered_html)
+        self.assertIn("<br />", rendered_html)
+        self.assertNotIn("&lt;table&gt;", rendered_html)
+        self.assertNotIn("&lt;center&gt;", rendered_html)
+        self.assertNotIn("alert(1)", rendered_html)
+
+    def test_pdf_answer_mode_omits_subtitle_analysis_and_redundant_label(self) -> None:
+        """PDF 参考答案模式标题直接拼“参考答案”，不显示考试时间/满分、【参考答案】与解析，保留评分标准。"""
+        from app.schemas.export import PaperExportRequest
+        from app.services.pdf_exporter import render_paper_html
+
+        payload = _build_sample_payload(mode="answer")
+        rendered_html = render_paper_html(PaperExportRequest.model_validate(payload))
+
+        self.assertIn(f"{payload['title']}参考答案", rendered_html)
+        self.assertNotIn("考试时间：", rendered_html)
+        self.assertNotIn("满分：", rendered_html)
+        self.assertNotIn("【参考答案】", rendered_html)
+        self.assertNotIn("【解析】", rendered_html)
+        self.assertIn("评分标准", rendered_html)
+        self.assertIn("指出适度放牧降低优势种竞争排斥", rendered_html)
 
 
 if __name__ == "__main__":

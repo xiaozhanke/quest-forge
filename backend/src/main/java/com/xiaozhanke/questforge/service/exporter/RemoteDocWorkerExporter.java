@@ -61,14 +61,14 @@ public class RemoteDocWorkerExporter implements DocumentExporter {
                     .body(byte[].class);
 
             if (bytes == null || bytes.length == 0) {
-                throw new BusinessException("Doc Worker 未返回有效的 Word 文档内容");
+                throw new BusinessException("Doc Worker 未返回有效的导出文档内容");
             }
-            log.info("Doc Worker 导出 Word 成功: [mode={}, title={}, bytes={}]",
-                    payload.getMode(), payload.getTitle(), bytes.length);
+            log.info("Doc Worker 导出文档成功: [mode={}, format={}, title={}, bytes={}]",
+                    payload.getMode(), payload.getOutputFormat(), payload.getTitle(), bytes.length);
             return bytes;
         } catch (RestClientException ex) {
-            log.error("调用 Doc Worker 导出 Word 失败: [url={}, mode={}, error={}]",
-                    targetUrl, payload.getMode(), ex.getMessage(), ex);
+            log.error("调用 Doc Worker 导出文档失败: [url={}, mode={}, format={}, error={}]",
+                    targetUrl, payload.getMode(), payload.getOutputFormat(), ex.getMessage(), ex);
             throw new BusinessException("调用文档导出服务失败：" + ex.getMessage(), ex);
         }
     }

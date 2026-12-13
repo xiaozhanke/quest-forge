@@ -41,6 +41,7 @@ import com.xiaozhanke.questforge.security.user.AuthenticationHelper;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.BeanUtils;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -84,6 +85,7 @@ public class PaperService {
     private final PaperSectionMapper paperSectionMapper;
     private final FileStorageService fileStorageService;
     private final QuestionBankService questionBankService;
+    private final RegionService regionService;
     private final AuthenticationHelper authenticationHelper;
     private final ObjectMapper objectMapper;
 
@@ -251,7 +253,10 @@ public class PaperService {
         vo.setSubject(paper.getSubject());
         vo.setGrade(paper.getGrade());
         vo.setPaperType(paper.getPaperType());
+        vo.setSourceType(paper.getSourceType());
         vo.setStatus(paper.getStatus());
+        vo.setRegion(paper.getRegion());
+        vo.setExamNotice(paper.getExamNotice());
         vo.setFullScore(paper.getFullScore());
         vo.setDuration(paper.getDuration());
         vo.setSections(paperSectionMapper.entityListToVoList(sectionEntities));
@@ -269,8 +274,18 @@ public class PaperService {
     @Transactional(rollbackFor = Exception.class)
     public PaperCompositionVO savePaperComposition(Long id, PaperItemsSaveDTO dto) {
         Paper paper = getPaper(id);
+        assertPaperEditableForCompose(paper);
         PaperItemsSaveDTO payload = dto != null ? dto : new PaperItemsSaveDTO();
 
+        if (StringUtils.hasText(payload.getTitle())) {
+            paper.setTitle(payload.getTitle().trim());
+        }
+        if (payload.getRegion() != null) {
+            paper.setRegion(StringUtils.hasText(payload.getRegion()) ? payload.getRegion().trim() : null);
+        }
+        if (payload.getExamNotice() != null) {
+            paper.setExamNotice(StringUtils.hasText(payload.getExamNotice()) ? payload.getExamNotice().trim() : null);
+        }
         if (payload.getFullScore() != null) {
             paper.setFullScore(payload.getFullScore());
         }
@@ -293,6 +308,93 @@ public class PaperService {
                 id, sectionMapping.sections().size(),
                 payload.getItems() != null ? payload.getItems().size() : 0);
         return getPaperComposition(id);
+    }
+
+    /**
+     * 深拷贝一份已有试卷为可编辑的自组草稿卷（用于基于历史上传原卷或已归档卷二次改编）
+     *
+     * @param sourcePaperId 源试卷 ID
+     * @param customTitle   可选新标题，未传时默认在原标题后追加“（副本）”
+     * @return 新创建的试卷详情
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public PaperVO clonePaper(Long sourcePaperId, String customTitle) {
+        Paper source = getPaper(sourcePaperId);
+
+        Paper copy = new Paper();
+        String baseTitle;
+        if (StringUtils.hasText(customTitle)) {
+            baseTitle = customTitle.trim();
+        } else if (StringUtils.hasText(source.getTitle())) {
+            baseTitle = source.getTitle().trim() + "（副本）";
+        } else {
+            baseTitle = "未命名试卷（副本）";
+        }
+        copy.setTitle(baseTitle);
+        copy.setSubject(source.getSubject());
+        copy.setGrade(source.getGrade());
+        copy.setYear(source.getYear());
+        copy.setSemester(source.getSemester());
+        copy.setRegion(source.getRegion());
+        copy.setPaperType(source.getPaperType());
+        copy.setFullScore(source.getFullScore());
+        copy.setDuration(source.getDuration());
+        copy.setBlueprintConfig(source.getBlueprintConfig());
+        copy.setExamNotice(source.getExamNotice());
+        copy.setSourceType(PaperSourceType.COMPOSED);
+        copy.setStatus(ReviewStatus.DRAFT);
+        copy.setFileId(null);
+
+        Paper savedCopy = paperRepository.save(copy);
+
+        List<PaperSection> sourceSections = paperSectionRepository.findByPaperIdOrderBySortOrderAsc(sourcePaperId);
+        Map<Long, Long> sectionIdMap = new HashMap<>();
+        for (PaperSection sec : sourceSections) {
+            PaperSection clonedSec = new PaperSection();
+            clonedSec.setPaperId(savedCopy.getId());
+            clonedSec.setName(sec.getName());
+            clonedSec.setMaterial(sec.getMaterial());
+            clonedSec.setSortOrder(sec.getSortOrder());
+            PaperSection savedSec = paperSectionRepository.save(clonedSec);
+            sectionIdMap.put(sec.getId(), savedSec.getId());
+        }
+
+        List<PaperItem> sourceItems = paperItemRepository.findByPaperIdOrderBySortOrderAsc(sourcePaperId);
+        if (!sourceItems.isEmpty()) {
+            List<PaperItem> clonedItems = new ArrayList<>(sourceItems.size());
+            for (PaperItem item : sourceItems) {
+                PaperItem clonedItem = new PaperItem();
+                clonedItem.setPaperId(savedCopy.getId());
+                clonedItem.setSectionId(item.getSectionId() != null ? sectionIdMap.get(item.getSectionId()) : null);
+                clonedItem.setItemType(item.getItemType());
+                clonedItem.setQuestionId(item.getQuestionId());
+                clonedItem.setGroupId(item.getGroupId());
+                clonedItem.setDisplayNo(item.getDisplayNo());
+                clonedItem.setScore(item.getScore());
+                clonedItem.setSortOrder(item.getSortOrder());
+                clonedItem.setSubItemOverrides(item.getSubItemOverrides());
+                clonedItem.setOverrideTitle(item.getOverrideTitle());
+                clonedItem.setOverrideSharedMaterial(item.getOverrideSharedMaterial());
+                clonedItems.add(clonedItem);
+            }
+            paperItemRepository.saveAll(clonedItems);
+        }
+
+        log.info("深拷贝试卷成功: [sourcePaperId={}, newPaperId={}, title={}, sectionCount={}, itemCount={}]",
+                sourcePaperId, savedCopy.getId(), savedCopy.getTitle(), sourceSections.size(), sourceItems.size());
+        return queryPaper(savedCopy.getId());
+    }
+
+    /**
+     * 校验试卷是否允许在组卷工坊直接修改编排（上传原卷与已发布归档卷处于只读保护态）
+     */
+    private void assertPaperEditableForCompose(Paper paper) {
+        if (paper.getSourceType() == PaperSourceType.UPLOAD) {
+            throw new InvalidOperationException("历史上传原卷已归档，不支持直接修改编排，请先另存为新组卷");
+        }
+        if (paper.getStatus() == ReviewStatus.PUBLISHED) {
+            throw new InvalidOperationException("已发布归档的试卷不支持直接修改编排，请先另存为新组卷");
+        }
     }
 
     /**
@@ -612,6 +714,10 @@ public class PaperService {
                 : String.valueOf(defaultOrder));
         item.setSortOrder(dto.getSortOrder() != null ? dto.getSortOrder() : defaultOrder);
         item.setSubItemOverrides(serializeOverrides(dto.getSubItemOverrides()));
+        item.setOverrideTitle(StringUtils.hasText(dto.getOverrideTitle()) ? dto.getOverrideTitle().trim() : null);
+        item.setOverrideSharedMaterial(StringUtils.hasText(dto.getOverrideSharedMaterial())
+                ? dto.getOverrideSharedMaterial().trim()
+                : null);
 
         if (dto.getItemType() == PaperItemType.STANDALONE) {
             if (dto.getQuestionId() == null) {
@@ -664,7 +770,8 @@ public class PaperService {
         }
         BigDecimal total = BigDecimal.ZERO;
         for (QuestionBankItemVO sub : groupVo.getSubQuestions()) {
-            SubItemOverrideDTO override = overrides != null ? overrides.get(String.valueOf(sub.getId())) : null;
+            SubItemOverrideDTO override = SubItemOverrideDTO.resolveFor(
+                    overrides, sub.getOriginalSubQuestionId(), sub.getId());
             if (override != null && Boolean.TRUE.equals(override.getHidden())) {
                 continue;
             }
@@ -700,20 +807,33 @@ public class PaperService {
                 .collect(Collectors.toMap(PaperSection::getId,
                         s -> s.getName() != null ? s.getName() : "", (a, b) -> a));
 
-        Set<Long> questionIds = items.stream()
-                .filter(i -> i.getItemType() == PaperItemType.STANDALONE && i.getQuestionId() != null)
-                .map(PaperItem::getQuestionId)
-                .collect(Collectors.toSet());
-        Set<Long> groupIds = items.stream()
-                .filter(i -> i.getItemType() == PaperItemType.GROUP && i.getGroupId() != null)
-                .map(PaperItem::getGroupId)
-                .collect(Collectors.toSet());
+        List<Map<String, SubItemOverrideDTO>> parsedOverridesList = new ArrayList<>(items.size());
+        Set<Long> questionIds = new LinkedHashSet<>();
+        Set<Long> groupIds = new LinkedHashSet<>();
+        for (PaperItem item : items) {
+            Map<String, SubItemOverrideDTO> parsedOverrides = parseSubItemOverrides(item.getSubItemOverrides());
+            parsedOverridesList.add(parsedOverrides);
+            if (item.getItemType() == PaperItemType.STANDALONE && item.getQuestionId() != null) {
+                questionIds.add(item.getQuestionId());
+            } else if (item.getItemType() == PaperItemType.GROUP && item.getGroupId() != null) {
+                groupIds.add(item.getGroupId());
+                if (!CollectionUtils.isEmpty(parsedOverrides)) {
+                    for (SubItemOverrideDTO ov : parsedOverrides.values()) {
+                        if (ov != null && ov.getReplacementQuestionId() != null) {
+                            questionIds.add(ov.getReplacementQuestionId());
+                        }
+                    }
+                }
+            }
+        }
 
         Map<Long, QuestionBankItemVO> questionVoMap = questionBankService.loadQuestionVoMap(questionIds);
         Map<Long, QuestionGroupVO> groupVoMap = questionBankService.loadGroupVoMap(groupIds);
 
         List<PaperItemVO> result = new ArrayList<>(items.size());
-        for (PaperItem entity : items) {
+        for (int i = 0; i < items.size(); i++) {
+            PaperItem entity = items.get(i);
+            Map<String, SubItemOverrideDTO> parsedOverrides = parsedOverridesList.get(i);
             PaperItemVO vo = new PaperItemVO();
             vo.setId(entity.getId());
             vo.setCreateUser(entity.getCreateUser());
@@ -729,15 +849,72 @@ public class PaperService {
             vo.setDisplayNo(entity.getDisplayNo());
             vo.setScore(entity.getScore());
             vo.setSortOrder(entity.getSortOrder());
-            vo.setSubItemOverrides(parseSubItemOverrides(entity.getSubItemOverrides()));
+            vo.setSubItemOverrides(parsedOverrides);
+            vo.setOverrideTitle(entity.getOverrideTitle());
+            vo.setOverrideSharedMaterial(entity.getOverrideSharedMaterial());
             if (entity.getItemType() == PaperItemType.STANDALONE && entity.getQuestionId() != null) {
                 vo.setQuestion(questionVoMap.get(entity.getQuestionId()));
             } else if (entity.getItemType() == PaperItemType.GROUP && entity.getGroupId() != null) {
-                vo.setGroup(groupVoMap.get(entity.getGroupId()));
+                vo.setGroup(applyGroupItemOverrides(
+                        groupVoMap.get(entity.getGroupId()),
+                        entity.getOverrideTitle(),
+                        entity.getOverrideSharedMaterial(),
+                        parsedOverrides,
+                        questionVoMap));
             }
             result.add(vo);
         }
         return result;
+    }
+
+    /**
+     * 为情境题组编排项应用本卷级标题/开篇材料覆写与单小题写时替换（不污染共享缓存对象）
+     */
+    private QuestionGroupVO applyGroupItemOverrides(QuestionGroupVO sourceGroup,
+                                                    String overrideTitle,
+                                                    String overrideSharedMaterial,
+                                                    Map<String, SubItemOverrideDTO> overrides,
+                                                    Map<Long, QuestionBankItemVO> questionVoMap) {
+        if (sourceGroup == null) {
+            return null;
+        }
+        boolean hasTextOverride = StringUtils.hasText(overrideTitle) || StringUtils.hasText(overrideSharedMaterial);
+        boolean hasSubReplacement = !CollectionUtils.isEmpty(overrides)
+                && overrides.values().stream().anyMatch(ov -> ov != null && ov.getReplacementQuestionId() != null);
+        if (!hasTextOverride && !hasSubReplacement) {
+            return sourceGroup;
+        }
+
+        QuestionGroupVO copyGroup = new QuestionGroupVO();
+        BeanUtils.copyProperties(sourceGroup, copyGroup);
+        if (StringUtils.hasText(overrideTitle)) {
+            copyGroup.setTitle(overrideTitle);
+        }
+        if (StringUtils.hasText(overrideSharedMaterial)) {
+            copyGroup.setSharedMaterial(overrideSharedMaterial);
+        }
+
+        List<QuestionBankItemVO> sourceSubs = sourceGroup.getSubQuestions();
+        if (!CollectionUtils.isEmpty(sourceSubs)) {
+            List<QuestionBankItemVO> mergedSubs = new ArrayList<>(sourceSubs.size());
+            for (QuestionBankItemVO origSub : sourceSubs) {
+                SubItemOverrideDTO ov = overrides != null ? overrides.get(String.valueOf(origSub.getId())) : null;
+                QuestionBankItemVO replacement = ov != null && ov.getReplacementQuestionId() != null
+                        ? questionVoMap.get(ov.getReplacementQuestionId())
+                        : null;
+                if (replacement != null) {
+                    QuestionBankItemVO replacedCopy = new QuestionBankItemVO();
+                    BeanUtils.copyProperties(replacement, replacedCopy);
+                    replacedCopy.setOriginalSubQuestionId(origSub.getId());
+                    replacedCopy.setSubOrder(origSub.getSubOrder());
+                    mergedSubs.add(replacedCopy);
+                } else {
+                    mergedSubs.add(origSub);
+                }
+            }
+            copyGroup.setSubQuestions(mergedSubs);
+        }
+        return copyGroup;
     }
 
     private int countExpandedPaperItems(List<PaperItem> items, Map<Long, List<Long>> groupSubIdsMap) {
@@ -776,7 +953,8 @@ public class PaperService {
                 Map<String, SubItemOverrideDTO> overrides = item.getSubItemOverrides();
                 int visibleSubs = 0;
                 for (QuestionBankItemVO sub : item.getGroup().getSubQuestions()) {
-                    SubItemOverrideDTO override = overrides != null ? overrides.get(String.valueOf(sub.getId())) : null;
+                    SubItemOverrideDTO override = SubItemOverrideDTO.resolveFor(
+                            overrides, sub.getOriginalSubQuestionId(), sub.getId());
                     if (override == null || !Boolean.TRUE.equals(override.getHidden())) {
                         visibleSubs++;
                     }
@@ -820,13 +998,26 @@ public class PaperService {
                 predicateList.add(criteriaBuilder.equal(root.get("semester"), params.getSemester()));
             }
             if (StringUtils.hasText(params.getRegion())) {
-                predicateList.add(criteriaBuilder.equal(root.get("region"), params.getRegion()));
+                Set<String> matchedRegions = regionService.resolveMatchingRegionValues(params.getRegion());
+                if (matchedRegions.size() == 1) {
+                    predicateList.add(criteriaBuilder.equal(root.get("region"), matchedRegions.iterator().next()));
+                } else if (!matchedRegions.isEmpty()) {
+                    predicateList.add(root.get("region").in(matchedRegions));
+                }
             }
             if (params.getPaperType() != null) {
                 predicateList.add(criteriaBuilder.equal(root.get("paperType"), params.getPaperType()));
             }
             if (params.getSourceType() != null) {
-                predicateList.add(criteriaBuilder.equal(root.get("sourceType"), params.getSourceType()));
+                if (params.getSourceType() == PaperSourceType.COMPOSED) {
+                    predicateList.add(root.get("sourceType").in(
+                            List.of(PaperSourceType.COMPOSED, PaperSourceType.GENERATED)));
+                } else {
+                    predicateList.add(criteriaBuilder.equal(root.get("sourceType"), params.getSourceType()));
+                }
+            }
+            if (params.getExcludeSourceType() != null) {
+                predicateList.add(criteriaBuilder.notEqual(root.get("sourceType"), params.getExcludeSourceType()));
             }
             if (params.getStatus() != null) {
                 predicateList.add(criteriaBuilder.equal(root.get("status"), params.getStatus()));

@@ -108,8 +108,20 @@ class PaperExportRequest(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     mode: Literal["paper", "answer"] = "paper"
+    outputFormat: Literal["docx", "pdf"] = "docx"
     title: str
     subtitle: Optional[str] = None
     examInfo: Optional[str] = None
+    examNotice: Optional[str] = None
     sections: list[ExportSection] = Field(default_factory=list)
     images: dict[str, str] = Field(default_factory=dict)
+
+    @field_validator("outputFormat", mode="before")
+    @classmethod
+    def normalize_output_format(cls, value: Any) -> str:
+        """统一输出格式为小写，未传或为空时默认 docx。"""
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return "docx"
+        if isinstance(value, str):
+            return value.strip().lower()
+        return value

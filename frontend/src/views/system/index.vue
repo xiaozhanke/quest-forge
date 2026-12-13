@@ -23,7 +23,7 @@ const isActive = (path: string) => {
 </script>
 
 <template>
-  <div class="animate-slide-up mx-auto flex w-full flex-1 flex-col gap-3 pt-6 pb-4">
+  <div class="animate-slide-up mx-auto flex w-full flex-1 flex-col gap-3 py-4">
     <!-- 顶部胶囊切换 -->
     <div class="flex flex-wrap items-center justify-between gap-3">
       <nav

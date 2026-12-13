@@ -53,8 +53,14 @@ public class PaperItemVO extends BaseVO {
     @Schema(description = "本卷赋予该项的总分")
     private BigDecimal score;
 
-    @Schema(description = "子问分值微调与显隐配置")
+    @Schema(description = "子问分值微调、显隐与单题替换配置")
     private Map<String, SubItemOverrideDTO> subItemOverrides;
+
+    @Schema(description = "本卷覆写的情境题组标题（可选）")
+    private String overrideTitle;
+
+    @Schema(description = "本卷覆写的情境题组开篇共享背景材料（可选）")
+    private String overrideSharedMaterial;
 
     @Schema(description = "卷内排序序号")
     private Integer sortOrder;

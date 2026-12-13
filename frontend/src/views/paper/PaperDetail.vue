@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { X, Loader2 } from 'lucide-vue-next'
+import { Download, Loader2, X } from 'lucide-vue-next'
 import type { Paper, PaperItemView, SubItemOverride } from '@/types/paper'
-import { getPaper } from '@/api/paper'
+import { exportPaperDocument, getPaper } from '@/api/paper'
+import { saveBlobResponse } from '@/utils/file'
 import MarkdownRender from '@/components/markdown/MarkdownRender.vue'
 import { Grade, Subject } from '@/enums/modules/common'
 import { PaperType } from '@/enums/modules/paper'
@@ -22,9 +23,27 @@ const emit = defineEmits<{
 const structure = ref<Paper | null>(null)
 const loading = ref(false)
 const error = ref(false)
+const exportingPdf = ref(false)
 
 const handleClose = () => {
   emit('update:modelValue', false)
+}
+
+const handleExportPdf = async () => {
+  const targetId = structure.value?.id || props.paper?.id
+  if (!targetId || exportingPdf.value) return
+  const title = structure.value?.title || props.paper?.title || `paper_${targetId}`
+  const fallbackName = `${title}-规范试卷.pdf`
+  exportingPdf.value = true
+  try {
+    const response = await exportPaperDocument(targetId, 'paper-pdf')
+    saveBlobResponse(response, fallbackName)
+    ElMessage.success(`已导出：${fallbackName}`)
+  } catch (err) {
+    console.error('导出试卷 PDF 失败:', err)
+  } finally {
+    exportingPdf.value = false
+  }
 }
 
 // 获取某个章节下的旧版试题
@@ -71,7 +90,7 @@ const getVisibleSubQuestions = (item: PaperItemView) => {
   if (subs.length === 0) return []
   const overrides = parseSubItemOverrides(item.subItemOverrides)
   return subs.filter((sub) => {
-    const ov = overrides[String(sub.id)]
+    const ov = overrides[String(sub.originalSubQuestionId ?? sub.id)]
     return !(ov && typeof ov === 'object' && ov.hidden === true)
   })
 }
@@ -126,15 +145,31 @@ const parseOptions = (jsonStr?: string) => {
   }
 }
 
+// 解析卷首“考生注意”多行文本
+const examNoticeLines = computed(() => {
+  const raw = structure.value?.examNotice
+  if (!raw?.trim()) return []
+  return raw
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+})
+
+const examNoticeHasHeading = computed(() => {
+  const first = examNoticeLines.value[0]
+  return Boolean(first && (first.startsWith('考生注意') || first.startsWith('注意事项')))
+})
+
 watch(
-  () => props.paper,
-  async (val) => {
-    if (val && val.id) {
+  () => [props.modelValue, props.paper?.id] as const,
+  async ([visible, paperId]) => {
+    if (!visible) return
+    if (paperId) {
       loading.value = true
       error.value = false
       structure.value = null
       try {
-        const res = await getPaper(val.id)
+        const res = await getPaper(paperId)
         structure.value = res
       } catch (err) {
         console.error(err)
@@ -163,9 +198,9 @@ watch(
   >
     <!-- 头部 -->
     <template #header>
-      <div class="flex shrink-0 items-center justify-between border-b border-slate-100 bg-slate-50 px-6 py-4">
-        <div>
-          <h3 class="text-lg font-bold text-slate-800">{{ paper?.title }}</h3>
+      <div class="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 bg-slate-50 px-6 py-4">
+        <div class="min-w-0">
+          <h3 class="truncate text-lg font-bold text-slate-800">{{ structure?.title || paper?.title }}</h3>
           <p class="text-xs text-slate-500">
             <span v-if="structure?.year">{{ structure.year }}年</span>
             <span v-if="structure?.region"> · {{ structure.region }}</span>
@@ -174,12 +209,27 @@ watch(
             <span v-if="structure?.paperType"> · {{ $formatEnumLabel(PaperType.Map, structure.paperType) }} </span>
           </p>
         </div>
-        <button
-          class="cursor-pointer border-none bg-transparent text-slate-400 hover:text-slate-600"
-          @click="handleClose"
-        >
-          <x :size="20" />
-        </button>
+        <div class="flex shrink-0 items-center gap-2.5">
+          <el-button
+            v-if="structure && !loading && !error"
+            type="primary"
+            size="small"
+            :loading="exportingPdf"
+            @click="handleExportPdf"
+          >
+            <span class="flex items-center gap-1">
+              <download :size="14" aria-hidden="true" /> 导出 PDF
+            </span>
+          </el-button>
+          <button
+            type="button"
+            aria-label="关闭预览"
+            class="cursor-pointer border-none bg-transparent text-slate-400 hover:text-slate-600"
+            @click="handleClose"
+          >
+            <x :size="20" aria-hidden="true" />
+          </button>
+        </div>
       </div>
     </template>
 
@@ -218,6 +268,18 @@ watch(
               （<span v-if="structure.duration">考试时间 {{ structure.duration }} 分钟</span>
               <span v-if="structure.duration && structure.fullScore">&nbsp;&nbsp;</span>
               <span v-if="structure.fullScore">满分 {{ structure.fullScore }} 分</span>）
+            </div>
+
+            <!-- 可选卷首“考生注意” -->
+            <div v-if="examNoticeLines.length > 0" class="mt-1 space-y-1 text-sm leading-relaxed text-black">
+              <p v-if="!examNoticeHasHeading" class="font-bold">考生注意：</p>
+              <p
+                v-for="(line, idx) in examNoticeLines"
+                :key="idx"
+                :class="idx === 0 && examNoticeHasHeading ? 'font-bold' : 'pl-6'"
+              >
+                {{ line }}
+              </p>
             </div>
           </div>
 
@@ -285,24 +347,32 @@ watch(
                 </div>
 
                 <!-- 独立母题 -->
-                <div v-else-if="item.question" class="flex items-start">
-                  <span class="mr-1 shrink-0 text-base leading-relaxed tabular-nums">
-                    {{ getStandaloneQuestionNo(item, itemIdx) }}.
-                  </span>
-                  <div class="flex min-w-0 grow flex-col overflow-hidden">
-                    <markdown-render
-                      :content="item.question.stem"
-                      theme="black"
-                      class="prose-p:my-0 prose-table:my-0 prose-img:my-0"
-                    />
-                    <div v-if="item.question.options" class="flex flex-col">
-                      <div v-for="(opt, optIndex) in parseOptions(item.question.options)" :key="optIndex">
-                        <div class="block w-full pl-[1.25em] -indent-[1.25em] wrap-break-word">
-                          <markdown-render
-                            :content="opt.key ? `${opt.key}. ${opt.content}` : opt.content"
-                            disable-list
-                            theme="black"
-                          />
+                <div v-else-if="item.question" class="flex flex-col gap-2">
+                  <markdown-render
+                    v-if="item.question.localMaterial"
+                    :content="item.question.localMaterial"
+                    theme="black"
+                    class="prose-p:my-0 prose-p:indent-8 prose-table:my-0 prose-img:my-0"
+                  />
+                  <div class="flex items-start">
+                    <span class="mr-1 shrink-0 text-base leading-relaxed tabular-nums">
+                      {{ getStandaloneQuestionNo(item, itemIdx) }}.
+                    </span>
+                    <div class="flex min-w-0 grow flex-col overflow-hidden">
+                      <markdown-render
+                        :content="item.question.stem"
+                        theme="black"
+                        class="prose-p:my-0 prose-table:my-0 prose-img:my-0"
+                      />
+                      <div v-if="item.question.options" class="flex flex-col">
+                        <div v-for="(opt, optIndex) in parseOptions(item.question.options)" :key="optIndex">
+                          <div class="block w-full pl-[1.25em] -indent-[1.25em] wrap-break-word">
+                            <markdown-render
+                              :content="opt.key ? `${opt.key}. ${opt.content}` : opt.content"
+                              disable-list
+                              theme="black"
+                            />
+                          </div>
                         </div>
                       </div>
                     </div>

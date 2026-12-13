@@ -21,9 +21,9 @@ public enum PaperSourceType {
     GENERATED("GENERATED", "智能组卷"),
 
     /**
-     * 工坊细目表组卷
+     * 自组试卷
      */
-    COMPOSED("COMPOSED", "细目表组卷");
+    COMPOSED("COMPOSED", "自组试卷");
 
     private final String code;
     private final String description;

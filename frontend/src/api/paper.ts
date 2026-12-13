@@ -94,6 +94,17 @@ export function savePaperItems(id: string, data: PaperItemPayload) {
 }
 
 /**
+ * 深拷贝已有试卷另存为可编辑的新组卷
+ * @param id 源试卷 ID
+ * @param title 可选新标题
+ */
+export function clonePaper(id: string, title?: string) {
+  return request.post<Paper>(`/papers/${id}/clone`, undefined, {
+    params: title ? { title } : undefined,
+  })
+}
+
+/**
  * 试卷审核状态流转（DRAFT -> PENDING_REVIEW -> APPROVED -> PUBLISHED）
  * @param id 试卷 ID
  * @param status 目标审核状态

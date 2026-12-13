@@ -17,8 +17,10 @@ import {
   SquarePen,
   X,
 } from 'lucide-vue-next'
-import { deleteQuestionV2, getKnowledgePointTree, queryQuestionsV2 } from '@/api/question-bank'
+import { deleteQuestionV2, getKnowledgePointTree, getQuestionGroup, queryQuestionsV2 } from '@/api/question-bank'
+import { getRegionTree } from '@/api/system'
 import type { KnowledgePointNode, QuestionBankItem, QuestionEditSaveResult, QuestionQuery } from '@/types/question'
+import type { RegionOption } from '@/types/region'
 import type { PageParams } from '@/types/api'
 import PageEmptyState from '@/components/common/PageEmptyState.vue'
 import MarkdownRender from '@/components/markdown/MarkdownRender.vue'
@@ -35,7 +37,7 @@ import {
   ThinkingLevel,
 } from '@/enums/modules/question'
 import { PaperType } from '@/enums/modules/paper'
-import type { FormInstance, TreeInstance } from 'element-plus'
+import type { CascaderInstance, FormInstance, TreeInstance } from 'element-plus'
 import { usePaperStore } from '@/stores/paper'
 import { formatCognitiveLabel, parseQuestionOptions } from '@/utils/question'
 
@@ -108,13 +110,24 @@ const kpFilterText = ref('')
 const kpTreeVersion = ref(0)
 const mobileSidebarOpen = ref(false)
 
+// 地区级联选择器数据
+const regionOptions = ref<RegionOption[]>([])
+const selectedRegion = ref<number[]>([])
+const regionCascaderRef = ref<CascaderInstance>()
+
 // 右侧高级细目筛选折叠态
 const advancedFilterVisible = ref(false)
 
 const defaultExpandedKpIds = computed(() => knowledgeTree.value.map((node) => node.id))
 
 const activeAdvancedFilterCount = computed(() => {
-  return [queryForm.grade, queryForm.contextType, queryForm.thinkingLevel, queryForm.sourceYear].filter(Boolean).length
+  return [
+    queryForm.grade,
+    queryForm.contextType,
+    queryForm.thinkingLevel,
+    queryForm.sourceYear,
+    queryForm.sourceRegion,
+  ].filter(Boolean).length
 })
 
 const findKnowledgePointName = (nodes: KnowledgePointNode[], targetId: string): string => {
@@ -284,6 +297,12 @@ const handleSubjectChange = async () => {
   await Promise.all([loadKnowledgePoints(queryForm.subject), handleSearch()])
 }
 
+const handleRegionChange = () => {
+  const [firstNode] = regionCascaderRef.value?.getCheckedNodes(false) ?? []
+  queryForm.sourceRegion = firstNode ? firstNode.pathLabels.join('·') : ''
+  void handleSearch()
+}
+
 const handleReset = async () => {
   queryFormRef.value?.resetFields()
   queryForm.subject = ''
@@ -292,6 +311,8 @@ const handleReset = async () => {
   queryForm.grade = ''
   queryForm.thinkingLevel = ''
   queryForm.sourceYear = ''
+  queryForm.sourceRegion = ''
+  selectedRegion.value = []
   kpFilterText.value = ''
   knowledgeTree.value = []
   kpTreeRef.value?.setCurrentKey(undefined)
@@ -379,6 +400,35 @@ const formatQuestionSource = (question: QuestionBankItem) => {
 const MAX_VISIBLE_KNOWLEDGE_POINTS = 3
 
 /**
+ * 按所属大题一键整组加入/移出试题篮（拉取完整开篇材料、阶段性材料与全部递进子问）
+ */
+const addingGroupIds = ref<Set<string>>(new Set())
+
+const handleToggleGroupBasket = async (question: QuestionBankItem) => {
+  const groupId = question.groupId
+  if (!groupId) return
+  if (paperStore.hasGroup(groupId)) {
+    paperStore.removeGroup(groupId)
+    ElMessage.info('已将整道情境大题移出试题篮')
+    return
+  }
+  if (addingGroupIds.value.has(groupId)) return
+  const nextLoading = new Set(addingGroupIds.value)
+  nextLoading.add(groupId)
+  addingGroupIds.value = nextLoading
+  try {
+    const group = await getQuestionGroup(groupId)
+    paperStore.addGroup(group)
+  } catch {
+    ElMessage.error('加载完整大题信息失败')
+  } finally {
+    const after = new Set(addingGroupIds.value)
+    after.delete(groupId)
+    addingGroupIds.value = after
+  }
+}
+
+/**
  * 删除单题
  */
 const handleDeleteQuestion = (question: QuestionBankItem) => {
@@ -400,6 +450,25 @@ const handleDeleteQuestion = (question: QuestionBankItem) => {
 /**
  * 批量删除选中母题
  */
+/**
+ * 将当前多选的试题批量加入试题篮（自动去重并清空勾选，防止误删）
+ */
+const handleBatchAddToBasket = () => {
+  if (selectedQuestionIds.value.size === 0) return
+  const selected = questions.value.filter((q) => selectedQuestionIds.value.has(q.id))
+  if (selected.length === 0) return
+
+  const { added, skipped } = paperStore.addQuestionsBatch(selected)
+  if (added === 0) {
+    ElMessage.info('所选试题均已在试题篮中')
+  } else if (skipped > 0) {
+    ElMessage.success(`已将 ${added} 道试题加入试题篮（${skipped} 道已在篮中已跳过）`)
+  } else {
+    ElMessage.success(`已将 ${added} 道试题加入试题篮`)
+  }
+  selectedQuestionIds.value.clear()
+}
+
 const handleBatchDelete = async () => {
   if (selectedQuestionIds.value.size === 0) return
   try {
@@ -428,16 +497,17 @@ useInfiniteScroll(
 )
 
 onMounted(async () => {
-  await loadBankList(true)
+  const [, regions] = await Promise.all([loadBankList(true), getRegionTree().catch(() => [])])
+  regionOptions.value = regions
 })
 </script>
 
 <template>
-  <div class="animate-slide-up mx-auto flex w-full flex-1 flex-col gap-5 pt-6 pb-6 lg:flex-row lg:items-start">
+  <div class="animate-slide-up mx-auto flex w-full flex-1 flex-col gap-5 py-4 lg:flex-row">
     <!-- 左侧常驻学科与知识点目录栏 -->
     <aside
       aria-label="学科与知识点目录"
-      class="flex w-full shrink-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs lg:sticky lg:top-22 lg:h-[calc(100dvh-6.5rem)] lg:w-72 xl:w-76"
+      class="flex w-full shrink-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs lg:sticky lg:top-22 lg:h-[calc(100dvh-6.5rem)] lg:w-72 lg:self-start xl:w-76"
     >
       <div class="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
         <div class="flex items-center gap-2 text-sm font-semibold text-slate-800">
@@ -761,6 +831,20 @@ onMounted(async () => {
                     @change="handleSearch"
                   />
                 </el-form-item>
+
+                <el-form-item prop="sourceRegion" class="mb-0! w-44">
+                  <el-cascader
+                    ref="regionCascaderRef"
+                    v-model="selectedRegion"
+                    placeholder="来源地区"
+                    separator="·"
+                    clearable
+                    class="w-full"
+                    :options="regionOptions"
+                    :props="{ expandTrigger: 'hover', checkStrictly: true }"
+                    @change="handleRegionChange"
+                  />
+                </el-form-item>
               </div>
             </div>
           </div>
@@ -822,19 +906,32 @@ onMounted(async () => {
             </button>
           </span>
 
-          <el-button
-            v-if="selectedQuestionIds.size > 0"
-            type="danger"
-            size="small"
-            plain
-            class="ml-2"
-            @click="handleBatchDelete"
-          >
-            <div class="flex items-center gap-1">
-              <trash2 :size="14" />
-              <span>删除 ({{ selectedQuestionIds.size }})</span>
-            </div>
-          </el-button>
+          <template v-if="selectedQuestionIds.size > 0">
+            <el-button
+              type="primary"
+              size="small"
+              plain
+              class="ml-2"
+              @click="handleBatchAddToBasket"
+            >
+              <div class="flex items-center gap-1">
+                <shopping-bag :size="14" aria-hidden="true" />
+                <span>加入组卷 ({{ selectedQuestionIds.size }})</span>
+              </div>
+            </el-button>
+
+            <el-button
+              type="danger"
+              size="small"
+              plain
+              @click="handleBatchDelete"
+            >
+              <div class="flex items-center gap-1">
+                <trash2 :size="14" aria-hidden="true" />
+                <span>删除 ({{ selectedQuestionIds.size }})</span>
+              </div>
+            </el-button>
+          </template>
         </div>
 
       <div class="flex items-center gap-2.5">
@@ -1036,22 +1133,43 @@ onMounted(async () => {
             </span>
             <span v-else></span>
 
-            <el-button
-              size="small"
-              class="shrink-0"
-              :type="paperStore.hasQuestion(question.id) ? 'success' : 'primary'"
-              :plain="!paperStore.hasQuestion(question.id)"
-              @click="paperStore.toggleQuestion(question)"
-            >
-              <div v-if="paperStore.hasQuestion(question.id)" class="flex items-center gap-1">
-                <check-circle2 :size="14" aria-hidden="true" />
-                <span>已入篮</span>
-              </div>
-              <div v-else class="flex items-center gap-1">
-                <shopping-bag :size="14" aria-hidden="true" />
-                <span>加入试题篮</span>
-              </div>
-            </el-button>
+            <div class="flex shrink-0 items-center gap-2">
+              <el-button
+                v-if="question.groupId"
+                size="small"
+                class="shrink-0"
+                :type="paperStore.hasGroup(question.groupId) ? 'success' : 'primary'"
+                :plain="!paperStore.hasGroup(question.groupId)"
+                :loading="addingGroupIds.has(question.groupId)"
+                @click="handleToggleGroupBasket(question)"
+              >
+                <div v-if="paperStore.hasGroup(question.groupId)" class="flex items-center gap-1">
+                  <check-circle2 :size="14" aria-hidden="true" />
+                  <span>整组已入篮</span>
+                </div>
+                <div v-else class="flex items-center gap-1">
+                  <layers :size="14" aria-hidden="true" />
+                  <span>整组入篮</span>
+                </div>
+              </el-button>
+
+              <el-button
+                size="small"
+                class="shrink-0"
+                :type="paperStore.hasQuestion(question.id) ? 'success' : question.groupId ? 'default' : 'primary'"
+                :plain="!paperStore.hasQuestion(question.id)"
+                @click="paperStore.toggleQuestion(question)"
+              >
+                <div v-if="paperStore.hasQuestion(question.id)" class="flex items-center gap-1">
+                  <check-circle2 :size="14" aria-hidden="true" />
+                  <span>{{ question.groupId ? '单题已入篮' : '已入篮' }}</span>
+                </div>
+                <div v-else class="flex items-center gap-1">
+                  <shopping-bag :size="14" aria-hidden="true" />
+                  <span>{{ question.groupId ? '仅加此题' : '加入试题篮' }}</span>
+                </div>
+              </el-button>
+            </div>
           </footer>
         </article>
       </el-card>

@@ -210,13 +210,36 @@ public class PaperController {
     }
 
     /**
-     * 导出上海标准三件套文档（规范试卷 Word / 参考答案 Word / 多维细目表 Excel）
+     * 基于已有试卷（如历史上传原卷或已归档试卷）深拷贝另存为可编辑的新组卷
+     *
+     * @param id    源试卷 ID
+     * @param title 可选新标题
+     * @return 新创建的试卷详情
+     */
+    @Operation(summary = "复制试卷另存为新组卷", description = "深拷贝原试卷的大题栏目、编排项、分值与考生注意，生成可编辑的草稿组卷")
+    @PreAuthorize("hasAnyAuthority('"
+            + PermissionCode.BANK_PERSONAL_MANAGE + "', '"
+            + PermissionCode.PAPER_GENERATE + "')")
+    @PostMapping("/{id}/clone")
+    public ResponseEntity<PaperVO> clonePaper(
+            @Parameter(description = "源试卷 ID", required = true) @PathVariable Long id,
+            @Parameter(description = "新试卷标题（可选）") @RequestParam(required = false) String title) {
+        PaperVO cloned = paperService.clonePaper(id, title);
+        URI location = ServletUriComponentsBuilder.fromCurrentContextPath()
+                .path("/api/papers/{id}")
+                .buildAndExpand(cloned.getId())
+                .toUri();
+        return ResponseEntity.created(location).body(cloned);
+    }
+
+    /**
+     * 导出上海标准试卷交付文档（规范试卷 PDF/Word、参考答案 PDF/Word、多维细目表 Excel）
      *
      * @param id   试卷 ID
-     * @param type 导出类型（paper / answer / spec-table）
+     * @param type 导出类型（paper-pdf / answer-pdf / paper / answer / spec-table）
      * @return 二进制文件流
      */
-    @Operation(summary = "导出试卷三件套", description = "支持 type=paper|answer|spec-table")
+    @Operation(summary = "导出试卷文档", description = "支持 type=paper-pdf|answer-pdf|paper|answer|spec-table")
     @PreAuthorize("hasAnyAuthority('"
             + PermissionCode.BANK_PUBLIC_ACCESS + "', '"
             + PermissionCode.BANK_PERSONAL_MANAGE + "', '"
@@ -224,8 +247,8 @@ public class PaperController {
     @GetMapping("/{id}/export")
     public ResponseEntity<byte[]> exportPaper(
             @Parameter(description = "试卷 ID", required = true) @PathVariable Long id,
-            @Parameter(description = "导出类型：paper | answer | spec-table")
-            @RequestParam(defaultValue = "paper") String type) {
+            @Parameter(description = "导出类型：paper-pdf | answer-pdf | paper | answer | spec-table")
+            @RequestParam(defaultValue = "paper-pdf") String type) {
         ExportedDocument document = paperExportService.export(id, type);
         ContentDisposition disposition = ContentDisposition.attachment()
                 .filename(document.filename(), StandardCharsets.UTF_8)

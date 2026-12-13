@@ -56,6 +56,7 @@ import com.xiaozhanke.questforge.service.exporter.DocumentExporter;
 @RequiredArgsConstructor
 public class PaperExportService {
 
+    private static final MediaType PDF_MEDIA_TYPE = MediaType.APPLICATION_PDF;
     private static final MediaType DOCX_MEDIA_TYPE = MediaType.parseMediaType(
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     );
@@ -75,12 +76,12 @@ public class PaperExportService {
      * 导出指定试卷的标准化交付文档
      *
      * @param paperId 试卷 ID
-     * @param type    导出类型：paper / answer / spec-table
+     * @param type    导出类型：paper-pdf / answer-pdf / paper / answer / spec-table
      * @return 导出结果（二进制内容、MIME 类型、建议文件名）
      */
     @Transactional(readOnly = true)
     public ExportedDocument export(Long paperId, String type) {
-        String normalizedType = StringUtils.hasText(type) ? type.trim().toLowerCase(Locale.ROOT) : "paper";
+        String normalizedType = StringUtils.hasText(type) ? type.trim().toLowerCase(Locale.ROOT) : "paper-pdf";
         PaperVO paper = paperService.queryPaper(paperId);
         String safeTitle = sanitizeFileName(paper.getTitle());
 
@@ -90,25 +91,49 @@ public class PaperExportService {
             return new ExportedDocument(excelBytes, XLSX_MEDIA_TYPE, safeTitle + "-多维细目表.xlsx");
         }
 
-        if (!"paper".equals(normalizedType) && !"answer".equals(normalizedType)) {
-            throw new InvalidOperationException("不支持的导出类型: " + type + "（仅支持 paper / answer / spec-table）");
+        String mode;
+        String outputFormat;
+        switch (normalizedType) {
+            case "paper-pdf", "paper_pdf" -> {
+                mode = "paper";
+                outputFormat = "pdf";
+            }
+            case "answer-pdf", "answer_pdf" -> {
+                mode = "answer";
+                outputFormat = "pdf";
+            }
+            case "paper" -> {
+                mode = "paper";
+                outputFormat = "docx";
+            }
+            case "answer" -> {
+                mode = "answer";
+                outputFormat = "docx";
+            }
+            default -> throw new InvalidOperationException(
+                    "不支持的导出类型: " + type + "（仅支持 paper-pdf / answer-pdf / paper / answer / spec-table）");
         }
 
-        PaperExportPayload payload = buildWordPayload(paper, normalizedType);
-        byte[] docxBytes = documentExporter.exportPaper(payload);
-        String suffix = "answer".equals(normalizedType) ? "-参考答案与评分标准.docx" : "-规范试卷.docx";
-        return new ExportedDocument(docxBytes, DOCX_MEDIA_TYPE, safeTitle + suffix);
+        PaperExportPayload payload = buildDocumentPayload(paper, mode, outputFormat);
+        byte[] documentBytes = documentExporter.exportPaper(payload);
+        boolean isPdf = "pdf".equals(outputFormat);
+        String ext = isPdf ? ".pdf" : ".docx";
+        String suffix = "answer".equals(mode) ? "-参考答案" + ext : "-规范试卷" + ext;
+        MediaType mediaType = isPdf ? PDF_MEDIA_TYPE : DOCX_MEDIA_TYPE;
+        return new ExportedDocument(documentBytes, mediaType, safeTitle + suffix);
     }
 
-    private PaperExportPayload buildWordPayload(PaperVO paper, String mode) {
+    private PaperExportPayload buildDocumentPayload(PaperVO paper, String mode, String outputFormat) {
         List<ExportSection> sections = buildExportSections(paper);
         Map<String, String> images = extractAndEncodeImages(sections);
 
         return PaperExportPayload.builder()
                 .mode(mode)
+                .outputFormat(outputFormat)
                 .title(StringUtils.hasText(paper.getTitle()) ? paper.getTitle() : "未命名试卷")
                 .subtitle(buildSubtitle(paper))
                 .examInfo(buildExamInfo(paper))
+                .examNotice(StringUtils.hasText(paper.getExamNotice()) ? paper.getExamNotice().trim() : null)
                 .sections(sections)
                 .images(images)
                 .build();
@@ -195,7 +220,8 @@ public class PaperExportService {
             Map<String, SubItemOverrideDTO> overrides = itemVo.getSubItemOverrides();
             int subIdx = 1;
             for (QuestionBankItemVO sub : rawSubs) {
-                SubItemOverrideDTO override = overrides != null ? overrides.get(String.valueOf(sub.getId())) : null;
+                SubItemOverrideDTO override = SubItemOverrideDTO.resolveFor(
+                        overrides, sub.getOriginalSubQuestionId(), sub.getId());
                 if (override != null && Boolean.TRUE.equals(override.getHidden())) {
                     continue;
                 }

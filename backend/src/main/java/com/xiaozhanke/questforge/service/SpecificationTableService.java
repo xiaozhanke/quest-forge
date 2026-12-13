@@ -183,11 +183,12 @@ public class SpecificationTableService {
         if (!CollectionUtils.isEmpty(items)) {
             Map<Long, ModuleType> kpModuleMap = loadKnowledgePointModules(items);
             List<SpecificationRowVO> rows = new ArrayList<>();
+            int seqNo = 1;
             for (PaperItemVO item : items) {
                 if (item.getItemType() == PaperItemType.STANDALONE) {
-                    expandStandaloneRow(item, kpModuleMap, rows);
+                    seqNo = expandStandaloneRow(item, kpModuleMap, rows, seqNo);
                 } else if (item.getItemType() == PaperItemType.GROUP) {
-                    expandGroupRows(item, kpModuleMap, rows, alerts);
+                    seqNo = expandGroupRows(item, kpModuleMap, rows, alerts, seqNo);
                 }
             }
             return rows;
@@ -195,48 +196,56 @@ public class SpecificationTableService {
         return expandLegacyPaperQuestions(paperId, composition.getSections());
     }
 
-    private void expandStandaloneRow(PaperItemVO item,
-                                     Map<Long, ModuleType> kpModuleMap,
-                                     List<SpecificationRowVO> rows) {
+    private int expandStandaloneRow(PaperItemVO item,
+                                    Map<Long, ModuleType> kpModuleMap,
+                                    List<SpecificationRowVO> rows,
+                                    int seqNo) {
         QuestionBankItemVO q = item.getQuestion();
         if (q == null) {
-            return;
+            return seqNo;
         }
         BigDecimal score = firstNonNull(item.getScore(), q.getRecommendedScore(), BigDecimal.ZERO);
-        rows.add(buildRowFromBankQuestion(item, item.getDisplayNo(), null, q, score, kpModuleMap));
+        rows.add(buildRowFromBankQuestion(item, String.valueOf(seqNo), null, q, score, kpModuleMap));
+        return seqNo + 1;
     }
 
     /**
-     * 将情境题组编排项展开为逐子问的细目表统计行，自动过滤 {@code subItemOverrides} 中标记隐藏的子问
+     * 将情境题组编排项展开为逐子问的细目表统计行，自动过滤 {@code subItemOverrides} 中标记隐藏的子问，
+     * 并与卷面、A4 预览及导出 PDF 保持一致采用全卷连续顺延题号（1, 2, 3...）
      */
-    private void expandGroupRows(PaperItemVO item,
-                                 Map<Long, ModuleType> kpModuleMap,
-                                 List<SpecificationRowVO> rows,
-                                 List<SpecificationAlertVO> alerts) {
+    private int expandGroupRows(PaperItemVO item,
+                                Map<Long, ModuleType> kpModuleMap,
+                                List<SpecificationRowVO> rows,
+                                List<SpecificationAlertVO> alerts,
+                                int startSeqNo) {
         if (item.getGroup() == null || CollectionUtils.isEmpty(item.getGroup().getSubQuestions())) {
-            return;
+            return startSeqNo;
         }
         List<QuestionBankItemVO> allSubs = item.getGroup().getSubQuestions();
         Map<String, SubItemOverrideDTO> overrides = item.getSubItemOverrides();
 
         List<QuestionBankItemVO> visibleSubs = new ArrayList<>();
         for (QuestionBankItemVO sub : allSubs) {
-            SubItemOverrideDTO override = overrides != null ? overrides.get(String.valueOf(sub.getId())) : null;
+            SubItemOverrideDTO override = SubItemOverrideDTO.resolveFor(
+                    overrides, sub.getOriginalSubQuestionId(), sub.getId());
             if (override == null || !Boolean.TRUE.equals(override.getHidden())) {
                 visibleSubs.add(sub);
             }
         }
         if (visibleSubs.isEmpty()) {
-            return;
+            return startSeqNo;
         }
 
         List<BigDecimal> subScores = resolveGroupSubScores(item, visibleSubs, overrides, alerts);
         String groupTitle = item.getGroup().getTitle();
+        int seqNo = startSeqNo;
         for (int i = 0; i < visibleSubs.size(); i++) {
             QuestionBankItemVO sub = visibleSubs.get(i);
-            String rowDisplayNo = formatSubDisplayNo(item.getDisplayNo(), sub.getSubOrder(), i + 1);
-            rows.add(buildRowFromBankQuestion(item, rowDisplayNo, groupTitle, sub, subScores.get(i), kpModuleMap));
+            rows.add(buildRowFromBankQuestion(
+                    item, String.valueOf(seqNo), groupTitle, sub, subScores.get(i), kpModuleMap));
+            seqNo++;
         }
+        return seqNo;
     }
 
     /**
@@ -253,7 +262,8 @@ public class SpecificationTableService {
         BigDecimal explicitSum = BigDecimal.ZERO;
 
         for (QuestionBankItemVO sub : visibleSubs) {
-            SubItemOverrideDTO override = overrides != null ? overrides.get(String.valueOf(sub.getId())) : null;
+            SubItemOverrideDTO override = SubItemOverrideDTO.resolveFor(
+                    overrides, sub.getOriginalSubQuestionId(), sub.getId());
             BigDecimal subScore = override != null && override.getScore() != null
                     ? override.getScore()
                     : sub.getRecommendedScore();
@@ -785,14 +795,6 @@ public class SpecificationTableService {
             return "未标注";
         }
         return level.getCode() + " " + level.getDescription();
-    }
-
-    private String formatSubDisplayNo(String groupDisplayNo, Integer subOrder, int fallbackIndex) {
-        int order = subOrder != null && subOrder > 0 ? subOrder : fallbackIndex;
-        if (StringUtils.hasText(groupDisplayNo)) {
-            return groupDisplayNo + "(" + order + ")";
-        }
-        return "(" + order + ")";
     }
 
     private String abbreviate(String text, int maxLength) {

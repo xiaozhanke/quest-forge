@@ -20,6 +20,24 @@ import java.util.Map;
 public class PaperItemsSaveDTO {
 
     /**
+     * 试卷标题（可选，传入时同步更新试卷标题）
+     */
+    @Schema(description = "试卷标题")
+    private String title;
+
+    /**
+     * 适用地区（可选，传入时同步更新适用地区）
+     */
+    @Schema(description = "适用地区")
+    private String region;
+
+    /**
+     * 考生注意 / 考试说明（可选，传入空串时清空）
+     */
+    @Schema(description = "考生注意 / 考试说明")
+    private String examNotice;
+
+    /**
      * 试卷满分（可选，传入时同步更新试卷满分）
      */
     @Schema(description = "试卷满分")
@@ -128,10 +146,22 @@ public class PaperItemsSaveDTO {
         private BigDecimal score;
 
         /**
-         * 情境题组子问分值微调与显隐配置（Key 为子题 ID 字符串）
+         * 情境题组子问分值微调、显隐与单题替换配置（Key 为原槽位子题 ID 字符串）
          */
         @Schema(description = "子问微调配置")
         private Map<String, SubItemOverrideDTO> subItemOverrides;
+
+        /**
+         * 本卷覆写的情境题组标题（可选，不修改题库原大题）
+         */
+        @Schema(description = "本卷覆写的情境题组标题")
+        private String overrideTitle;
+
+        /**
+         * 本卷覆写的情境题组开篇共享背景材料（可选，不修改题库原大题）
+         */
+        @Schema(description = "本卷覆写的情境题组开篇共享背景材料")
+        private String overrideSharedMaterial;
 
         /**
          * 卷内排序序号
