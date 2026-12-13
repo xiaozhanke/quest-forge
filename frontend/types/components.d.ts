@@ -12,6 +12,8 @@ export {}
 declare module 'vue' {
   export interface GlobalComponents {
     BackToTop: typeof import('./../src/components/common/BackToTop.vue')['default']
+    DeepSeekIcon: typeof import('./../src/components/common/DeepSeekIcon.vue')['default']
+    DeepThinkIcon: typeof import('./../src/components/common/DeepThinkIcon.vue')['default']
     ElButton: typeof import('element-plus/es')['ElButton']
     ElCard: typeof import('element-plus/es')['ElCard']
     ElCascader: typeof import('element-plus/es')['ElCascader']

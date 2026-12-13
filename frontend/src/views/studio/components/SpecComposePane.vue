@@ -50,11 +50,19 @@ import {
   getQuestionGroup,
   getQuestionGroupUsage,
   getQuestionUsage,
+  getQuestionV2,
   updateQuestionGroup,
   updateQuestionV2,
 } from '@/api/question-bank'
+import {
+  computeGroupMaterialBaseHash,
+  computeQuestionBaseHash,
+  normalizeEntityId,
+  updatePaperChatProposalStatus,
+} from '@/api/paper-chat'
 import { getRegionTree } from '@/api/system'
 import { usePaperStore, type PaperBasketItem } from '@/stores/paper'
+import DeepSeekIcon from '@/components/common/DeepSeekIcon.vue'
 import PageEmptyState from '@/components/common/PageEmptyState.vue'
 import MarkdownRender from '@/components/markdown/MarkdownRender.vue'
 import PaperDetail from '@/views/paper/PaperDetail.vue'
@@ -63,6 +71,7 @@ import CreatePaperDialog from './CreatePaperDialog.vue'
 import ManualQuestionDialog from './ManualQuestionDialog.vue'
 import MaterialEditDialog from './MaterialEditDialog.vue'
 import PaperCanvasHeader from './PaperCanvasHeader.vue'
+import PaperChatDrawer from './chat/PaperChatDrawer.vue'
 import { Subject } from '@/enums/modules/common'
 import { PaperType } from '@/enums/modules/paper'
 import { DifficultyLevel, QuestionType } from '@/enums/modules/question'
@@ -85,6 +94,20 @@ import type {
   QuestionUsage,
 } from '@/types/question'
 import type { RegionOption } from '@/types/region'
+import type {
+  ApplyProposalEventPayload,
+  CreateQuestionProposalPayload,
+  EntityId,
+  PaperChatFocusContext,
+  PaperChatProposal,
+  PaperChatProposalStatus,
+  ProposalOptionsValue,
+  ProposalRubricValue,
+  ProposalTargetSnapshot,
+  ReplaceFromBankProposalPayload,
+  UpdateGroupMaterialProposalPayload,
+  UpdateQuestionProposalPayload,
+} from '@/types/paper-chat'
 import { saveBlobResponse } from '@/utils/file'
 import {
   formatCognitiveLabel,
@@ -188,6 +211,23 @@ const showSpecDrawer = ref(false)
 const showSpecRowsDialog = ref(false)
 const previewDialogVisible = ref(false)
 const openingPreview = ref(false)
+
+// AI 命题助手抽屉状态
+interface PaperChatDrawerExposed {
+  sendQuickPrompt: (prompt: string, focus?: PaperChatFocusContext | null) => Promise<void>
+  focusComposer: () => void
+  markProposalStatus: (
+    messageId: string,
+    proposalId: string,
+    status: PaperChatProposalStatus,
+    appliedQuestionId?: string,
+  ) => void
+}
+
+const chatDrawerVisible = ref(false)
+const chatFocusContext = ref<PaperChatFocusContext | null>(null)
+const applyingProposalIds = ref<Set<string>>(new Set())
+const chatDrawerRef = ref<PaperChatDrawerExposed | null>(null)
 
 // 新建试卷弹窗状态
 const createDialogVisible = ref(false)
@@ -590,6 +630,7 @@ const loadPaperWorkspace = async (id: string) => {
   clearAutoSaveTimer()
   autoSaveStatus.value = 'idle'
   lastSavedTimeText.value = ''
+  chatFocusContext.value = null
   if (!id) {
     currentPaper.value = null
     syncDraftHeaderFromPaper(null)
@@ -1651,6 +1692,19 @@ const persistCurrentPaper = async ({ silent }: { silent: boolean }): Promise<boo
             sec.id = matched.id
           }
         })
+        // 同步回填服务端最新生成的 paperItem.id，便于 AI 助手聚焦题位与提案定位
+        const savedItems = withToSorted(saved.items ?? []).toSorted(
+          (a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0),
+        )
+        let flatItemIdx = 0
+        for (const sec of sections.value) {
+          for (const item of sec.items) {
+            const matchedItem = savedItems[flatItemIdx++]
+            if (matchedItem?.id) {
+              item.id = matchedItem.id
+            }
+          }
+        }
         if (currentPaper.value) {
           currentPaper.value = {
             ...currentPaper.value,
@@ -1838,6 +1892,620 @@ const getAlertClass = (level?: string) => {
   if (level === 'ERROR') return 'border-red-200 bg-red-50 text-red-700'
   if (level === 'WARNING') return 'border-amber-200 bg-amber-50 text-amber-800'
   return 'border-blue-200 bg-blue-50 text-blue-700'
+}
+
+// --- AI 命题助手联动与提案写时复制闭环 ---
+const ensureSavedBeforeAiFocus = async () => {
+  if (dirty.value || activeSavePromise) {
+    await flushPendingSave()
+  }
+}
+
+const openAiRefineForStandalone = async (sec: LocalComposeSection, item: LocalComposeItem) => {
+  await ensureSavedBeforeAiFocus()
+  const displayNo = String(getStandalonePaperNo(item))
+  const summaryTitle = toPlainSummary(item.question?.stem || item.title).slice(0, 36)
+  chatFocusContext.value = {
+    paperItemId: item.id,
+    questionId: item.questionId ?? item.question?.id,
+    sectionId: sec.id,
+    displayNo,
+    label: `第 ${displayNo} 题 · ${summaryTitle}`,
+    sectionName: sec.name,
+    itemType: 'STANDALONE',
+    title: summaryTitle,
+  }
+  chatDrawerVisible.value = true
+  void nextTick(() => chatDrawerRef.value?.focusComposer())
+}
+
+const openAiRefineForSubQuestion = async (
+  sec: LocalComposeSection,
+  item: LocalComposeItem,
+  sub: QuestionBankItem,
+  subIdx: number,
+) => {
+  await ensureSavedBeforeAiFocus()
+  const displayNo = String(getSubPaperNo(item, sub, subIdx))
+  const summaryTitle = toPlainSummary(sub.stem).slice(0, 36)
+  chatFocusContext.value = {
+    paperItemId: item.id,
+    subQuestionId: sub.id,
+    groupId: item.groupId ?? item.group?.id,
+    questionId: sub.id,
+    sectionId: sec.id,
+    displayNo,
+    label: `第 ${displayNo} 题 · ${summaryTitle}`,
+    sectionName: sec.name,
+    itemType: 'GROUP',
+    title: summaryTitle,
+  }
+  chatDrawerVisible.value = true
+  void nextTick(() => chatDrawerRef.value?.focusComposer())
+}
+
+const openAiRefineForGroup = async (sec: LocalComposeSection, item: LocalComposeItem) => {
+  await ensureSavedBeforeAiFocus()
+  const groupTitle = (item.overrideTitle || item.group?.title || item.title || '情境题组').slice(0, 36)
+  chatFocusContext.value = {
+    paperItemId: item.id,
+    groupId: item.groupId ?? item.group?.id,
+    sectionId: sec.id,
+    label: `情境题组 · ${groupTitle}`,
+    sectionName: sec.name,
+    itemType: 'GROUP',
+    title: groupTitle,
+  }
+  chatDrawerVisible.value = true
+  void nextTick(() => chatDrawerRef.value?.focusComposer())
+}
+
+/**
+ * 细目表合规告警一键交由 AI 诊断修复
+ */
+const handleDiagnoseSpecAlertsWithAi = async () => {
+  const alerts = specTable.value?.alerts ?? []
+  if (alerts.length === 0) return
+  await ensureSavedBeforeAiFocus()
+  showSpecDrawer.value = false
+  chatDrawerVisible.value = true
+  const alertLines = alerts
+    .map((a, idx) => `${idx + 1}. [${a.level || 'WARNING'}] ${a.message}`)
+    .join('\n')
+  const prompt = `当前试卷的多维细目表体检出现以下 ${alerts.length} 条蓝图合规告警：\n${alertLines}\n\n请先调用细目表工具核对各项指标，给出针对性的诊断结论，并生成可直接应用的改题、换题或加题提案帮我逐项修复。`
+  await nextTick()
+  void chatDrawerRef.value?.sendQuickPrompt(prompt, null)
+}
+
+/**
+ * 根据提案载荷在画布中定位目标大题、编排项与子问
+ */
+const locateProposalTarget = (
+  targetPaperItemId?: string | number | null,
+  targetSubQuestionId?: string | number | null,
+): { section: LocalComposeSection; item: LocalComposeItem; sub: QuestionBankItem | null } | null => {
+  const itemIdStr = normalizeEntityId(targetPaperItemId)
+  const subIdStr = normalizeEntityId(targetSubQuestionId)
+
+  for (const sec of sections.value) {
+    for (const item of sec.items) {
+      const matchedItem =
+        (itemIdStr && normalizeEntityId(item.id) === itemIdStr) ||
+        (itemIdStr && item.itemType === 'STANDALONE' && normalizeEntityId(item.questionId) === itemIdStr)
+      if (!matchedItem) continue
+
+      if (subIdStr && item.itemType === 'GROUP' && item.group?.subQuestions?.length) {
+        const sub =
+          item.group.subQuestions.find(
+            (s) =>
+              normalizeEntityId(s.id) === subIdStr ||
+              normalizeEntityId(getSubSlotKey(s)) === subIdStr,
+          ) ?? null
+        return { section: sec, item, sub }
+      }
+      return { section: sec, item, sub: null }
+    }
+  }
+
+  // 兜底：若仅命中了某个子问 ID（例如 paperItemId 重建后变化），按子问 ID 全局回查
+  if (subIdStr) {
+    for (const sec of sections.value) {
+      for (const item of sec.items) {
+        if (item.itemType !== 'GROUP' || !item.group?.subQuestions?.length) continue
+        const sub = item.group.subQuestions.find(
+          (s) =>
+            normalizeEntityId(s.id) === subIdStr ||
+            normalizeEntityId(getSubSlotKey(s)) === subIdStr,
+        )
+        if (sub) {
+          return { section: sec, item, sub }
+        }
+      }
+    }
+  }
+  return null
+}
+
+/**
+ * 为提案卡片生成当前画布对应题位的实时快照，用于字段级 Diff 展示
+ */
+const resolveProposalSnapshot = (proposal: PaperChatProposal): ProposalTargetSnapshot | null => {
+  const p = proposal.payload
+
+  if (proposal.type === 'CREATE_QUESTION') {
+    const createPayload = p as CreateQuestionProposalPayload
+    const targetSecId = normalizeEntityId(createPayload.targetSectionId)
+    const sec =
+      sections.value.find((s) => targetSecId && normalizeEntityId(s.id) === targetSecId) ??
+      sections.value.find((s) => s.localKey === targetSectionKey.value) ??
+      sections.value[0]
+    return sec
+      ? {
+          displayLabel: `插入至：${sec.name}`,
+          itemType: 'STANDALONE',
+          sectionName: sec.name,
+        }
+      : null
+  }
+
+  const located = locateProposalTarget(
+    p.targetPaperItemId as string | number | undefined,
+    p.targetSubQuestionId as string | number | undefined,
+  )
+  if (!located) return null
+
+  const { item, sub } = located
+  if (proposal.type === 'UPDATE_GROUP_MATERIAL' || (item.itemType === 'GROUP' && !sub)) {
+    const groupTitle = item.overrideTitle || item.group?.title || item.title
+    return {
+      displayLabel: `情境题组 · ${groupTitle}`,
+      itemType: 'GROUP',
+      groupTitle,
+      sharedMaterial: item.overrideSharedMaterial ?? item.group?.sharedMaterial ?? '',
+    }
+  }
+
+  const q = sub ?? item.question
+  if (!q) return null
+  const displayNo = sub
+    ? String(getSubPaperNo(item, sub, 0))
+    : String(getStandalonePaperNo(item))
+
+  return {
+    displayLabel: `第 ${displayNo} 题`,
+    itemType: item.itemType,
+    stem: q.stem,
+    options: q.options ?? null,
+    answer: q.answer ?? null,
+    analysis: q.analysis ?? null,
+    scoringRubric: q.scoringRubric ?? null,
+    localMaterial: q.localMaterial ?? null,
+    difficultyLevel: q.difficultyLevel ?? null,
+    cognitiveLevel: q.cognitiveLevel ?? null,
+    knowledgePointNames: q.knowledgePointNames ?? [],
+    coreCompetencies: parseCoreCompetencies(q.coreCompetencies),
+  }
+}
+
+const serializeProposalOptions = (raw?: ProposalOptionsValue | null): string | null => {
+  if (raw === undefined || raw === null) return null
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim()
+    return trimmed || null
+  }
+  return JSON.stringify(raw)
+}
+
+const serializeProposalRubric = (raw?: ProposalRubricValue | null): string | null => {
+  if (raw === undefined || raw === null) return null
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim()
+    return trimmed || null
+  }
+  return JSON.stringify(raw)
+}
+
+const serializeProposalCompetencies = (raw?: string[] | string | null): string | null => {
+  if (raw === undefined || raw === null) return null
+  const parsed = parseCoreCompetencies(raw)
+  return parsed.length > 0 ? JSON.stringify(parsed) : null
+}
+
+const normalizeProposalKnowledgePointIds = (raw?: EntityId[] | null): string[] | null => {
+  if (!Array.isArray(raw) || raw.length === 0) return null
+  const ids = Array.from(new Set(raw.map((id) => normalizeEntityId(id)).filter(Boolean)))
+  return ids.length > 0 ? ids : null
+}
+
+const confirmOverwriteOnHashMismatch = async (targetDesc: string): Promise<boolean> => {
+  try {
+    await ElMessageBox.confirm(
+      `「${targetDesc}」在 AI 生成提案后已被手动修改（内容摘要已变更）。继续应用将以 AI 提案内容在本卷生成新副本覆盖该题位，原公共母题不受影响，是否继续？`,
+      '检测到题目已手动修改',
+      {
+        type: 'warning',
+        confirmButtonText: '仍以 AI 提案覆盖',
+        cancelButtonText: '取消应用',
+      },
+    )
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * 统一执行 AI 提案「应用到本卷」（严格写时复制，绝不修改公共原母题；含 baseHash 防脏写校验）
+ */
+const handleApplyChatProposal = async ({
+  sessionId,
+  messageId,
+  proposal,
+}: ApplyProposalEventPayload) => {
+  if (!selectedPaperId.value) return
+  if (isPaperReadonly.value) {
+    ElMessage.warning('当前为只读归档卷，请先点击「另存为新组卷」后再应用 AI 提案')
+    return
+  }
+  if (applyingProposalIds.value.has(proposal.proposalId)) return
+
+  const nextApplying = new Set(applyingProposalIds.value)
+  nextApplying.add(proposal.proposalId)
+  applyingProposalIds.value = nextApplying
+
+  try {
+    let appliedQuestionId: string | undefined
+    let affectedItem: LocalComposeItem | null = null
+
+    if (proposal.type === 'UPDATE_QUESTION') {
+      const p = proposal.payload as UpdateQuestionProposalPayload
+      const located = locateProposalTarget(p.targetPaperItemId, p.targetSubQuestionId)
+      const targetQuestion = located?.sub ?? located?.item.question ?? null
+      if (!located || !targetQuestion) {
+        ElMessage.warning('当前画布未找到目标题位（可能已被移出），无法应用该提案')
+        return
+      }
+      affectedItem = located.item
+
+      // 1. baseHash 防脏写校验
+      if (proposal.baseHash) {
+        const currentHash = await computeQuestionBaseHash({
+          stem: targetQuestion.stem,
+          options: targetQuestion.options,
+          answer: targetQuestion.answer,
+          analysis: targetQuestion.analysis,
+          scoringRubric: targetQuestion.scoringRubric,
+        })
+        if (currentHash !== proposal.baseHash) {
+          const label = located.sub
+            ? `第 ${getSubPaperNo(located.item, located.sub, 0)} 题`
+            : `第 ${getStandalonePaperNo(located.item)} 题`
+          const confirmed = await confirmOverwriteOnHashMismatch(label)
+          if (!confirmed) return
+        }
+      }
+
+      // 2. 严格写时复制：基于原题字段叠加 AI 提案改动，通过 createQuestionV2 创建全新派生副本（绝不修改原公共母题）
+      const nextOptions =
+        p.optionsJson !== undefined
+          ? serializeProposalOptions(p.optionsJson)
+          : p.options !== undefined
+            ? serializeProposalOptions(p.options)
+            : (targetQuestion.options ?? null)
+      const nextRubric =
+        p.scoringRubric !== undefined
+          ? serializeProposalRubric(p.scoringRubric)
+          : (targetQuestion.scoringRubric ?? null)
+      const nextCompetencies =
+        p.coreCompetencies !== undefined
+          ? serializeProposalCompetencies(p.coreCompetencies)
+          : (targetQuestion.coreCompetencies ?? null)
+      const rawDiff =
+        p.difficultyValue !== undefined && p.difficultyValue !== null
+          ? Number(p.difficultyValue)
+          : targetQuestion.difficultyValue != null && String(targetQuestion.difficultyValue).trim() !== ''
+            ? Number(targetQuestion.difficultyValue)
+            : null
+
+      const createPayload: QuestionSavePayload = {
+        groupId: null,
+        subOrder: 0,
+        localMaterial:
+          p.localMaterial !== undefined
+            ? p.localMaterial?.trim() || null
+            : (targetQuestion.localMaterial ?? null),
+        subject: targetQuestion.subject ?? currentPaper.value?.subject ?? null,
+        grade: targetQuestion.grade ?? currentPaper.value?.grade ?? null,
+        questionType: p.questionType || targetQuestion.questionType,
+        stem: p.stem?.trim() ? p.stem : targetQuestion.stem,
+        options: nextOptions,
+        answer: p.answer !== undefined ? (p.answer ?? null) : (targetQuestion.answer ?? null),
+        scoringRubric: nextRubric,
+        analysis:
+          p.analysis !== undefined ? (p.analysis ?? null) : (targetQuestion.analysis ?? null),
+        difficultyValue: rawDiff !== null && Number.isFinite(rawDiff) ? rawDiff : null,
+        difficultyLevel: p.difficultyLevel ?? targetQuestion.difficultyLevel ?? null,
+        cognitiveLevel: p.cognitiveLevel ?? targetQuestion.cognitiveLevel ?? null,
+        thinkingLevel: p.thinkingLevel ?? targetQuestion.thinkingLevel ?? null,
+        contextType: p.contextType ?? targetQuestion.contextType ?? null,
+        coreCompetencies: nextCompetencies,
+        recommendedScore:
+          p.recommendedScore != null
+            ? Number(p.recommendedScore)
+            : targetQuestion.recommendedScore != null
+              ? Number(targetQuestion.recommendedScore)
+              : null,
+        sourceYear: targetQuestion.sourceYear ?? currentPaper.value?.year ?? null,
+        sourceRegion: targetQuestion.sourceRegion ?? draftRegion.value ?? null,
+        sourcePaperType: targetQuestion.sourcePaperType ?? currentPaper.value?.paperType ?? null,
+        status: targetQuestion.status ?? 'APPROVED',
+        knowledgePointIds:
+          normalizeProposalKnowledgePointIds(p.knowledgePointIds) ??
+          (targetQuestion.knowledgePointIds ?? []),
+      }
+
+      const created = await createQuestionV2(createPayload)
+      appliedQuestionId = created.id
+
+      // 3. 复用画布写时复制替换：子问写入 replacementQuestionId，独立题替换 questionId
+      if (located.sub) {
+        replaceSubQuestionOnCanvas(located.sub.id, created)
+      } else {
+        replaceStandaloneOnCanvas(targetQuestion.id, created)
+      }
+    } else if (proposal.type === 'UPDATE_GROUP_MATERIAL') {
+      const p = proposal.payload as UpdateGroupMaterialProposalPayload
+      const located = locateProposalTarget(p.targetPaperItemId)
+      const existingGroup = located?.item.group
+      if (!located || located.item.itemType !== 'GROUP' || !existingGroup) {
+        ElMessage.warning('当前画布未找到目标情境题组，无法应用该提案')
+        return
+      }
+      const item = located.item
+      affectedItem = item
+      const currentTitle = item.overrideTitle || existingGroup.title || item.title
+      const currentMaterial = item.overrideSharedMaterial ?? existingGroup.sharedMaterial ?? ''
+
+      if (proposal.baseHash) {
+        const currentHash = await computeGroupMaterialBaseHash({
+          title: currentTitle,
+          sharedMaterial: currentMaterial,
+        })
+        if (currentHash !== proposal.baseHash) {
+          const confirmed = await confirmOverwriteOnHashMismatch(currentTitle || '情境题组材料')
+          if (!confirmed) return
+        }
+      }
+
+      const nextTitle = p.overrideTitle?.trim() || currentTitle
+      const nextMaterial = p.overrideSharedMaterial?.trim() || currentMaterial
+      if (p.overrideTitle?.trim()) {
+        item.overrideTitle = p.overrideTitle.trim()
+        item.title = p.overrideTitle.trim()
+      }
+      if (p.overrideSharedMaterial?.trim()) {
+        item.overrideSharedMaterial = p.overrideSharedMaterial.trim()
+      }
+      item.group = {
+        ...existingGroup,
+        title: nextTitle,
+        sharedMaterial: nextMaterial,
+      }
+      dirty.value = true
+    } else if (proposal.type === 'CREATE_QUESTION') {
+      const p = proposal.payload as CreateQuestionProposalPayload
+      const targetSecId = normalizeEntityId(p.targetSectionId)
+      const targetSec =
+        sections.value.find((s) => targetSecId && normalizeEntityId(s.id) === targetSecId) ??
+        resolveTargetSection()
+      const score = p.score != null && Number(p.score) > 0 ? Number(p.score) : 2
+
+      const createPayload: QuestionSavePayload = {
+        groupId: null,
+        subOrder: 0,
+        localMaterial: p.localMaterial?.trim() || null,
+        subject: currentPaper.value?.subject ?? 'BIOLOGY',
+        grade: currentPaper.value?.grade ?? null,
+        questionType: p.questionType || 'SINGLE_CHOICE',
+        stem: p.stem?.trim() || '（AI 新增试题）',
+        options: serializeProposalOptions(p.options),
+        answer: p.answer ?? null,
+        scoringRubric: serializeProposalRubric(p.scoringRubric),
+        analysis: p.analysis ?? null,
+        difficultyValue:
+          p.difficultyValue != null && Number.isFinite(Number(p.difficultyValue))
+            ? Number(p.difficultyValue)
+            : null,
+        difficultyLevel: p.difficultyLevel ?? 'MEDIUM',
+        cognitiveLevel: p.cognitiveLevel ?? null,
+        thinkingLevel: p.thinkingLevel ?? null,
+        contextType: p.contextType ?? null,
+        coreCompetencies: serializeProposalCompetencies(p.coreCompetencies),
+        recommendedScore: score,
+        sourceYear: currentPaper.value?.year ?? null,
+        sourceRegion: draftRegion.value || currentPaper.value?.region || null,
+        sourcePaperType: currentPaper.value?.paperType ?? null,
+        status: 'DRAFT',
+        knowledgePointIds: normalizeProposalKnowledgePointIds(p.knowledgePointIds) ?? [],
+      }
+
+      const created = await createQuestionV2(createPayload)
+      appliedQuestionId = created.id
+
+      const newComposeItem: LocalComposeItem = {
+        localKey: nextKey('item'),
+        itemType: 'STANDALONE',
+        questionId: created.id,
+        displayNo: String(targetSec.items.length + 1),
+        score,
+        title: created.stem,
+        questionType: created.questionType,
+        difficultyLevel: created.difficultyLevel,
+        difficultyValue: created.difficultyValue,
+        cognitiveLevel: created.cognitiveLevel,
+        coreCompetencies: parseCoreCompetencies(created.coreCompetencies),
+        knowledgePointNames: created.knowledgePointNames ?? [],
+        subItemOverrides: {},
+        question: created,
+        outlineExpanded: true,
+      }
+
+      // 支持按 insertAfterDisplayNo 插入到指定题位后
+      let insertIdx = targetSec.items.length
+      if (p.insertAfterDisplayNo) {
+        const afterStr = String(p.insertAfterDisplayNo).trim()
+        const matchedIdx = targetSec.items.findIndex(
+          (it) =>
+            String(it.displayNo).trim() === afterStr ||
+            String(getStandalonePaperNo(it)) === afterStr,
+        )
+        if (matchedIdx >= 0) {
+          insertIdx = matchedIdx + 1
+        }
+      }
+      targetSec.items.splice(insertIdx, 0, newComposeItem)
+      affectedItem = newComposeItem
+      dirty.value = true
+    } else if (proposal.type === 'REPLACE_FROM_BANK') {
+      const p = proposal.payload as ReplaceFromBankProposalPayload
+      const located = locateProposalTarget(p.targetPaperItemId, p.targetSubQuestionId)
+      if (!located) {
+        ElMessage.warning('当前画布未找到目标题位，无法执行换题提案')
+        return
+      }
+      affectedItem = located.item
+
+      // baseHash 防脏写校验
+      if (proposal.baseHash) {
+        let currentHash = ''
+        let targetDesc = '当前题位'
+        if (located.sub) {
+          currentHash = await computeQuestionBaseHash({
+            stem: located.sub.stem,
+            options: located.sub.options,
+            answer: located.sub.answer,
+            analysis: located.sub.analysis,
+            scoringRubric: located.sub.scoringRubric,
+          })
+          targetDesc = `第 ${getSubPaperNo(located.item, located.sub, 0)} 题`
+        } else if (located.item.itemType === 'GROUP' && located.item.group) {
+          const groupTitle = located.item.overrideTitle || located.item.group.title || located.item.title
+          currentHash = await computeGroupMaterialBaseHash({
+            title: groupTitle,
+            sharedMaterial: located.item.overrideSharedMaterial ?? located.item.group.sharedMaterial ?? '',
+          })
+          targetDesc = groupTitle || '情境题组'
+        } else if (located.item.question) {
+          currentHash = await computeQuestionBaseHash({
+            stem: located.item.question.stem,
+            options: located.item.question.options,
+            answer: located.item.question.answer,
+            analysis: located.item.question.analysis,
+            scoringRubric: located.item.question.scoringRubric,
+          })
+          targetDesc = `第 ${getStandalonePaperNo(located.item)} 题`
+        }
+        if (currentHash && currentHash !== proposal.baseHash) {
+          const confirmed = await confirmOverwriteOnHashMismatch(targetDesc)
+          if (!confirmed) return
+        }
+      }
+
+      const candidateGroupId = normalizeEntityId(p.candidateGroupId)
+      const candidateQuestionId = normalizeEntityId(p.candidateQuestionId)
+
+      if (candidateGroupId) {
+        const group = await getQuestionGroup(candidateGroupId)
+        appliedQuestionId = group.id
+        const nextOverrides: Record<string, LocalSubOverride> = {}
+        for (const sub of group.subQuestions ?? []) {
+          nextOverrides[sub.id] = { score: Number(sub.recommendedScore) || 2, hidden: false }
+        }
+        const totalScore = (group.subQuestions ?? []).reduce(
+          (acc, sub) => acc + (Number(sub.recommendedScore) || 2),
+          0,
+        )
+        located.item.itemType = 'GROUP'
+        located.item.groupId = group.id
+        located.item.questionId = undefined
+        located.item.question = null
+        located.item.group = group
+        located.item.title = group.title
+        located.item.questionType = 'COMPOSITE'
+        located.item.score = totalScore || located.item.score || 2
+        located.item.subItemOverrides = nextOverrides
+        located.item.overrideTitle = null
+        located.item.overrideSharedMaterial = null
+        located.item.coreCompetencies = Array.from(
+          new Set((group.subQuestions ?? []).flatMap((sub) => parseCoreCompetencies(sub.coreCompetencies))),
+        )
+        located.item.knowledgePointNames = Array.from(
+          new Set((group.subQuestions ?? []).flatMap((sub) => sub.knowledgePointNames ?? [])),
+        )
+        dirty.value = true
+      } else if (candidateQuestionId) {
+        const candidate = await getQuestionV2(candidateQuestionId)
+        appliedQuestionId = candidate.id
+        if (located.sub) {
+          replaceSubQuestionOnCanvas(located.sub.id, candidate)
+        } else {
+          located.item.itemType = 'STANDALONE'
+          located.item.questionId = candidate.id
+          located.item.groupId = undefined
+          located.item.group = null
+          located.item.question = candidate
+          located.item.title = candidate.stem
+          located.item.questionType = candidate.questionType
+          located.item.difficultyLevel = candidate.difficultyLevel
+          located.item.difficultyValue = candidate.difficultyValue
+          located.item.cognitiveLevel = candidate.cognitiveLevel
+          located.item.coreCompetencies = parseCoreCompetencies(candidate.coreCompetencies)
+          located.item.knowledgePointNames = candidate.knowledgePointNames ?? []
+          dirty.value = true
+        }
+      } else {
+        ElMessage.warning('该换题提案缺少候选试题 ID')
+        return
+      }
+    }
+
+    // 统一落库试卷编排并刷新多维细目表
+    const saved = await persistCurrentPaper({ silent: true })
+    if (!saved) {
+      ElMessage.warning('画布已更新，但试卷编排自动保存失败，请点击顶部「保存」按钮')
+      return
+    }
+
+    // 回写后端提案状态为 APPLIED 并同步抽屉 UI 徽标
+    const appliedPaperItemId = affectedItem?.id
+    await updatePaperChatProposalStatus(
+      selectedPaperId.value,
+      sessionId,
+      messageId,
+      proposal.proposalId,
+      {
+        status: 'APPLIED',
+        appliedQuestionId,
+        appliedPaperItemId,
+      },
+    )
+    chatDrawerRef.value?.markProposalStatus(messageId, proposal.proposalId, 'APPLIED', appliedQuestionId)
+
+    const successTipMap: Record<PaperChatProposal['type'], string> = {
+      UPDATE_QUESTION: '已通过写时复制应用到本卷（原公共母题不受影响）',
+      UPDATE_GROUP_MATERIAL: '已在本卷覆写情境材料（原题组不受影响）',
+      CREATE_QUESTION: '已创建新题并插入当前试卷',
+      REPLACE_FROM_BANK: '已从题库替换当前题位',
+    }
+    ElMessage.success(successTipMap[proposal.type] ?? '提案已应用到本卷')
+  } catch (error) {
+    console.error('应用 AI 提案失败:', error)
+    ElMessage.error('应用 AI 提案失败，请稍后重试')
+  } finally {
+    const after = new Set(applyingProposalIds.value)
+    after.delete(proposal.proposalId)
+    applyingProposalIds.value = after
+  }
 }
 
 watch(
@@ -2267,29 +2935,6 @@ onBeforeUnmount(() => {
             </button>
           </el-tooltip>
 
-          <!-- 分值闭环体检胶囊 -->
-          <button
-            type="button"
-            :aria-label="`查看多维细目表体检（总分 ${specTotalScore}/${targetFullScore}）`"
-            title="点击查看多维细目表体检"
-            class="inline-flex h-[38px] cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-medium text-slate-700 transition-colors hover:border-brand-300 hover:bg-brand-50/60"
-            @click="showSpecDrawer = true"
-          >
-            <activity :size="14" class="text-brand-600" aria-hidden="true" />
-            <span class="tabular-nums">
-              <strong :class="specTotalScore === targetFullScore ? 'text-emerald-600' : 'text-amber-600'">
-                {{ specTotalScore }}
-              </strong>
-              / {{ targetFullScore }} 分
-            </span>
-            <span
-              v-if="specTable?.alerts?.length"
-              class="rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800 tabular-nums"
-            >
-              {{ specTable.alerts.length }}
-            </span>
-          </button>
-
           <span role="separator" aria-orientation="vertical" class="mx-0.5 hidden h-5 w-px bg-slate-200 sm:block"></span>
 
           <!-- 主按钮：只读归档态为“另存为新组卷”，可编辑态展示轻量自动保存状态与手动“保存” -->
@@ -2394,15 +3039,48 @@ onBeforeUnmount(() => {
             </template>
           </el-dropdown>
 
-          <!-- 更多操作菜单 -->
+          <!-- 更多操作菜单（收纳细目表体检与副本另存；有分值未闭环或合规告警时右上角亮徽标） -->
           <el-dropdown trigger="click" placement="bottom-end" @command="handleMoreCommand">
-            <el-button plain aria-label="更多操作" title="更多操作" class="studio-toolbar-btn px-2.5!">
+            <el-button
+              plain
+              aria-label="更多操作与细目表体检"
+              :title="
+                specTable?.alerts?.length
+                  ? `更多操作（当前 ${specTotalScore}/${targetFullScore} 分，${specTable.alerts.length} 条细目表告警）`
+                  : `更多操作（当前 ${specTotalScore}/${targetFullScore} 分）`
+              "
+              class="studio-toolbar-btn relative px-2.5!"
+            >
               <more-vertical :size="16" aria-hidden="true" />
+              <span
+                v-if="specTable?.alerts?.length"
+                class="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-bold text-white shadow-xs tabular-nums"
+              >
+                {{ specTable.alerts.length }}
+              </span>
+              <span
+                v-else-if="specTotalScore !== targetFullScore"
+                class="absolute top-1 right-1 h-2 w-2 rounded-full bg-amber-500"
+                aria-hidden="true"
+              ></span>
             </el-button>
             <template #dropdown>
               <el-dropdown-menu>
                 <el-dropdown-item command="spec-drawer">
-                  <span class="flex items-center gap-2"><activity :size="14" /> 细目表体检</span>
+                  <div class="flex w-full min-w-[210px] items-center justify-between gap-3">
+                    <span class="flex items-center gap-2"><activity :size="14" class="text-brand-600" /> 细目表体检</span>
+                    <span class="flex items-center gap-1.5 text-[11px] tabular-nums">
+                      <strong :class="specTotalScore === targetFullScore ? 'text-emerald-600' : 'text-amber-600'">
+                        {{ specTotalScore }}/{{ targetFullScore }}分
+                      </strong>
+                      <span
+                        v-if="specTable?.alerts?.length"
+                        class="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800"
+                      >
+                        {{ specTable.alerts.length }}告警
+                      </span>
+                    </span>
+                  </div>
                 </el-dropdown-item>
                 <el-dropdown-item :disabled="!specTable?.rows?.length" command="spec-rows">
                   <span class="flex items-center gap-2"><table-properties :size="14" /> 逐题细目表预览</span>
@@ -2620,6 +3298,17 @@ onBeforeUnmount(() => {
                         v-if="!isPaperReadonly"
                         class="flex items-center gap-0.5 opacity-0 transition-opacity group-focus-within/item:opacity-100 group-hover/item:opacity-100 [@media(hover:none)]:opacity-100"
                       >
+                        <el-tooltip content="AI 精修此情境题组" placement="top">
+                          <button
+                            type="button"
+                            aria-label="AI 精修此情境题组"
+                            class="inline-flex h-6 cursor-pointer items-center gap-0.5 rounded-md border-none bg-transparent px-1.5 text-[11px] font-medium text-brand-600 hover:bg-brand-50"
+                            @click.stop="openAiRefineForGroup(sec, item)"
+                          >
+                            <deep-seek-icon :size="13" />
+                            <span>AI 精修</span>
+                          </button>
+                        </el-tooltip>
                         <el-tooltip
                           :content="item.group?.sharedMaterial ? '编辑开篇背景材料' : '添加开篇背景材料'"
                           placement="top"
@@ -2683,6 +3372,15 @@ onBeforeUnmount(() => {
                             <chevron-up :size="12" aria-hidden="true" />
                             <span>收起</span>
                           </span>
+                          <button
+                            type="button"
+                            title="用 AI 精修或改写开篇背景材料"
+                            class="inline-flex cursor-pointer items-center gap-0.5 rounded border-none bg-transparent px-1 py-0.5 text-[11px] font-medium text-brand-600 hover:bg-brand-50"
+                            @click.stop.prevent="openAiRefineForGroup(sec, item)"
+                          >
+                            <deep-seek-icon :size="12" />
+                            <span>AI 精修</span>
+                          </button>
                           <button
                             type="button"
                             title="原地编辑开篇背景材料（支持上传/粘贴图片与表格）"
@@ -2826,10 +3524,21 @@ onBeforeUnmount(() => {
                               {{ getSubScore(item, sub) }} 分
                             </span>
 
-                            <!-- Hover 浮现的轻量操作：插入前置材料 + 编辑原题 + 本卷隐藏裁剪 -->
+                            <!-- Hover 浮现的轻量操作：AI 精修 + 插入前置材料 + 编辑原题 + 本卷隐藏裁剪 -->
                             <div
                               class="flex items-center gap-0.5 opacity-0 transition-opacity group-focus-within/sub:opacity-100 group-hover/sub:opacity-100 [@media(hover:none)]:opacity-100"
                             >
+                              <el-tooltip content="AI 精修本题" placement="top">
+                                <button
+                                  type="button"
+                                  aria-label="AI 精修本题"
+                                  class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-brand-600 hover:bg-brand-50"
+                                  @click.stop="openAiRefineForSubQuestion(sec, item, sub, subIdx)"
+                                >
+                                  <deep-seek-icon :size="14" />
+                                </button>
+                              </el-tooltip>
+
                               <el-tooltip
                                 :content="sub.localMaterial ? '编辑此题前置阶段性材料' : '在此题前插入阶段性材料 / 图表'"
                                 placement="top"
@@ -3043,6 +3752,17 @@ onBeforeUnmount(() => {
                           <div
                             class="flex items-center gap-0.5 opacity-0 transition-opacity group-focus-within/q:opacity-100 group-hover/q:opacity-100 [@media(hover:none)]:opacity-100"
                           >
+                            <el-tooltip content="AI 精修本题" placement="top">
+                              <button
+                                type="button"
+                                aria-label="AI 精修本题"
+                                class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-brand-600 hover:bg-brand-50"
+                                @click.stop="openAiRefineForStandalone(sec, item)"
+                              >
+                                <deep-seek-icon :size="14" />
+                              </button>
+                            </el-tooltip>
+
                             <el-tooltip
                               :content="item.question?.localMaterial ? '编辑此题前置材料' : '在此题前插入阶段性材料 / 图表'"
                               placement="top"
@@ -3169,16 +3889,26 @@ onBeforeUnmount(() => {
                         <chevron-up v-if="item.outlineExpanded" :size="13" aria-hidden="true" />
                         <chevron-down v-else :size="13" aria-hidden="true" />
                       </button>
-                      <button
-                        v-else
-                        type="button"
-                        title="查看 / 编辑原题"
-                        aria-label="查看或编辑原题"
-                        class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-slate-400 hover:bg-slate-200/60 hover:text-slate-700"
-                        @click="openQuestionDetail(item.question, 'edit')"
-                      >
-                        <square-pen :size="13" aria-hidden="true" />
-                      </button>
+                      <template v-else>
+                        <button
+                          type="button"
+                          title="AI 精修此题"
+                          aria-label="AI 精修此题"
+                          class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-brand-600 hover:bg-brand-50"
+                          @click="openAiRefineForStandalone(sec, item)"
+                        >
+                          <deep-seek-icon :size="14" />
+                        </button>
+                        <button
+                          type="button"
+                          title="查看 / 编辑原题"
+                          aria-label="查看或编辑原题"
+                          class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-slate-400 hover:bg-slate-200/60 hover:text-slate-700"
+                          @click="openQuestionDetail(item.question, 'edit')"
+                        >
+                          <square-pen :size="13" aria-hidden="true" />
+                        </button>
+                      </template>
 
                       <template v-if="!isPaperReadonly">
                         <button
@@ -3248,6 +3978,15 @@ onBeforeUnmount(() => {
                           @update:model-value="(val: number | undefined) => handleSubScoreChange(item, getSubSlotKey(sub), val)"
                         />
                         <span v-else class="font-mono text-slate-500 tabular-nums">{{ getSubScore(item, sub) }} 分</span>
+                        <button
+                          type="button"
+                          title="AI 精修此题"
+                          aria-label="AI 精修此题"
+                          class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-brand-600 hover:bg-brand-50"
+                          @click="openAiRefineForSubQuestion(sec, item, sub, subIdx)"
+                        >
+                          <deep-seek-icon :size="13" />
+                        </button>
                         <button
                           type="button"
                           title="编辑此题"
@@ -3341,6 +4080,39 @@ onBeforeUnmount(() => {
       </section>
     </div>
 
+    <!-- 右下角悬浮 DeepSeek 命题助手圆钮（挂入全局浮动栈，与“回到顶部”中轴对齐且底部零留白） -->
+    <teleport to="#floating-action-slot">
+      <transition name="fade">
+        <el-tooltip
+          v-if="currentPaper && !chatDrawerVisible"
+          content="DeepSeek 命题助手"
+          placement="left"
+        >
+          <button
+            type="button"
+            aria-label="打开 DeepSeek 命题助手"
+            class="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-[#4D6BFE]/25 bg-white/95 shadow-lg shadow-[#4D6BFE]/15 backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:border-[#4D6BFE]/60 hover:bg-white hover:shadow-xl hover:shadow-[#4D6BFE]/25 active:scale-95"
+            @click="chatDrawerVisible = true"
+          >
+            <deep-seek-icon :size="22" />
+          </button>
+        </el-tooltip>
+      </transition>
+    </teleport>
+
+    <!-- 右侧可折叠、可拖拽宽度的 AI 命题助手抽屉 -->
+    <paper-chat-drawer
+      ref="chatDrawerRef"
+      v-model:visible="chatDrawerVisible"
+      v-model:focus-context="chatFocusContext"
+      :paper-id="selectedPaperId"
+      :paper-title="draftTitle || currentPaper?.title"
+      :readonly="isPaperReadonly"
+      :applying-proposal-ids="applyingProposalIds"
+      :resolve-proposal-snapshot="resolveProposalSnapshot"
+      @apply-proposal="handleApplyChatProposal"
+    />
+
     <!-- 右侧滑出式多维细目表体检抽屉 -->
     <el-drawer
       v-model="showSpecDrawer"
@@ -3408,7 +4180,17 @@ onBeforeUnmount(() => {
         </div>
 
         <div v-if="specTable?.alerts && specTable.alerts.length > 0" class="space-y-2">
-          <div class="text-xs font-bold text-slate-600">蓝图合规告警</div>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold text-slate-600">蓝图合规告警</span>
+            <button
+              type="button"
+              class="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-brand-200 bg-brand-50 px-2.5 py-1 text-[11px] font-semibold text-brand-700 transition-colors hover:border-brand-300 hover:bg-brand-100/70"
+              @click="handleDiagnoseSpecAlertsWithAi"
+            >
+              <deep-seek-icon :size="13" />
+              <span>交给 AI 诊断修复</span>
+            </button>
+          </div>
           <div
             v-for="(alert, aIdx) in specTable.alerts"
             :key="aIdx"
