@@ -2,6 +2,7 @@
 import MarkdownIt from 'markdown-it'
 import mk from '@traptitech/markdown-it-katex'
 import DOMPurify from 'dompurify'
+import { preprocessMarkdownForRender } from '@/utils/markdown'
 
 // 创建可复用的 Markdown 解析器单例，避免每个组件实例重复初始化开销
 const createMarkdownParser = (disableList: boolean) => {
@@ -60,9 +61,10 @@ const props = defineProps<{
 const themeClass = computed(() => (props.theme === 'black' ? 'prose-black' : 'prose-slate'))
 
 const htmlContent = computed(() => {
-  // 复用模块级解析器单例将 Markdown 转为原始 HTML
+  // 复用模块级解析器单例将 Markdown 转为原始 HTML（渲染前修复中文标点加粗与损坏 LaTeX 公式）
   const parser = props.disableList ? noListMd : defaultMd
-  const rawHtml = parser.render(props.content || '')
+  const prepared = preprocessMarkdownForRender(props.content || '')
+  const rawHtml = parser.render(prepared)
   // 使用 DOMPurify 进行清洗（严禁放行 iframe，仅保留安全链接属性 target/rel）
   return DOMPurify.sanitize(rawHtml, {
     ADD_ATTR: ['target', 'rel'],

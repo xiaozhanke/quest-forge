@@ -208,6 +208,31 @@ class PaperChatToolRegistryTest {
                 .containsKey("candidatePreview");
     }
 
+    @Test
+    void 工具参数中单反斜杠LaTeX命令自动补全转义且保留合法换行与双反斜杠() {
+        PaperCompositionVO comp = createComposition();
+        String rawArgsWithSingleBackslashLatex = """
+                {
+                  "targetPaperItemId": "11",
+                  "summary": "修复公式转义",
+                  "stem": "用$\\mathrm{Ca^{2+}}$和$\\frac{1}{2}\\times 10^{-4}$计算\\n第二行：$\\rightarrow \\beta$",
+                  "answer": "A",
+                  "analysis": "已正确转义的$\\\\mathrm{Na^+}$保持不变，未转义的$\\text{mol}$与$\\ce{H2O}$自动修复"
+                }
+                """;
+
+        PaperChatToolRegistry.ToolExecutionResult res = toolRegistry.execute(
+                100L, comp, PaperChatToolRegistry.TOOL_PROPOSE_UPDATE_QUESTION, rawArgsWithSingleBackslashLatex
+        );
+
+        assertThat(res.success()).isTrue();
+        assertThat(res.proposal()).isNotNull();
+        assertThat(res.proposal().payload().get("stem"))
+                .isEqualTo("用$\\mathrm{Ca^{2+}}$和$\\frac{1}{2}\\times 10^{-4}$计算\n第二行：$\\rightarrow \\beta$");
+        assertThat(res.proposal().payload().get("analysis"))
+                .isEqualTo("已正确转义的$\\mathrm{Na^+}$保持不变，未转义的$\\text{mol}$与$\\ce{H2O}$自动修复");
+    }
+
     private PaperCompositionVO createComposition() {
         PaperSectionVO sec = new PaperSectionVO();
         sec.setId(1L);

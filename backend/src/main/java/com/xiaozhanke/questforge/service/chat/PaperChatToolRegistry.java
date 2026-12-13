@@ -44,6 +44,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * 组卷 AI 命题助手工具注册表与安全执行器。
@@ -82,6 +83,14 @@ public class PaperChatToolRegistry {
     private static final int DEFAULT_SEARCH_LIMIT = 8;
     private static final int MAX_SEARCH_LIMIT = 8;
     private static final int PREVIEW_MAX_CHARS = 180;
+
+    /**
+     * 与合法 JSON 转义字母（b/f/n/r/t）冲突的常见 LaTeX 命令前缀，用于修复工具参数中的单反斜杠漏转义
+     */
+    private static final Pattern COLLIDING_LATEX_CMD_PATTERN = Pattern.compile(
+            "^(?:frac|forall|flat|text|textbf|textit|times|theta|triangle|tfrac|tau|tan|to"
+                    + "|rightarrow|right|rho|rm|beta|begin|bar|boxed|big|binom|neq|nabla|nu)(?![a-zA-Z])"
+    );
 
     private static final List<String> QUESTION_TYPE_ENUM = List.of(
             "SINGLE_CHOICE", "MULTIPLE_CHOICE", "TRUE_FALSE",
@@ -162,7 +171,7 @@ public class PaperChatToolRegistry {
         JsonNode args;
         try {
             args = StringUtils.hasText(rawArgumentsJson)
-                    ? objectMapper.readTree(rawArgumentsJson)
+                    ? objectMapper.readTree(repairLatexEscapesInRawJson(rawArgumentsJson))
                     : objectMapper.createObjectNode();
         } catch (JacksonException ex) {
             log.warn("工具调用参数 JSON 解析失败: [toolName={}, error={}]", toolName, ex.getMessage());
@@ -1213,6 +1222,84 @@ public class PaperChatToolRegistry {
             return singleLine;
         }
         return singleLine.substring(0, maxLength) + "...";
+    }
+
+    /**
+     * 修复模型在工具 JSON 字符串参数中漏写双反斜杠的 LaTeX 命令（如 {@code \mathrm{Ca^{2+}}}、
+     * {@code \frac{1}{2}}、{@code \times}），避免 JSON 解析报错或误解析为 ASCII 控制字符。
+     *
+     * <p>严格遵循 RFC 8259：保留合法的引号、反斜杠、斜杠、Unicode 十六进制转义及普通控制符转义，
+     * 仅对非法转义（如 {@code \m}、{@code \c}）和明确命中 LaTeX 命令前缀的转义补全为双反斜杠。</p>
+     */
+    static String repairLatexEscapesInRawJson(String rawJson) {
+        if (!StringUtils.hasText(rawJson) || rawJson.indexOf('\\') < 0) {
+            return rawJson;
+        }
+        StringBuilder sb = new StringBuilder(rawJson.length() + 16);
+        boolean inString = false;
+        int len = rawJson.length();
+        for (int i = 0; i < len; i++) {
+            char c = rawJson.charAt(i);
+            if (!inString) {
+                sb.append(c);
+                if (c == '"') {
+                    inString = true;
+                }
+                continue;
+            }
+            if (c == '"') {
+                inString = false;
+                sb.append(c);
+                continue;
+            }
+            if (c == '\\' && i + 1 < len) {
+                char next = rawJson.charAt(i + 1);
+                if (isAlwaysValidJsonEscape(rawJson, i + 1, next)) {
+                    sb.append(c).append(next);
+                    i++;
+                    continue;
+                }
+                if (isControlEscapeChar(next)) {
+                    String tail = rawJson.substring(i + 1, Math.min(len, i + 16));
+                    if (COLLIDING_LATEX_CMD_PATTERN.matcher(tail).find()) {
+                        sb.append("\\\\").append(next);
+                    } else {
+                        sb.append(c).append(next);
+                    }
+                    i++;
+                    continue;
+                }
+                // 非法 JSON 转义字符（如 \m in \mathrm、\c in \ce），补全为双反斜杠
+                sb.append("\\\\").append(next);
+                i++;
+                continue;
+            }
+            sb.append(c);
+        }
+        return sb.toString();
+    }
+
+    private static boolean isAlwaysValidJsonEscape(String rawJson, int nextIdx, char next) {
+        if (next == '"' || next == '\\' || next == '/') {
+            return true;
+        }
+        if (next == 'u' && nextIdx + 4 < rawJson.length()) {
+            for (int k = 1; k <= 4; k++) {
+                char hex = rawJson.charAt(nextIdx + k);
+                boolean isHex = (hex >= '0' && hex <= '9')
+                        || (hex >= 'a' && hex <= 'f')
+                        || (hex >= 'A' && hex <= 'F');
+                if (!isHex) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private static boolean isControlEscapeChar(char ch) {
+        return ch == 'b' || ch == 'f' || ch == 'n' || ch == 'r' || ch == 't';
     }
 
     private String toJson(Object value) {
