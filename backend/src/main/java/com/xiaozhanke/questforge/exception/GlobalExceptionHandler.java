@@ -119,6 +119,33 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * 处理上游 LLM 客户端调用异常（保留 402/413/429/504 等精确状态码与友好中文提示；
+     * 上游 401 为个人模型 API Key 认证失败，降级为 HTTP 400 + LLM_AUTH_ERROR，避免前端误判平台 Session 过期强制登出）
+     *
+     * @param e LLM 客户端异常
+     * @return 错误响应
+     */
+    @ExceptionHandler(LlmClientException.class)
+    public ResponseEntity<RestErrorResponse> handleLlmClientException(LlmClientException e) {
+        if (e.getStatusCode() == HttpStatus.UNAUTHORIZED.value()) {
+            log.warn("LLM 凭证认证失败（已映射为 400 防止误踢平台会话）: [message={}]", e.getFriendlyMessage());
+            RestErrorResponse response = RestErrorResponse.of(
+                    HttpStatus.BAD_REQUEST.value(), "LLM_AUTH_ERROR", e.getFriendlyMessage()
+            );
+            return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
+        }
+        HttpStatus status = HttpStatus.resolve(e.getStatusCode());
+        if (status == null) {
+            status = HttpStatus.BAD_GATEWAY;
+        }
+        log.warn("LLM 客户端调用异常: [status={}, message={}]", status.value(), e.getFriendlyMessage());
+        RestErrorResponse response = RestErrorResponse.of(
+                status.value(), "LLM_CLIENT_ERROR", e.getFriendlyMessage()
+        );
+        return new ResponseEntity<>(response, status);
+    }
+
+    /**
      * 处理参数验证异常 (@RequestBody)
      *
      * @param e 参数验证异常
