@@ -11,7 +11,7 @@ Quest Forge（试题熔炉）是一套面向中学教研与教师群体的**试�
 为彻底解决初代架构中“前后端/AI 职责割裂、本地路径强耦合、一步黑盒解析不可校对、试卷与母题单表耦合无法复用”等问题，新版架构遵循以下 **5 项核心原则**：
 
 1. **单一业务与 LLM 编排大脑**：Java 后端（Spring Boot）是唯一的业务、领域模型、状态机与 LLM 编排中心；所有大模型调用、知识点树匹配与多维标注都在 Java 侧完成。
-2. **纯无状态文档 Worker**：Python 服务（`ai-service` / Doc Worker）剥离所有业务逻辑与 LLM 调用，收敛为纯粹、无状态的文档格式转换与排版引擎（MinerU / Pandoc / `python-docx`）。
+2. **纯无状态文档 Worker**：Python 服务（`doc-worker/`）剥离所有业务逻辑、重型本地 OCR（已移除 MinerU）与 LLM 调用，收敛为纯粹、无状态的文档格式转换与排版引擎（LibreOffice / `python-docx` / Chromium / Pandoc）。
 3. **人机协同的多阶段流水线**：将“原文件解析”与“AI 结构化拆题标注”解耦，把**试卷工坊 Markdown 人工校对**作为一等环节引入主链路，保证后续题库入库质量。
 4. **PostgreSQL 单库极简基础设施**：利用 PostgreSQL 关系约束、`JSONB`、递归 CTE 与全文检索能力同时承载结构化与半结构化数据，不引入 MongoDB；跨服务文件交互采用 HTTP 文件流与 ZIP 包，不引入 MinIO 等额外对象存储中间件。
 5. **安全边界收敛与可运维性**：采用有状态 Session + `HttpOnly` Cookie + Spring Session JDBC + `csrf.spa()` 统一安全架构，收窄内部接口暴露面，用 Flyway 管理数据库演进。
@@ -44,9 +44,9 @@ flowchart TB
     BE -->|"HTTP 文件流上传 + ZIP 拉取 (X-Internal-Token)"| Worker["Doc Worker (精简版 Python FastAPI)"]
 
     subgraph WorkerCore["Doc Worker 纯无状态职责"]
-        MinerU["MinerU (PDF -> MD + 图片)"]
-        Pandoc["Pandoc (DOCX -> MD + 图片)"]
-        Exporter["python-docx / PDF (标准三件套排版导出)"]
+        LibreOffice["LibreOffice (DOCX -> PDF 固定分页)"]
+        Pandoc["Pandoc (DOCX -> MD + 图片离线回退)"]
+        Exporter["python-docx / Chromium PDF (标准三件套排版导出)"]
     end
 
     Worker --- WorkerCore
@@ -57,17 +57,17 @@ flowchart TB
 | 模块 | 职责范围（应当做什么） | 明确禁止边界（不做什么） |
 | :--- | :--- | :--- |
 | **Frontend (`frontend/`)** | 用户交互、Session + CSRF 登录态管理、试卷上传与 SSE 进度展示、**试卷工坊 Markdown 校对编辑器**、题库多维检索、**细目表蓝图驱动组卷与实时校验** | 不直接调用外部 LLM API、不存储明文密钥 |
-| **Backend (`backend/`)** | Session + HttpOnly Cookie 认证授权、文件存储与鉴权分发、`PaperImportJob` 状态机、直接调用 LLM 完成结构化拆题与多维标注、母题/情境题组/试卷管理、细目表统计校验与三件套数据组装 | 不直接运行重型本地 PDF OCR（MinerU）或 Word 底层 XML/排版引擎 |
-| **Doc Worker (`ai-service/`)** | ① 接收 `.pdf`/`.docx` 文件流，异步转换输出 `content.md` 与 `images/*` 并打包 ZIP；② 接收结构化试卷 JSON，渲染导出符合上海 A4 规范的 Word/PDF | **不连数据库、不保存业务枚举、不接收用户 API Key、不调用 LLM、不在单例上保留任务状态** |
+| **Backend (`backend/`)** | Session + HttpOnly Cookie 认证授权、文件存储与鉴权分发、`PaperImportJob` 状态机、直接调用 LLM 完成结构化拆题与多维标注、母题/情境题组/试卷管理、细目表统计校验与三件套数据组装 | 不直接运行 Word 底层 XML/排版引擎或无头浏览器渲染 |
+| **Doc Worker (`doc-worker/`)** | ① 接收 `.docx` 文件流，经无头 LibreOffice 固定分页转为 `.pdf`（亦保留 Pandoc 异步解析回退）；② 接收结构化试卷 JSON，渲染导出符合上海 A4 规范的 Word/PDF | **不连数据库、不保存业务枚举、不接收用户 API Key、不调用 LLM、不引入重型本地 OCR、不在单例上保留任务状态** |
 
 ### 2.2 解析/导出适配层抽象与 DeepSeek OCR 多模态演进
 
 Backend 内部定义 `DocumentParser` 与 `DocumentExporter` 接口：
 * **默认解析链路（`app.parser.provider=deepseek-ocr`）**：由 `DeepSeekOcrDocumentParser` 承担主解析：
-  * `.docx` 先经 `ai-service` 无头 LibreOffice 接口（`POST /api/v1/convert/docx-to-pdf`）固定分页转为 `.pdf`；
+  * `.docx` 先经 `doc-worker` 无头 LibreOffice 接口（`POST /api/v1/convert/docx-to-pdf`）固定分页转为 `.pdf`；
   * PDF 字节流直连 DeepSeek 独立 OCR API（`POST /v1/tools/ocr`，`purpose=rich_layout_recognition`，复用用户个人级加密凭证解密后的 API Key），获取按真实视觉版面排序的文本与归一化 `[0..1000]` 坐标；
-  * Java 侧通过 Apache PDFBox（`PdfRegionCropper`）按需渲染含图页面并精准裁切插图落盘为 `/api/files/{fileId}`，彻底根治 Pandoc/MinerU 的图文错位与格式失真。
-* **本地离线回退（`app.parser.provider=doc-worker`）**：保留 `RemoteDocWorkerParser` 对接 `ai-service` MinerU/Pandoc，作为无公网或离线环境的切换回退。
+  * Java 侧通过 Apache PDFBox（`PdfRegionCropper`）按需渲染含图页面并精准裁切插图落盘为 `/api/files/{fileId}`，彻底根治纯文本/规则解析的图文错位与格式失真。
+* **本地离线回退（`app.parser.provider=doc-worker`）**：保留 `RemoteDocWorkerParser` 对接 `doc-worker` Pandoc（支持 DOCX 离线转换）；本地 PDF 解析（原 MinerU）已彻底移除，PDF 解析统一走 DeepSeek OCR 流水线。
 * **阶段 3 多模态拆题升级**：`DeepSeekLlmClient` 升级为 `deepseek-flash` + Responses API（`POST /responses`），支持 `text.format.json_schema` 强约束、思考模式强度控制，并自动附带校对稿中的 `/api/files/{id}` 插图执行**带图整卷结构化拆题**（1M 上下文窗口内免切块，彻底避免腰斩上海真实情境综合大题）。
 
 ---
@@ -228,11 +228,12 @@ erDiagram
 
 ### 5.2 Backend ↔ Doc Worker 通信契约
 
-Doc Worker 对内提供标准 REST 接口，所有请求必须在 Header 携带 `X-Internal-Token`（双方共享密钥校验），且在 Worker 侧使用 `asyncio.Semaphore` 限制 MinerU 并发数，防止并发 OOM：
+Doc Worker 对内提供标准 REST 接口，所有请求必须在 Header 携带 `X-Internal-Token`（双方共享密钥校验），且在 Worker 侧使用 `asyncio.Semaphore` 限制文档转换并发数，防止并发资源耗尽：
 
 | 方向与端点 | 请求体 / 参数 | 响应体 / 行为 |
 | :--- | :--- | :--- |
-| `POST /api/v1/tasks/parse` | `multipart/form-data`: `file` (二进制流), `file_type` (`pdf`/`docx`), `options` | 立即返回 `202 Accepted` + `{"taskId": "..."}`；Worker 写入独立临时目录后入队处理 |
+| `POST /api/v1/convert/docx-to-pdf` | `multipart/form-data`: `file` (`.docx` 二进制流) | 经无头 LibreOffice 固定分页转成 `.pdf` 并直接返回 `application/pdf` 字节流 |
+| `POST /api/v1/tasks/parse` | `multipart/form-data`: `file` (二进制流), `file_type` (`docx`), `options` | 立即返回 `202 Accepted` + `{"taskId": "..."}`；Worker 写入独立临时目录后入队处理 |
 | `GET /api/v1/tasks/{taskId}` | 路径参数 `taskId` | 返回 `{"taskId": "...", "status": "PROCESSING", "progress": 60, "error": null}` |
 | `GET /api/v1/tasks/{taskId}/result` | 路径参数 `taskId` | 返回 `application/zip` 二进制流，包内固定包含 `content.md`（图片引用均为相对路径 `images/xxx.png`）与 `images/` 目录 |
 | `DELETE /api/v1/tasks/{taskId}` | 路径参数 `taskId` | Java 消费完 ZIP 后调用，通知 Worker 立即清理本次任务的临时工作目录 |
@@ -270,7 +271,7 @@ Doc Worker 对内提供标准 REST 接口，所有请求必须在 Header 携带 
 * 加密存储 `UserAiCredential`，收窄 `/api/files/**` 鉴权并清理不再使用的 `/api/webhook/**` 放行。
 
 ### Phase 2：文档 Worker 解耦与 Markdown 校对闭环
-* 重构 `ai-service/`：剥离 `llm_service.py` 与旧的回调/业务 Schema，修复 `MineruService._images_dir` 并发竞态，提供纯无状态的 `/api/v1/tasks/parse` + ZIP 结果包接口与并发信号量控制。
+* 重构并更名为 `doc-worker/`（原 `ai-service/`）：剥离 `llm_service.py`、旧回调/业务 Schema 与重型 MinerU 依赖，提供纯无状态的格式转换、排版导出及 DOCX 异步解析 ZIP 结果包接口与并发信号量控制。
 * Backend 落地 `paper_import_job` 与 `DocumentParser` 适配层（HTTP 文件流提交、轮询/SSE 进度、ZIP 解压与图片 URL 替换）。
 * 打通前端 [试卷工坊](./frontend/src/views/studio/index.vue) 与 `ImportJob`：支持从上传列表进入工坊加载 `raw_markdown`、实时编辑并保存 `edited_markdown`。
 

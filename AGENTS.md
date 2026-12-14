@@ -25,7 +25,7 @@
 
 * **基础设施与安全**：`PostgreSQL + Flyway (V1～V7)`、`ddl-auto: validate`、PostgreSQL 独立测试库（`quest_forge_test`，`test` profile）、有状态 Session + `HttpOnly` Cookie（`QUEST_FORGE_SESSION`）+ Spring Session JDBC（PostgreSQL 持久化 `SPRING_SESSION` / `SPRING_SESSION_ATTRIBUTES`）+ `csrf.spa()`（`XSRF-TOKEN` / `X-XSRF-TOKEN`）、用户状态/权限变更实时踢出活跃会话、`FileStorage`/`LocalFileStorage` 固定目录分片、AES-256-GCM 加密存储 `UserAiCredential`、收窄接口鉴权并由 `ArchitectureConstraintTest` (ArchUnit) 守卫分层与软删除。
 * **前后端解耦交付**：已解除前端构建产物打包入后端 `resources/static/` 的强绑定（`backend` 不再托管前端 SPA）；本地开发前端运行在 `http://localhost:5173/ui`，通过 Vite 代理（`/api`、`/swagger-ui`、`/v3/api-docs`）连接后端 `6060`。
-* **多阶段流水线与无状态 Worker**：`PaperImportJob` 状态机（`PENDING → PARSING_MD → MD_REVIEW → AI_STRUCTURING → COMPLETED/FAILED`）；默认由 `DeepSeekOcrDocumentParser`（DOCX 经 `ai-service` `POST /api/v1/convert/docx-to-pdf` 转 PDF → DeepSeek `/v1/tools/ocr` → Java PDFBox 坐标裁图）完成高保真解析（可通过 `app.parser.provider=doc-worker` 切回本地 Worker）；Java 后端 `service/llm/` 基于 `deepseek-flash` + Responses API（`POST /responses`、`json_schema` 与多模态 `input_image`）完成带图整卷结构化拆题与多维标注。
+* **多阶段流水线与无状态 Worker**：`PaperImportJob` 状态机（`PENDING → PARSING_MD → MD_REVIEW → AI_STRUCTURING → COMPLETED/FAILED`）；默认由 `DeepSeekOcrDocumentParser`（DOCX 经 `doc-worker` `POST /api/v1/convert/docx-to-pdf` 转 PDF → DeepSeek `/v1/tools/ocr` → Java PDFBox 坐标裁图）完成高保真解析（DOCX 亦可通过 `app.parser.provider=doc-worker` 切回本地 Pandoc Worker）；Java 后端 `service/llm/` 基于 `deepseek-flash` + Responses API（`POST /responses`、`json_schema` 与多模态 `input_image`）完成带图整卷结构化拆题与多维标注。
 * **新版题库、组卷蓝图与三件套导出**：`QuestionGroup` / `Question` / `PaperItem` 解耦模型、`KnowledgePoint` 多对多与 `CoreCompetencyDict`、三审三校流转、`SpecificationTableService` 蓝图校验与三件套（试卷 `.docx` + 答案评分 `.docx` + 多维细目表 `.xlsx`）导出。
 * **旧版兼容提示**：原有 `Paper` / `PaperQuestion` 接口保留做兼容过渡，**新增能力一律基于新版模型开发**，禁止回退使用旧的本地路径回调或向 Python 侧引入 LLM/数据库依赖。
 
@@ -37,7 +37,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | **Backend** | `backend/` | **6060** | Spring Boot 4.2.0 / Java 21 / Spring Security 7.2 (Session + HttpOnly Cookie + SPA CSRF) / Spring Session JDBC / JPA / PostgreSQL / Flyway / ArchUnit / PMD | 唯一业务大脑、有状态认证与会话中心（`/api/auth/*`）、LLM 编排中心、细目表引擎、本地文件存储管理 |
 | **Frontend** | `frontend/` | **5173**（独立部署/反向代理 `/ui`） | Vue 3 / TypeScript / Vite / Element Plus / TailwindCSS v4 / Pinia / CodeMirror 6 | 独立部署 SPA：Session Cookie + CSRF 认证客户端、新版资源题库、试卷工坊（导入校对 + 细目表组卷与三件套导出）、试卷与系统管理 |
-| **Doc Worker** | `ai-service/` | **6061** | FastAPI / LibreOffice（DOCX→PDF）/ `python-docx`（导出） / MinerU & Pandoc（离线回退） | 纯无状态文档 I/O Worker（DOCX 无头固定分页转 PDF；结构化 JSON 导出上海 A4 标准 `.docx`；保留异步解析回退） |
+| **Doc Worker** | `doc-worker/` | **6061** | FastAPI / LibreOffice（DOCX→PDF）/ `python-docx` & Chromium（导出） / Pandoc（DOCX 离线回退） | 纯无状态文档 I/O Worker（DOCX 无头固定分页转 PDF；结构化 JSON 导出上海 A4 标准 `.docx`/`.pdf`；保留 DOCX 异步解析回退） |
 
 ### 常用开发与验收命令
 
@@ -60,7 +60,7 @@ npm run type-check              # vue-tsc 类型检查
 npm run lint                    # ESLint 检查与修复
 npm run build                   # 类型检查 + 生产构建
 
-# Doc Worker（在 ai-service/ 目录下执行）
+# Doc Worker（在 doc-worker/ 目录下执行）
 source .venv/bin/activate
 uvicorn app.main:app --host 0.0.0.0 --port 6061 --reload
 .venv/bin/python -m unittest discover -s tests -v
@@ -81,6 +81,6 @@ uvicorn app.main:app --host 0.0.0.0 --port 6061 --reload
 * **自动生成类型文件**：`frontend/types/auto-imports.d.ts` 与 `frontend/types/components.d.ts` 由 Vite 插件自动生成，**禁止手动编辑**。
 * **API 与枚举对齐**：请求统一走 `src/utils/request.ts`，业务枚举与接口契约须与后端及 [docs/domain-standards.md](./docs/domain-standards.md) 保持一致。
 
-### 5.3 文档 Worker（`ai-service/`）
+### 5.3 文档 Worker（`doc-worker/`）
 * **严格无状态**：严禁在模块级单例或全局对象上保存任务级可变状态（如临时图片目录路径），避免并发解析产生目录覆盖竞态。
 * **零业务耦合**：不直连数据库、不维护领域枚举映射、不接收或读取任何 LLM API Key、不主动调用大模型；所有输入输出均通过受控的 HTTP 文件流 / ZIP 结果包与 `X-Internal-Token` 校验完成。

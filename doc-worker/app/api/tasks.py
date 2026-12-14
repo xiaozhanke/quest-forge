@@ -34,7 +34,7 @@ def _resolve_file_type(filename: Optional[str], file_type: Optional[str]) -> str
     if ext and ext not in SUPPORTED_FILE_TYPES:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"不支持的文件扩展名: .{ext}，仅支持 .pdf / .docx",
+            detail=f"不支持的文件扩展名: .{ext}，当前仅支持 .docx（PDF 解析请使用后端 OCR 流水线）",
         )
 
     normalized_type = (file_type or "").strip().lower().lstrip(".")
@@ -42,7 +42,7 @@ def _resolve_file_type(filename: Optional[str], file_type: Optional[str]) -> str
     if resolved not in SUPPORTED_FILE_TYPES:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"不支持的 file_type: {file_type or '空'}，仅支持 pdf / docx",
+            detail=f"不支持的 file_type: {file_type or '空'}，当前仅支持 docx",
         )
 
     if ext and normalized_type and ext != normalized_type:

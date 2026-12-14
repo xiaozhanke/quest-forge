@@ -40,11 +40,11 @@ class TestStatelessConcurrency(unittest.IsolatedAsyncioTestCase):
         manager = TaskManager(
             max_concurrency=2,
             work_root=self.temp_dir,
-            pdf_parser=isolated_parser,
+            docx_parser=isolated_parser,
         )
 
-        task_a = await manager.submit_task(b"TASK_ALPHA", "same_name.pdf", "pdf")
-        task_b = await manager.submit_task(b"TASK_BETA", "same_name.pdf", "pdf")
+        task_a = await manager.submit_task(b"TASK_ALPHA", "same_name.docx", "docx")
+        task_b = await manager.submit_task(b"TASK_BETA", "same_name.docx", "docx")
 
         # 等待两个任务完成
         for tid in (task_a, task_b):

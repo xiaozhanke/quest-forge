@@ -21,7 +21,7 @@ exclude:
       - frontend/types/components.d.ts
       - frontend/dist
       - backend/target
-      - ai-service/.venv
+      - doc-worker/.venv
 
 projectJDK: "21"
 

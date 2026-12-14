@@ -14,7 +14,6 @@ from weakref import WeakKeyDictionary
 
 from app.schemas.task import TaskStatus
 from app.services.markdown_utils import collect_images_to_dir, normalize_markdown_image_paths
-from app.services.mineru_service import MineruService
 from app.services.pandoc_service import PandocService
 
 logger = logging.getLogger(__name__)
@@ -22,7 +21,7 @@ logger = logging.getLogger(__name__)
 ParserResult = tuple[str, Path]
 ParserFn = Callable[[str, str], Union[ParserResult, Awaitable[ParserResult]]]
 
-SUPPORTED_FILE_TYPES = {"pdf", "docx"}
+SUPPORTED_FILE_TYPES = {"docx"}
 
 
 class TaskNotFoundError(KeyError):
@@ -38,8 +37,8 @@ def _default_work_root() -> Path:
     configured = os.getenv("WORKER_TMP_DIR")
     if configured:
         return Path(configured)
-    ai_service_root = Path(__file__).resolve().parent.parent.parent
-    return ai_service_root / ".tmp"
+    doc_worker_root = Path(__file__).resolve().parent.parent.parent
+    return doc_worker_root / ".tmp"
 
 
 def _default_max_concurrency() -> int:
@@ -72,7 +71,6 @@ class TaskManager:
         self,
         max_concurrency: Optional[int] = None,
         work_root: Optional[Path | str] = None,
-        pdf_parser: Optional[ParserFn] = None,
         docx_parser: Optional[ParserFn] = None,
     ) -> None:
         self._max_concurrency = (
@@ -81,7 +79,6 @@ class TaskManager:
             else _default_max_concurrency()
         )
         self._work_root = Path(work_root) if work_root is not None else _default_work_root()
-        self._pdf_parser = pdf_parser
         self._docx_parser = docx_parser
         self._tasks: dict[str, TaskRecord] = {}
         # 按运行中事件循环懒创建信号量，避免跨测试事件循环绑定冲突
@@ -101,12 +98,9 @@ class TaskManager:
 
     def set_parsers(
         self,
-        pdf_parser: Optional[ParserFn] = None,
         docx_parser: Optional[ParserFn] = None,
     ) -> None:
         """动态替换解析器函数（主要用于测试注入）。"""
-        if pdf_parser is not None:
-            self._pdf_parser = pdf_parser
         if docx_parser is not None:
             self._docx_parser = docx_parser
 
@@ -121,8 +115,6 @@ class TaskManager:
 
     def _resolve_parser(self, file_type: str) -> ParserFn:
         """根据文件类型选择无状态解析器。"""
-        if file_type == "pdf":
-            return self._pdf_parser or MineruService().convert_pdf_to_markdown
         if file_type == "docx":
             return self._docx_parser or PandocService().convert_docx_to_markdown
         raise ValueError(f"不支持的文件类型: {file_type}")

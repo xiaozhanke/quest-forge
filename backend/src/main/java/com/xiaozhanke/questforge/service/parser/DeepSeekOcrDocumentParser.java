@@ -37,7 +37,7 @@ import java.util.function.BiConsumer;
 import com.xiaozhanke.questforge.config.properties.DocWorkerProperties;
 
 /**
- * 基于 DeepSeek 独立 OCR API + ai-service LibreOffice DOCX 转 PDF + Java PDFBox 坐标裁图的文档解析实现。
+ * 基于 DeepSeek 独立 OCR API + doc-worker LibreOffice DOCX 转 PDF + Java PDFBox 坐标裁图的文档解析实现。
  *
  * <p>严格无状态、零凭证实体依赖（仅通过方法参数接收已解密的个人级 {@code apiKey}），
  * 解决本地 Python/Pandoc 方案在复杂版面与浮动图片上的错位和格式失真问题。</p>
@@ -205,14 +205,14 @@ public class DeepSeekOcrDocumentParser implements DocumentParser {
         } catch (RestClientResponseException ex) {
             int status = ex.getStatusCode().value();
             if (status == 503) {
-                throw new BusinessException("DOCX 排版服务不可用：ai-service 未检测到 LibreOffice，请先安装或直接上传 PDF 试卷");
+                throw new BusinessException("DOCX 排版服务不可用：doc-worker 未检测到 LibreOffice，请先安装或直接上传 PDF 试卷");
             }
             if (status == 504) {
                 throw new BusinessException("DOCX 转 PDF 处理超时，请检查文件是否过大或稍后重试");
             }
             throw new BusinessException("DOCX 转 PDF 失败（状态码 " + status + "）：" + ex.getResponseBodyAsString(), ex);
         } catch (ResourceAccessException ex) {
-            throw new BusinessException("无法连接 Doc Worker 服务执行 DOCX 转 PDF，请确认 ai-service 已启动", ex);
+            throw new BusinessException("无法连接 Doc Worker 服务执行 DOCX 转 PDF，请确认 doc-worker 已启动", ex);
         }
     }
 

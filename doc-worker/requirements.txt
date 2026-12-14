@@ -8,4 +8,4 @@ lxml
 python-multipart
 loguru
 python-dotenv
-mineru[all]
+markdown-it-py

@@ -26,21 +26,6 @@ _PNG_1X1_BYTES = (
 )
 
 
-async def _mock_pdf_parser(file_path: str, output_dir: str) -> tuple[str, Path]:
-    """模拟 MinerU PDF 解析：产出相对路径图片与本地图片文件。"""
-    out = Path(output_dir)
-    img_dir = out / "hybrid_ocr" / "images"
-    img_dir.mkdir(parents=True, exist_ok=True)
-    (img_dir / "fig_pdf_1.png").write_bytes(_PNG_1X1_BYTES)
-
-    md = (
-        "# 模拟 PDF 试卷\n\n"
-        "1. 观察下图完成填空：\n\n"
-        "![题图1](/tmp/abs/ignored/fig_pdf_1.png)\n"
-    )
-    return md, img_dir
-
-
 async def _mock_docx_parser(file_path: str, output_dir: str) -> tuple[str, Path]:
     """模拟 Pandoc DOCX 解析：产出图片与伪路径用于验证统一归集。"""
     out = Path(output_dir)
@@ -70,7 +55,6 @@ class TestWorkerApi(unittest.TestCase):
         self.manager = TaskManager(
             max_concurrency=2,
             work_root=self.temp_dir,
-            pdf_parser=_mock_pdf_parser,
             docx_parser=_mock_docx_parser,
         )
         app.state.task_manager = self.manager
@@ -96,17 +80,17 @@ class TestWorkerApi(unittest.TestCase):
 
     def test_internal_token_authentication(self) -> None:
         """验证缺失/错误 X-Internal-Token 被拒绝，以及环境变量覆盖生效。"""
-        files = {"file": ("paper.pdf", b"%PDF-1.4 mock", "application/pdf")}
+        files = {"file": ("paper.docx", b"PK\x03\x04 mock", "application/octet-stream")}
 
         # 缺失 Token -> 401
-        resp_missing = self.client.post("/api/v1/tasks/parse", files=files, data={"file_type": "pdf"})
+        resp_missing = self.client.post("/api/v1/tasks/parse", files=files, data={"file_type": "docx"})
         self.assertEqual(resp_missing.status_code, 401)
 
         # 错误 Token -> 403
         resp_wrong = self.client.post(
             "/api/v1/tasks/parse",
             files=files,
-            data={"file_type": "pdf"},
+            data={"file_type": "docx"},
             headers={"X-Internal-Token": "wrong-token"},
         )
         self.assertEqual(resp_wrong.status_code, 403)
@@ -130,7 +114,15 @@ class TestWorkerApi(unittest.TestCase):
                 os.environ["INTERNAL_TOKEN"] = old_token
 
     def test_unsupported_extension_returns_400(self) -> None:
-        """不支持的扩展名或空文件应返回 400。"""
+        """不支持的扩展名（含已移除的本地 PDF 解析）或空文件应返回 400。"""
+        resp_pdf = self.client.post(
+            "/api/v1/tasks/parse",
+            files={"file": ("paper.pdf", b"%PDF-1.4", "application/pdf")},
+            data={"file_type": "pdf"},
+            headers=self.headers,
+        )
+        self.assertEqual(resp_pdf.status_code, 400)
+
         resp_txt = self.client.post(
             "/api/v1/tasks/parse",
             files={"file": ("notes.txt", b"hello", "text/plain")},
@@ -142,74 +134,66 @@ class TestWorkerApi(unittest.TestCase):
         resp_mismatch = self.client.post(
             "/api/v1/tasks/parse",
             files={"file": ("notes.txt", b"hello", "text/plain")},
-            data={"file_type": "pdf"},
+            data={"file_type": "docx"},
             headers=self.headers,
         )
         self.assertEqual(resp_mismatch.status_code, 400)
 
         resp_empty = self.client.post(
             "/api/v1/tasks/parse",
-            files={"file": ("empty.pdf", b"", "application/pdf")},
-            data={"file_type": "pdf"},
+            files={"file": ("empty.docx", b"", "application/octet-stream")},
+            data={"file_type": "docx"},
             headers=self.headers,
         )
         self.assertEqual(resp_empty.status_code, 400)
 
-    def test_pdf_and_docx_full_lifecycle_and_zip_contract(self) -> None:
-        """测试上传 .pdf / .docx -> 轮询状态 -> 拉取 ZIP 解压校验 -> DELETE 清理。"""
-        cases = [
-            ("sample.pdf", b"%PDF-1.4 fake", "pdf", "fig_pdf_1.png"),
-            ("sample.docx", b"PK\x03\x04 fake", "docx", "fig_docx_1.png"),
-        ]
+    def test_docx_full_lifecycle_and_zip_contract(self) -> None:
+        """测试上传 .docx -> 轮询状态 -> 拉取 ZIP 解压校验 -> DELETE 清理。"""
+        submit_resp = self.client.post(
+            "/api/v1/tasks/parse",
+            files={"file": ("sample.docx", b"PK\x03\x04 fake", "application/octet-stream")},
+            data={"file_type": "docx"},
+            headers=self.headers,
+        )
+        self.assertEqual(submit_resp.status_code, 202)
+        task_id = submit_resp.json()["taskId"]
+        self.assertTrue(task_id)
 
-        for filename, content, file_type, expected_img in cases:
-            with self.subTest(file_type=file_type):
-                submit_resp = self.client.post(
-                    "/api/v1/tasks/parse",
-                    files={"file": (filename, content, "application/octet-stream")},
-                    data={"file_type": file_type},
-                    headers=self.headers,
-                )
-                self.assertEqual(submit_resp.status_code, 202)
-                task_id = submit_resp.json()["taskId"]
-                self.assertTrue(task_id)
+        status_payload = self._poll_until_terminal(task_id)
+        self.assertEqual(status_payload["status"], "COMPLETED")
+        self.assertEqual(status_payload["progress"], 100)
+        self.assertIsNone(status_payload["error"])
 
-                status_payload = self._poll_until_terminal(task_id)
-                self.assertEqual(status_payload["status"], "COMPLETED")
-                self.assertEqual(status_payload["progress"], 100)
-                self.assertIsNone(status_payload["error"])
+        # 拉取 ZIP 结果包
+        zip_resp = self.client.get(f"/api/v1/tasks/{task_id}/result", headers=self.headers)
+        self.assertEqual(zip_resp.status_code, 200)
+        self.assertIn("application/zip", zip_resp.headers.get("content-type", ""))
 
-                # 拉取 ZIP 结果包
-                zip_resp = self.client.get(f"/api/v1/tasks/{task_id}/result", headers=self.headers)
-                self.assertEqual(zip_resp.status_code, 200)
-                self.assertIn("application/zip", zip_resp.headers.get("content-type", ""))
+        with zipfile.ZipFile(io.BytesIO(zip_resp.content), "r") as zf:
+            names = zf.namelist()
+            self.assertIn("content.md", names)
+            self.assertIn("images/fig_docx_1.png", names)
 
-                with zipfile.ZipFile(io.BytesIO(zip_resp.content), "r") as zf:
-                    names = zf.namelist()
-                    self.assertIn("content.md", names)
-                    self.assertIn(f"images/{expected_img}", names)
+            md_text = zf.read("content.md").decode("utf-8")
+            self.assertIn("(images/fig_docx_1.png)", md_text)
+            self.assertNotIn("media/", md_text)
 
-                    md_text = zf.read("content.md").decode("utf-8")
-                    self.assertIn(f"(images/{expected_img})", md_text)
-                    self.assertNotIn("/tmp/abs/", md_text)
-                    self.assertNotIn("media/", md_text)
+            img_bytes = zf.read("images/fig_docx_1.png")
+            self.assertEqual(img_bytes, _PNG_1X1_BYTES)
 
-                    img_bytes = zf.read(f"images/{expected_img}")
-                    self.assertEqual(img_bytes, _PNG_1X1_BYTES)
+        # 清理前临时目录存在
+        task_dir = self.temp_dir / task_id
+        self.assertTrue(task_dir.exists())
 
-                # 清理前临时目录存在
-                task_dir = self.temp_dir / task_id
-                self.assertTrue(task_dir.exists())
+        # DELETE 显式清理
+        del_resp = self.client.delete(f"/api/v1/tasks/{task_id}", headers=self.headers)
+        self.assertEqual(del_resp.status_code, 200)
+        self.assertEqual(del_resp.json(), {"taskId": task_id, "deleted": True})
+        self.assertFalse(task_dir.exists())
 
-                # DELETE 显式清理
-                del_resp = self.client.delete(f"/api/v1/tasks/{task_id}", headers=self.headers)
-                self.assertEqual(del_resp.status_code, 200)
-                self.assertEqual(del_resp.json(), {"taskId": task_id, "deleted": True})
-                self.assertFalse(task_dir.exists())
-
-                # 清理后再次查询返回 404
-                after_del = self.client.get(f"/api/v1/tasks/{task_id}", headers=self.headers)
-                self.assertEqual(after_del.status_code, 404)
+        # 清理后再次查询返回 404
+        after_del = self.client.get(f"/api/v1/tasks/{task_id}", headers=self.headers)
+        self.assertEqual(after_del.status_code, 404)
 
     def test_result_before_completion_returns_409(self) -> None:
         """任务未完成时拉取结果应返回 409 Conflict。"""
@@ -242,12 +226,12 @@ class TestWorkerApi(unittest.TestCase):
 
     def test_failed_task_returns_failed_status_and_error_message(self) -> None:
         """解析异常分支应将状态置为 FAILED 并记录错误信息，拉取结果返回 409。"""
-        self.manager.set_parsers(pdf_parser=_failing_parser)
+        self.manager.set_parsers(docx_parser=_failing_parser)
 
         submit_resp = self.client.post(
             "/api/v1/tasks/parse",
-            files={"file": ("broken.pdf", b"%PDF-broken", "application/pdf")},
-            data={"file_type": "pdf"},
+            files={"file": ("broken.docx", b"PK\x03\x04 broken", "application/octet-stream")},
+            data={"file_type": "docx"},
             headers=self.headers,
         )
         self.assertEqual(submit_resp.status_code, 202)

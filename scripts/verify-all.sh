@@ -29,7 +29,7 @@ npm run build
 echo "=========================================="
 echo "3/3 Doc Worker 质量门禁（py_compile + AST 架构守卫 + unittest）"
 echo "=========================================="
-cd "$ROOT_DIR/ai-service"
+cd "$ROOT_DIR/doc-worker"
 PY_BIN=".venv/bin/python"
 if [ ! -x "$PY_BIN" ]; then
   PY_BIN="python3"

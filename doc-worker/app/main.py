@@ -25,7 +25,7 @@ app = FastAPI(
     version="2.0.0",
 )
 
-# 挂载路由，完整业务路径为 /api/v1/tasks/**
+# 挂载路由，完整业务路径包含 /api/v1/convert/**、/api/v1/export/** 与 /api/v1/tasks/**
 app.include_router(router, prefix="/api")
 
 
