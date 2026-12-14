@@ -1,14 +1,19 @@
 package com.xiaozhanke.questforge.security.user;
 
+import com.xiaozhanke.questforge.enums.UserRole;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.context.SecurityContextHolderStrategy;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Component;
 
+import java.util.Arrays;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * 认证信息的帮助类
@@ -69,6 +74,36 @@ public class AuthenticationHelper {
                 .filter(SecurityUser.class::isInstance)
                 .map(SecurityUser.class::cast)
                 .map(SecurityUser::getNickname);
+    }
+
+    /**
+     * 判断当前登录用户是否拥有指定角色中的任意一个
+     *
+     * @param roles 角色枚举列表
+     * @return 拥有任意角色返回 true
+     */
+    public boolean hasAnyRole(UserRole... roles) {
+        if (roles == null || roles.length == 0) {
+            return false;
+        }
+        Set<String> expectedAuthorities = Arrays.stream(roles)
+                .map(role -> "ROLE_" + role.getCode())
+                .collect(Collectors.toSet());
+        return getAuthentication()
+                .map(Authentication::getAuthorities)
+                .map(authorities -> authorities.stream()
+                        .map(GrantedAuthority::getAuthority)
+                        .anyMatch(expectedAuthorities::contains))
+                .orElse(false);
+    }
+
+    /**
+     * 判断当前用户是否具备全员工作台视图权限（管理员或教研员）
+     *
+     * @return 是管理员或教研员返回 true
+     */
+    public boolean isTeamOverviewViewer() {
+        return hasAnyRole(UserRole.ADMIN, UserRole.RESEARCHER);
     }
 
 }

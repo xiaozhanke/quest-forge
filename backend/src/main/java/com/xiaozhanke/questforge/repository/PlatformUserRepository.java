@@ -9,6 +9,8 @@ import org.springframework.lang.NonNull;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -26,6 +28,14 @@ public interface PlatformUserRepository extends BaseRepository<PlatformUser, Lon
      */
     @EntityGraph(attributePaths = {"roles"})
     Optional<PlatformUser> findByUsername(String username);
+
+    /**
+     * 批量按用户名集合查询用户基本信息（用于批量解析昵称，避免 N+1 查询）
+     *
+     * @param usernames 用户名集合
+     * @return 用户列表
+     */
+    List<PlatformUser> findByUsernameIn(Collection<String> usernames);
 
     /**
      * 根据 ID 查询用户
