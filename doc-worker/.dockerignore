@@ -1,0 +1,9 @@
+.venv/
+.tmp/
+.env
+.env.*
+tests/
+scripts/
+__pycache__/
+*.pyc
+.DS_Store

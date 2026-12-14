@@ -1,0 +1,96 @@
+name: quest-forge
+
+services:
+  postgres:
+    image: ${POSTGRES_IMAGE:-postgres:16-alpine}
+    container_name: quest-forge-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-quest_forge}
+      POSTGRES_USER: ${DB_USERNAME:-quest_forge}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?请在 .env 中配置 DB_PASSWORD}
+      TZ: Asia/Shanghai
+    volumes:
+      # Windows 上必须使用 Docker 命名卷存放 PostgreSQL 数据，避免 NTFS 权限冲突并获得最佳 I/O 性能
+      - quest_forge_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-quest_forge} -d ${DB_NAME:-quest_forge}"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    networks:
+      - quest-forge-net
+
+  doc-worker:
+    image: ${IMAGE_REGISTRY:-ghcr.io/xiaozhanke}/quest-forge-doc-worker:${IMAGE_TAG:-latest}
+    container_name: quest-forge-doc-worker
+    restart: unless-stopped
+    environment:
+      INTERNAL_TOKEN: ${DOC_WORKER_INTERNAL_TOKEN:?请在 .env 中配置 DOC_WORKER_INTERNAL_TOKEN}
+      TZ: Asia/Shanghai
+    # 给无头 Chromium 预留足够的共享内存，防止复杂试卷导出 PDF 时崩溃
+    shm_size: "512m"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:6061/health >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      start_period: 15s
+      retries: 5
+    networks:
+      - quest-forge-net
+
+  backend:
+    image: ${IMAGE_REGISTRY:-ghcr.io/xiaozhanke}/quest-forge-backend:${IMAGE_TAG:-latest}
+    container_name: quest-forge-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      doc-worker:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: pro
+      DB_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-quest_forge}
+      DB_USERNAME: ${DB_USERNAME:-quest_forge}
+      DB_PASSWORD: ${DB_PASSWORD:?请在 .env 中配置 DB_PASSWORD}
+      APP_CRYPTO_SECRET: ${APP_CRYPTO_SECRET:?请在 .env 中配置 APP_CRYPTO_SECRET}
+      DOC_WORKER_URL: http://doc-worker:6061
+      DOC_WORKER_INTERNAL_TOKEN: ${DOC_WORKER_INTERNAL_TOKEN:?请在 .env 中配置 DOC_WORKER_INTERNAL_TOKEN}
+      STORAGE_LOCAL_DIR: /var/lib/quest-forge/files
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:${APP_PORT:-8080}}
+      DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com}
+      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-flash}
+      TZ: Asia/Shanghai
+    volumes:
+      # 上传的试卷原件与 OCR 裁切插图直接挂载到宿主机目录，方便备份与持久化
+      - ./data/files:/var/lib/quest-forge/files
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:6060/api/auth/csrf >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      start_period: 45s
+      retries: 5
+    networks:
+      - quest-forge-net
+
+  frontend:
+    image: ${IMAGE_REGISTRY:-ghcr.io/xiaozhanke}/quest-forge-frontend:${IMAGE_TAG:-latest}
+    container_name: quest-forge-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      # 仅绑定本机回环地址 127.0.0.1，防止局域网其他设备访问
+      - "127.0.0.1:${APP_PORT:-8080}:80"
+    networks:
+      - quest-forge-net
+
+volumes:
+  quest_forge_pgdata:
+    name: quest_forge_pgdata
+
+networks:
+  quest-forge-net:
+    driver: bridge

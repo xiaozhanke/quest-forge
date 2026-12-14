@@ -30,9 +30,16 @@ Quest Forge 针对日常整理 Word/PDF 试卷、手动拆题录库和按考试�
 | `frontend/` | `5173` | Vue 3 / TypeScript / Vite / Element Plus / TailwindCSS v4 / Pinia | 独立部署 SPA（开发路径 `/ui`，代理 `/api` 至后端） |
 | `doc-worker/` | `6061` | Python 3.12 / FastAPI / `python-docx` / LibreOffice / Chromium | 纯无状态文档 I/O Worker（DOCX 转 PDF、Word/PDF 排版导出） |
 
-其余目录：`docker/postgres/` 为本地数据库初始化脚本，`docs/` 存放领域标准，`scripts/` 为质量门禁脚本。
+其余目录：`deploy/` 为 Docker 一键部署包与 Windows 快捷脚本，`docker/postgres/` 为本地数据库初始化脚本，`docs/` 存放领域标准，`scripts/` 为质量门禁脚本。
 
-## 本地启动
+## Docker 一键运行
+
+如果只想直接运行（无需在本机安装 Java、Node、Python、LibreOffice 和 Chromium），安装 Docker Desktop 后直接使用 [deploy/](./deploy/) 目录即可一键启动，镜像由 GitHub Actions 自动构建发布至 GHCR（支持 `linux/amd64` 与 `linux/arm64`）：
+
+- Windows 用户：复制 `deploy/` 目录后直接双击 `启动.bat`（自动生成本机随机密钥、启动容器并打开 `http://localhost:8080/ui`）；后续升级双击 `更新.bat`，数据库与上传文件均持久化保留。详细步骤见 [deploy/README.md](./deploy/README.md)。
+- macOS / Linux 用户：在 `deploy/` 目录下复制 `.env.example` 为 `.env` 并修改密钥后执行 `docker compose up -d`。
+
+## 本地开发启动
 
 ### 环境要求
 
@@ -90,6 +97,7 @@ npm run dev
 | `DOC_WORKER_URL` | `backend` | Doc Worker 地址（默认 `http://localhost:6061`） |
 | `DOC_WORKER_INTERNAL_TOKEN` / `INTERNAL_TOKEN` | `backend` / `doc-worker` | 两端内部通信共享密钥，需保持一致 |
 | `STORAGE_LOCAL_DIR` | `backend` | 上传试卷与裁切图片的本地存储根目录（默认 `./files`） |
+| `SESSION_COOKIE_SECURE` | `backend` | 生产配置下会话 Cookie 的 `Secure` 标志（默认 `true`，纯本地 `http://localhost` 时设为 `false`） |
 | `DEEPSEEK_BASE_URL` / `DEEPSEEK_MODEL` | `backend` | 模型接口地址与默认模型（默认 `https://api.deepseek.com` / `deepseek-flash`） |
 
 ## 验证与质量门禁

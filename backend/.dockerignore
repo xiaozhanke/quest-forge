@@ -1,0 +1,8 @@
+target/
+logs/
+files/
+config/
+.idea/
+*.iml
+.DS_Store
+HELP.md

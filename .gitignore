@@ -41,5 +41,8 @@ backend/config/jwt-*.pem
 doc-worker/.tmp/
 doc-worker/.venv/
 doc-worker/.env
+deploy/.env
+deploy/data/
+deploy/backups/
 **/__pycache__/
 *.pyc
