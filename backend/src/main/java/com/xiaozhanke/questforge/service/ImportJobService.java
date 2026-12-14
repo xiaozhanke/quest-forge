@@ -13,9 +13,13 @@ import com.xiaozhanke.questforge.model.entity.PlatformUser;
 import com.xiaozhanke.questforge.model.mapper.ImportJobMapper;
 import com.xiaozhanke.questforge.model.response.PageResult;
 import com.xiaozhanke.questforge.model.vo.ImportJobVO;
+import com.xiaozhanke.questforge.enums.WorkspaceBizType;
+import com.xiaozhanke.questforge.service.event.ImportJobChangedEvent;
+import com.xiaozhanke.questforge.service.event.WorkspaceActivityDeletedEvent;
 import com.xiaozhanke.questforge.service.llm.StructuringHandler;
 import com.xiaozhanke.questforge.service.parser.DocumentParser;
 import com.xiaozhanke.questforge.service.parser.ParsedDocument;
+import org.springframework.context.ApplicationEventPublisher;
 import com.xiaozhanke.questforge.repository.FileRecordRepository;
 import com.xiaozhanke.questforge.repository.PaperImportJobRepository;
 import com.xiaozhanke.questforge.repository.PlatformUserRepository;
@@ -75,6 +79,7 @@ public class ImportJobService {
     private final ImportJobMapper importJobMapper;
     private final ObjectProvider<StructuringHandler> structuringHandlerProvider;
     private final ObjectProvider<UserAiCredentialService> userAiCredentialServiceProvider;
+    private final ApplicationEventPublisher eventPublisher;
     private final Executor asyncExecutor;
     private final Map<Long, CopyOnWriteArrayList<SseEmitter>> jobEmitters = new ConcurrentHashMap<>();
     private final Map<Long, CompletableFuture<Void>> activeParseFutures = new ConcurrentHashMap<>();
@@ -88,10 +93,11 @@ public class ImportJobService {
                             DocumentParser documentParser,
                             ImportJobMapper importJobMapper,
                             ObjectProvider<StructuringHandler> structuringHandlerProvider,
-                            ObjectProvider<UserAiCredentialService> userAiCredentialServiceProvider) {
+                            ObjectProvider<UserAiCredentialService> userAiCredentialServiceProvider,
+                            ApplicationEventPublisher eventPublisher) {
         this(importJobRepository, fileStorageService, fileRecordRepository, platformUserRepository,
                 documentParser, importJobMapper, structuringHandlerProvider, userAiCredentialServiceProvider,
-                Executors.newVirtualThreadPerTaskExecutor());
+                eventPublisher, Executors.newVirtualThreadPerTaskExecutor());
     }
 
     /**
@@ -106,7 +112,24 @@ public class ImportJobService {
                      ObjectProvider<StructuringHandler> structuringHandlerProvider,
                      Executor asyncExecutor) {
         this(importJobRepository, fileStorageService, fileRecordRepository, platformUserRepository,
-                documentParser, importJobMapper, structuringHandlerProvider, null, asyncExecutor);
+                documentParser, importJobMapper, structuringHandlerProvider, null, null, asyncExecutor);
+    }
+
+    /**
+     * 兼容旧版 9 参数测试构造器
+     */
+    ImportJobService(PaperImportJobRepository importJobRepository,
+                     FileStorageService fileStorageService,
+                     FileRecordRepository fileRecordRepository,
+                     PlatformUserRepository platformUserRepository,
+                     DocumentParser documentParser,
+                     ImportJobMapper importJobMapper,
+                     ObjectProvider<StructuringHandler> structuringHandlerProvider,
+                     ObjectProvider<UserAiCredentialService> userAiCredentialServiceProvider,
+                     Executor asyncExecutor) {
+        this(importJobRepository, fileStorageService, fileRecordRepository, platformUserRepository,
+                documentParser, importJobMapper, structuringHandlerProvider, userAiCredentialServiceProvider,
+                null, asyncExecutor);
     }
 
     /**
@@ -120,6 +143,7 @@ public class ImportJobService {
                      ImportJobMapper importJobMapper,
                      ObjectProvider<StructuringHandler> structuringHandlerProvider,
                      ObjectProvider<UserAiCredentialService> userAiCredentialServiceProvider,
+                     ApplicationEventPublisher eventPublisher,
                      Executor asyncExecutor) {
         this.importJobRepository = importJobRepository;
         this.fileStorageService = fileStorageService;
@@ -129,6 +153,7 @@ public class ImportJobService {
         this.importJobMapper = importJobMapper;
         this.structuringHandlerProvider = structuringHandlerProvider;
         this.userAiCredentialServiceProvider = userAiCredentialServiceProvider;
+        this.eventPublisher = eventPublisher;
         this.asyncExecutor = asyncExecutor;
     }
 
@@ -159,6 +184,7 @@ public class ImportJobService {
 
         log.info("创建试卷导入任务: [jobId={}, fileId={}, fileType={}, filename={}]",
                 saved.getId(), sourceFileId, fileType, originalFilename);
+        publishJobChangedEvent(saved, originalFilename, true, false, false);
         scheduleParseAfterCommit(saved.getId());
         return enrichVo(importJobMapper.entityToVo(saved), originalFilename);
     }
@@ -272,6 +298,7 @@ public class ImportJobService {
         job.setErrorMessage(null);
         job = importJobRepository.save(job);
         emitStatusEvent(job);
+        publishJobChangedEvent(job, null, true, false, false);
 
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         asyncExecutor.execute(() -> {
@@ -335,6 +362,7 @@ public class ImportJobService {
             latest.setErrorMessage(null);
             PaperImportJob completed = importJobRepository.save(latest);
             emitStatusEvent(completed);
+            publishJobChangedEvent(completed, null, true, true, false);
             log.info("导入任务 AI 结构化完成: [jobId={}, generatedPaperId={}]", jobId, generatedPaperId);
         } catch (Exception e) {
             log.error("导入任务 AI 结构化失败: [jobId={}]", jobId, e);
@@ -346,6 +374,7 @@ public class ImportJobService {
                 failedJob.setErrorMessage(e.getMessage());
                 PaperImportJob saved = importJobRepository.save(failedJob);
                 emitStatusEvent(saved);
+                publishJobChangedEvent(saved, null, true, true, false);
             });
         } finally {
             activeStructuringFutures.remove(jobId, myFuture);
@@ -373,6 +402,7 @@ public class ImportJobService {
             job.setProgress(100);
             job.setErrorMessage(null);
             PaperImportJob saved = importJobRepository.save(job);
+            publishJobChangedEvent(saved, null, true, false, false);
             log.info("导入任务已恢复至待校对状态: [jobId={}]", id);
             return enrichVo(importJobMapper.entityToVo(saved), null);
         }
@@ -382,6 +412,7 @@ public class ImportJobService {
         job.setErrorMessage(null);
         job.setWorkerTaskId(null);
         PaperImportJob saved = importJobRepository.save(job);
+        publishJobChangedEvent(saved, null, true, false, false);
         scheduleParseAfterCommit(saved.getId());
         log.info("导入任务已重新提交 Doc Worker 解析: [jobId={}]", id);
         return enrichVo(importJobMapper.entityToVo(saved), null);
@@ -405,12 +436,13 @@ public class ImportJobService {
         job.setErrorMessage("任务已由用户手动取消");
         PaperImportJob saved = importJobRepository.save(job);
         emitStatusEvent(saved);
+        publishJobChangedEvent(saved, null, true, false, true);
         log.info("用户手动取消导入任务: [jobId={}]", id);
         return enrichVo(importJobMapper.entityToVo(saved), null);
     }
 
     /**
-     * 软删除导入任务记录（不删除已生成的试卷数据）
+     * 软删除导入任务记录（不删除已生成的试卷数据，同步清理对应工作台动态）
      *
      * @param id 任务 ID
      */
@@ -419,6 +451,13 @@ public class ImportJobService {
         PaperImportJob job = findJobOrThrow(id);
         closeAndClearEmitters(id);
         importJobRepository.delete(job);
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(new WorkspaceActivityDeletedEvent(
+                    WorkspaceBizType.IMPORT_JOB,
+                    List.of(id),
+                    job.getCreateUser()
+            ));
+        }
         log.info("删除导入任务记录完成: [jobId={}, status={}]", id, job.getStatus());
     }
 
@@ -474,6 +513,7 @@ public class ImportJobService {
             job.setErrorMessage(null);
             job = importJobRepository.save(job);
             emitStatusEvent(job);
+            publishJobChangedEvent(job, null, true, false, false);
 
             FileRecord fileRecord = fileStorageService.getFileRecord(job.getSourceFileId());
             Resource resource = fileStorageService.getFileResource(fileRecord);
@@ -500,6 +540,7 @@ public class ImportJobService {
             latest.setErrorMessage(null);
             PaperImportJob completed = importJobRepository.save(latest);
             emitStatusEvent(completed);
+            publishJobChangedEvent(completed, fileRecord.getOriginalName(), true, true, false);
             log.info("Doc Worker 解析完成，进入工坊校对阶段: [jobId={}, workerTaskId={}, images={}]",
                     jobId, parsed.workerTaskId(), parsed.imageFileIds().size());
         } catch (Exception e) {
@@ -512,6 +553,7 @@ public class ImportJobService {
                 failedJob.setErrorMessage(e.getMessage());
                 PaperImportJob saved = importJobRepository.save(failedJob);
                 emitStatusEvent(saved);
+                publishJobChangedEvent(saved, null, true, true, false);
             });
         } finally {
             activeParseFutures.remove(jobId, myFuture);
@@ -564,7 +606,39 @@ public class ImportJobService {
             }
             PaperImportJob saved = importJobRepository.save(job);
             emitStatusEvent(saved);
+            publishJobChangedEvent(saved, null, false, false, false);
         });
+    }
+
+    private void publishJobChangedEvent(PaperImportJob job,
+                                        String knownFileName,
+                                        boolean stateChanged,
+                                        boolean notifyUser,
+                                        boolean manualCancel) {
+        if (eventPublisher == null || job == null || job.getId() == null) {
+            return;
+        }
+        String fileName = knownFileName;
+        if (!StringUtils.hasText(fileName) && job.getSourceFileId() != null) {
+            fileName = fileRecordRepository.findById(job.getSourceFileId())
+                    .map(FileRecord::getOriginalName)
+                    .orElse(null);
+        }
+        eventPublisher.publishEvent(new ImportJobChangedEvent(
+                job.getId(),
+                job.getCreateUser(),
+                fileName,
+                job.getFileType(),
+                job.getStatus(),
+                job.getProgress(),
+                job.getErrorMessage(),
+                job.getGeneratedPaperId(),
+                job.getCreateTime(),
+                job.getUpdateTime(),
+                stateChanged,
+                notifyUser,
+                manualCancel
+        ));
     }
 
     private void scheduleParseAfterCommit(Long jobId) {

@@ -8,6 +8,7 @@ import com.xiaozhanke.questforge.model.vo.CsrfTokenVO;
 import com.xiaozhanke.questforge.model.vo.PlatformUserVO;
 import com.xiaozhanke.questforge.security.exception.AuthenticationErrorCode;
 import com.xiaozhanke.questforge.service.PlatformUserService;
+import com.xiaozhanke.questforge.service.notification.NotificationSseBroker;
 import com.xiaozhanke.questforge.security.user.AuthenticationHelper;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -59,6 +60,7 @@ public class AuthController {
     private final HttpSessionSecurityContextRepository securityContextRepository;
     private final PlatformUserService platformUserService;
     private final AuthenticationHelper authenticationHelper;
+    private final NotificationSseBroker notificationSseBroker;
     private final SecurityContextHolderStrategy securityContextHolderStrategy =
             SecurityContextHolder.getContextHolderStrategy();
 
@@ -160,11 +162,15 @@ public class AuthController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void logout(HttpServletRequest request, HttpServletResponse response) {
         Authentication authentication = securityContextHolderStrategy.getContext().getAuthentication();
+        String username = authentication != null ? authentication.getName() : null;
         SecurityContextLogoutHandler logoutHandler = new SecurityContextLogoutHandler();
         logoutHandler.setInvalidateHttpSession(true);
         logoutHandler.setClearAuthentication(true);
         logoutHandler.logout(request, response, authentication);
-        log.info("用户退出登录: [username={}]", authentication != null ? authentication.getName() : "anonymous");
+        if (username != null) {
+            notificationSseBroker.closeUserConnections(username);
+        }
+        log.info("用户退出登录: [username={}]", username != null ? username : "anonymous");
     }
 
     /**

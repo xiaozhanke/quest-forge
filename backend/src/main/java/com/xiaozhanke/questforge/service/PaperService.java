@@ -6,6 +6,11 @@ import tools.jackson.databind.ObjectMapper;
 import com.xiaozhanke.questforge.enums.PaperItemType;
 import com.xiaozhanke.questforge.enums.PaperSourceType;
 import com.xiaozhanke.questforge.enums.ReviewStatus;
+import com.xiaozhanke.questforge.enums.WorkspaceActivityType;
+import com.xiaozhanke.questforge.enums.WorkspaceBizType;
+import com.xiaozhanke.questforge.service.event.WorkspaceActivityDeletedEvent;
+import com.xiaozhanke.questforge.service.event.WorkspaceActivityEvent;
+import org.springframework.context.ApplicationEventPublisher;
 import com.xiaozhanke.questforge.exception.BusinessException;
 import com.xiaozhanke.questforge.exception.InvalidOperationException;
 import com.xiaozhanke.questforge.exception.ResourceNotFoundException;
@@ -88,6 +93,7 @@ public class PaperService {
     private final RegionService regionService;
     private final AuthenticationHelper authenticationHelper;
     private final ObjectMapper objectMapper;
+    private final ApplicationEventPublisher eventPublisher;
 
     /**
      * 手动创建试卷（支持直接从试题篮传入大题栏目与编排项）
@@ -103,6 +109,10 @@ public class PaperService {
         }
         Paper saved = paperRepository.save(paper);
         log.info("创建试卷成功: [paperId={}, title={}]", saved.getId(), saved.getTitle());
+        if (saved.getSourceType() == PaperSourceType.COMPOSED) {
+            publishPaperActivity(saved, WorkspaceActivityType.PAPER_CREATED, "新建组卷",
+                    StringUtils.hasText(saved.getTitle()) ? saved.getTitle() : "未命名试卷");
+        }
 
         if (dto.getSections() != null || dto.getItems() != null) {
             PaperItemsSaveDTO composition = new PaperItemsSaveDTO();
@@ -385,6 +395,30 @@ public class PaperService {
         return queryPaper(savedCopy.getId());
     }
 
+    private void publishPaperActivity(Paper paper, WorkspaceActivityType type, String title, String description) {
+        if (eventPublisher == null || paper == null || paper.getId() == null) {
+            return;
+        }
+        String actor = authenticationHelper != null
+                ? authenticationHelper.getCurrentUserName().orElse("system")
+                : "system";
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        metadata.put("paperId", String.valueOf(paper.getId()));
+        metadata.put("paperTitle", paper.getTitle() != null ? paper.getTitle() : "");
+        if (paper.getSubject() != null) {
+            metadata.put("subject", paper.getSubject().name());
+        }
+        eventPublisher.publishEvent(new WorkspaceActivityEvent(
+                actor,
+                type,
+                title,
+                description,
+                WorkspaceBizType.PAPER,
+                paper.getId(),
+                metadata
+        ));
+    }
+
     /**
      * 校验试卷是否允许在组卷工坊直接修改编排（上传原卷与已发布归档卷处于只读保护态）
      */
@@ -504,6 +538,14 @@ public class PaperService {
         paperSectionRepository.deleteByPaperIdIn(targetIds);
         paperRepository.deleteAllById(targetIds);
         clearImportJobPaperLinks(targetIds);
+        if (eventPublisher != null) {
+            String actor = authenticationHelper != null
+                    ? authenticationHelper.getCurrentUserName().orElse("system")
+                    : "system";
+            eventPublisher.publishEvent(new WorkspaceActivityDeletedEvent(
+                    WorkspaceBizType.PAPER, targetIds, actor
+            ));
+        }
 
         int deletedQuestionCount = 0;
         int preservedSharedCount = 0;

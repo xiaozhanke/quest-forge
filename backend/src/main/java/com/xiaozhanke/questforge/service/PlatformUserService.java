@@ -13,6 +13,7 @@ import com.xiaozhanke.questforge.model.response.PageResult;
 import com.xiaozhanke.questforge.model.vo.PlatformUserVO;
 import com.xiaozhanke.questforge.repository.PlatformUserRepository;
 import com.xiaozhanke.questforge.security.user.UserAuthorityCacheService;
+import com.xiaozhanke.questforge.service.notification.NotificationSseBroker;
 import com.xiaozhanke.questforge.security.user.AuthenticationHelper;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
@@ -54,6 +55,7 @@ public class PlatformUserService {
     private final PasswordEncoder passwordEncoder;
     private final AuthenticationHelper authenticationHelper;
     private final ObjectProvider<FindByIndexNameSessionRepository<? extends Session>> sessionRepositoryProvider;
+    private final ObjectProvider<NotificationSseBroker> notificationSseBrokerProvider;
     private final UserAuthorityCacheService userAuthorityCacheService;
 
     /**
@@ -296,6 +298,10 @@ public class PlatformUserService {
     public void evictUserSessions(String username) {
         if (!StringUtils.hasText(username)) {
             return;
+        }
+        NotificationSseBroker sseBroker = notificationSseBrokerProvider.getIfAvailable();
+        if (sseBroker != null) {
+            sseBroker.closeUserConnections(username);
         }
         FindByIndexNameSessionRepository<? extends Session> sessionRepository =
                 sessionRepositoryProvider.getIfAvailable();
