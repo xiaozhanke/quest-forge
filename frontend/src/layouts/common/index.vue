@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import { useAuthStore } from '@/stores/auth'
+import { useNotificationStore } from '@/stores/notification'
 import { usePaperStore } from '@/stores/paper'
 import { useRoute, useRouter } from 'vue-router'
 import { LayoutDashboard, Library, FileText, Shield, LogOut, FileCheck, ShoppingBag } from 'lucide-vue-next'
 import logoImg from '@/assets/images/logo.svg'
 import BackToTop from '@/components/common/BackToTop.vue'
+import NotificationCenter from '@/components/common/NotificationCenter.vue'
+import ImportProofreadDialog from '@/views/paper/ImportProofreadDialog.vue'
 import UserCenter from '@/views/user/index.vue'
+import type { UserNotification } from '@/types/notification'
 
 defineOptions({
   name: 'CommonLayout',
@@ -14,10 +18,61 @@ defineOptions({
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
+const notificationStore = useNotificationStore()
 
 const userName = computed(() => authStore.profile?.nickname || '用户')
 const userCenterVisible = ref(false)
 const userCenterInitialTab = ref<'profile' | 'security' | 'api'>('profile')
+
+// 全局校对弹窗（供顶部通知中心与工作台一键唤起）
+const globalProofreadVisible = ref(false)
+const globalProofreadJobId = ref('')
+
+const openImportProofread = (jobId: string) => {
+  if (!jobId) return
+  globalProofreadJobId.value = jobId
+  globalProofreadVisible.value = true
+}
+
+const handleNotificationNavigate = (notification: UserNotification) => {
+  const bizId = notification.bizId ? String(notification.bizId) : ''
+  const metaJobId =
+    typeof notification.metadata?.jobId === 'string' ? notification.metadata.jobId : ''
+  const metaPaperId =
+    typeof notification.metadata?.paperId === 'string' ? notification.metadata.paperId : ''
+
+  if (notification.bizType === 'IMPORT_JOB' && (bizId || metaJobId)) {
+    openImportProofread(bizId || metaJobId)
+    return
+  }
+  if (notification.bizType === 'PAPER' && (bizId || metaPaperId)) {
+    void router.push({ path: '/studio', query: { paperId: bizId || metaPaperId } })
+    return
+  }
+  if (notification.bizType === 'QUESTION' || notification.bizType === 'QUESTION_GROUP') {
+    void router.push('/bank')
+    return
+  }
+  void router.push({ path: '/papers', query: { openImports: '1' } })
+}
+
+watch(
+  () => authStore.isAuthenticated,
+  (authenticated) => {
+    if (authenticated) {
+      notificationStore.registerActionHandler(handleNotificationNavigate)
+      notificationStore.connect()
+    } else {
+      notificationStore.registerActionHandler(null)
+      notificationStore.disconnect()
+    }
+  },
+  { immediate: true },
+)
+
+onBeforeUnmount(() => {
+  notificationStore.registerActionHandler(null)
+})
 
 // 用户中心关闭时的回调函数列表
 const userCenterCloseCallbacks = ref<Array<() => void>>([])
@@ -43,6 +98,7 @@ const onUserCenterClosed = (callback: () => void) => {
 // 提供给子组件使用
 provide('OPEN_USER_CENTER', openUserCenter)
 provide('ON_USER_CENTER_CLOSED', onUserCenterClosed)
+provide('OPEN_IMPORT_PROOFREAD', openImportProofread)
 
 // 头像颜色
 const getAvatarColorClass = (str: string) => {
@@ -152,7 +208,7 @@ watch(
       <div class="pointer-events-none sticky top-0 z-40 flex w-full shrink-0 justify-center px-4 pt-4">
         <nav
           aria-label="主导航"
-          class="pointer-events-auto flex h-14 w-full max-w-5xl items-center justify-between gap-1 rounded-full border border-white/50 bg-white/90 px-2 shadow-lg shadow-slate-200/50 backdrop-blur-xl"
+          class="pointer-events-auto flex h-14 w-full max-w-6xl items-center justify-between gap-1 rounded-full border border-white/50 bg-white/90 px-2 shadow-lg shadow-slate-200/50 backdrop-blur-xl"
         >
           <!-- Logo -->
           <button
@@ -201,7 +257,10 @@ watch(
           </div>
 
           <!-- 右侧操作区 -->
-          <div class="flex h-8 shrink-0 items-center gap-3 border-l border-slate-100 pr-2 pl-2 lg:pl-4">
+          <div class="flex h-8 shrink-0 items-center gap-2.5 border-l border-slate-100 pr-2 pl-2 lg:pl-4">
+            <!-- 消息通知中心 -->
+            <notification-center @navigate="handleNotificationNavigate" />
+
             <!-- 试卷计数徽标 -->
             <button
               type="button"
@@ -269,6 +328,14 @@ watch(
     </main>
 
     <user-center v-model="userCenterVisible" :initial-tab="userCenterInitialTab" />
+    <import-proofread-dialog v-model="globalProofreadVisible" :job-id="globalProofreadJobId" />
+
+    <!-- 首屏常驻的无障碍播报回退容器（作为 ariaNotify() 的兼容降级方案） -->
+    <div class="sr-only">
+      <p>系统通知播报</p>
+      <div aria-live="polite" aria-atomic="true">{{ notificationStore.politeAnnouncement }}</div>
+      <div aria-live="assertive" aria-atomic="true">{{ notificationStore.assertiveAnnouncement }}</div>
+    </div>
   </div>
 </template>
 

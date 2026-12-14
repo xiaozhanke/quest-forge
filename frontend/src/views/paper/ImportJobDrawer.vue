@@ -12,6 +12,7 @@ import {
 import PageEmptyState from '@/components/common/PageEmptyState.vue'
 import ImportProofreadDialog from './ImportProofreadDialog.vue'
 import { cancelImportJob, deleteImportJob, listImportJobs } from '@/api/import-job'
+import { useNotificationStore } from '@/stores/notification'
 import type { ImportJob, ImportJobStatus as ImportJobStatusType } from '@/types/import-job'
 import { ImportJobStatus } from '@/enums/modules/paper'
 
@@ -30,6 +31,7 @@ const emit = defineEmits<{
   (e: 'openUpload'): void
 }>()
 
+const notificationStore = useNotificationStore()
 const loadingList = ref(false)
 const jobs = ref<ImportJob[]>([])
 const statusFilter = ref<ImportJobStatusType | ''>('')
@@ -111,11 +113,47 @@ const stopPolling = () => {
 
 const startPollingIfNeeded = () => {
   stopPolling()
-  if (!props.modelValue || !hasInProgressJobs.value) return
+  // SSE 已连通时由服务端实时推送驱动，仅在断线时降级为 5 秒轮询兜底
+  if (!props.modelValue || !hasInProgressJobs.value || notificationStore.connected) return
   pollTimer = window.setInterval(() => {
     void loadJobList(true)
   }, 5000)
 }
+
+watch(
+  () => notificationStore.connected,
+  () => {
+    startPollingIfNeeded()
+  },
+)
+
+watch(
+  () => notificationStore.importJobEventSeq,
+  () => {
+    const payload = notificationStore.latestImportJobEvent
+    if (!payload) return
+
+    const existing = jobs.value.find((item) => item.id === payload.id)
+    const wasInProgress = existing ? IN_PROGRESS_STATUSES.has(existing.status) : false
+    if (existing) {
+      existing.status = payload.status
+      existing.progress = payload.progress
+      existing.errorMessage = payload.errorMessage || undefined
+      existing.generatedPaperId = payload.generatedPaperId || undefined
+      if (payload.updateTime) {
+        existing.updateTime = payload.updateTime
+      }
+      if (wasInProgress && payload.status === 'COMPLETED') {
+        emit('paperGenerated')
+      }
+      if (wasInProgress && !IN_PROGRESS_STATUSES.has(payload.status) && props.modelValue) {
+        void loadJobList(true)
+      }
+    } else if (props.modelValue) {
+      void loadJobList(true)
+    }
+  },
+)
 
 /**
  * 加载导入任务列表与待关注计数

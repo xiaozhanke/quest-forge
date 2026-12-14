@@ -2,6 +2,7 @@ import router from '@/router'
 import { defineStore } from 'pinia'
 import type { LoginForm, UserProfile } from '@/types/auth'
 import * as AuthApi from '@/api/auth'
+import { useNotificationStore } from '@/stores/notification'
 
 interface AuthStoreState {
   userProfile: UserProfile | null
@@ -99,6 +100,7 @@ export const useAuthStore = defineStore('auth', {
     /** 退出登录：销毁服务端 Session，清理本地状态并跳转到登录页 */
     async logout() {
       this.sessionAbortController = null
+      useNotificationStore().disconnect()
       try {
         await AuthApi.logout()
       } finally {
@@ -114,6 +116,7 @@ export const useAuthStore = defineStore('auth', {
       if (this.sessionAbortController) {
         return
       }
+      useNotificationStore().disconnect()
       this.sessionAbortController = new AbortController()
       this.sessionAbortController.abort('由于会话过期，请求被取消。')
       this.userProfile = null
